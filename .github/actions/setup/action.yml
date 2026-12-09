@@ -12,7 +12,7 @@ inputs:
     default: main
   python-version:
     description: Python version for the host-side tools.
-    default: "3.13"
+    default: "3.14"
 
 outputs:
   codebase-commit:

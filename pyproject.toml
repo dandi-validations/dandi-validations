@@ -8,7 +8,7 @@ version = "0.8.1"
 description = "Run streaming DANDI validation per Dandiset on GitHub Actions and record each run as a job capsule."
 readme = "README.md"
 license = "Apache-2.0"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 authors = [{ name = "Cody Baker", email = "cody.c.baker.phd@gmail.com" }]
 dependencies = [
     # Host-side tools for running a job capsule. The validation itself runs inside the
@@ -54,7 +54,7 @@ markers = [
 
 [tool.black]
 line-length = 120
-target-version = ["py312"]
+target-version = ["py314"]
 
 [tool.ruff]
 line-length = 120
@@ -62,6 +62,12 @@ extend-exclude = [
   "tests/example_dandiset",
   "tests/expected_output",
 ]
+
+# Code that runs inside the dandi-validation image must run on the image's Python, which
+# containers/dandi-validation/pixi.toml pins.
+[tool.ruff.per-file-target-version]
+"containers/dandi-validation/dandi-validation-versions" = "py313"
+"src/dandi_validations/capsule_code/*.py" = "py313"
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -78,6 +84,11 @@ ignore = [
     "PLR2004",
     # Fine to use Unicode characters
     "RUF003",
+    # Imports that only annotations use stay ordinary imports at the top of the file (see
+    # AGENTS.md), so that whatever reads annotations at run time finds them
+    "TC001",
+    "TC002",
+    "TC003",
     # We use relative imports within the package (see AGENTS.md)
     "TID252",
     # The pipeline runs git, git-annex, DataLad and Apptainer by name, with arguments it builds itself
@@ -129,7 +140,7 @@ checks = [
 exclude = ['\._\w+$']
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.14"
 files = ["src/dandi_validations"]
 
 [tool.codespell]

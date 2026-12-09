@@ -21,6 +21,8 @@ from dandi_validations import (
 )
 
 CONTAINER_DIRECTORY = pathlib.Path(__file__).parents[1] / "containers" / "dandi-validation"
+# What runs on the Python of the image, which is not the host's (see pixi.toml).
+IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions"]
 
 VERSIONS = {
     "dandi": "0.75.0",
@@ -151,6 +153,15 @@ def test_image_reports_the_validators_of_the_version_code() -> None:
         if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "VALIDATORS"
     )
     assert validators == tuple(VALIDATOR_CODES)
+
+
+@pytest.mark.ai_generated
+def test_code_that_runs_in_the_image_parses_on_its_python() -> None:
+    """Check that the code that runs inside the image uses no syntax newer than the image's Python."""
+    manifest = tomllib.loads((CONTAINER_DIRECTORY / "pixi.toml").read_text())
+    major, minor = manifest["dependencies"]["python"].split(".")[:2]
+    for script in IMAGE_SCRIPTS:
+        ast.parse(script.read_text(), filename=str(script), feature_version=(int(major), int(minor)))
 
 
 @pytest.mark.ai_generated
