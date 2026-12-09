@@ -1,17 +1,16 @@
-name: Dispatch validations
+name: Dispatch all validations
+run-name: Dispatch all validations (${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }})
 
-# Starts the Validate workflow of Dandiset repositories (all of them by default). Each runs on
-# its own GitHub Actions runner and skips quickly when its Dandiset has not changed since its
-# last successful job. Needs the `_GITHUB_API_KEY` secret, a fine-grained personal access token with
-# Actions write access to the repositories (see docs/README.md).
+# Starts the Validate workflow of every Dandiset repository, each for its Dandiset's draft. Each
+# runs on its own GitHub Actions runner and skips quickly when its Dandiset has not changed since
+# its last successful job. To validate one Dandiset, or a published version, run Dispatch one
+# validation instead. The run's name says whether the schedule or a person started it. Needs the
+# `_GITHUB_API_KEY` secret, a fine-grained personal access token with Actions write access to the
+# repositories (see docs/README.md).
 
 on:
   workflow_dispatch:
     inputs:
-      dandiset_ids:
-        description: Space-separated Dandiset IDs (default, every Dandiset repository)
-        type: string
-        default: ""
       limit:
         description: At most this many repositories (default, no limit)
         type: string
@@ -20,10 +19,6 @@ on:
         description: Validate even if a job with the same inputs already succeeded
         type: boolean
         default: false
-      dandiset_version:
-        description: Dandiset version to validate
-        type: string
-        default: draft
 #  schedule:
 #    - cron: "23 6 * * 1"
 
@@ -39,9 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       _GITHUB_API_KEY: ${{ secrets._GITHUB_API_KEY }}
-      DANDISET_IDS: ${{ inputs.dandiset_ids }}
       LIMIT: ${{ inputs.limit }}
-      DANDISET_VERSION: ${{ inputs.dandiset_version || 'draft' }}
       FORCE: ${{ inputs.force && '--force' || '' }}
     steps:
       - name: Checkout
@@ -59,6 +52,5 @@ jobs:
         run: |
           set -euo pipefail
           selection=()
-          if [ -n "$DANDISET_IDS" ]; then selection+=(--dandisets $DANDISET_IDS); fi
           if [ -n "$LIMIT" ]; then selection+=(--limit "$LIMIT"); fi
-          dandi-validations dispatch "${selection[@]}" --version "$DANDISET_VERSION" $FORCE
+          dandi-validations dispatch "${selection[@]}" $FORCE

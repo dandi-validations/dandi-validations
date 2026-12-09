@@ -3,6 +3,7 @@ import pathlib
 import subprocess
 
 import pytest
+import requests
 
 from dandi_validations import GitHub, dispatch_validations, ensure_repositories, sync_repository
 
@@ -26,8 +27,10 @@ def _show(*, remote: pathlib.Path, path: str) -> str:
 
 
 class _FakeGitHub(GitHub):
-    def __init__(self, existing: set[str], /) -> None:
+    def __init__(self, existing: set[str], /, without_workflow: set[str] | None = None) -> None:
+        self.organization = "dandi-validations"
         self.existing = set(existing)
+        self.without_workflow = without_workflow or set()
         self.created: list[str] = []
         self.dispatched: list[tuple] = []
 
@@ -39,6 +42,12 @@ class _FakeGitHub(GitHub):
         self.existing.add(name)
 
     def dispatch_workflow(self, *, repository: str, workflow: str, ref: str, inputs: dict) -> None:
+        if repository not in self.existing or repository in self.without_workflow:
+            # GitHub answers 404 for a missing repository and for a missing workflow alike.
+            response = requests.Response()
+            response.status_code = 404
+            response._content = b'{"message":"Not Found"}'
+            raise requests.HTTPError(response=response)
         self.dispatched.append((repository, workflow, ref, inputs))
 
 
@@ -98,3 +107,20 @@ def test_dispatch_validations() -> None:
     outcomes = dispatch_validations(dandiset_ids=["000001"], token=FAKE_CREDENTIAL, force=True, github=github)
     assert outcomes == {"000001": "dispatched"}
     assert github.dispatched == [("000001", "validate.yml", "main", {"force": "true", "dandiset_version": "draft"})]
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("existing", "without_workflow", "expected"),
+    [
+        (set(), set(), "error: there is no repository dandi-validations/000005"),
+        ({"000005"}, {"000005"}, "error: dandi-validations/000005 has no validate.yml on main"),
+    ],
+    ids=["no repository", "no workflow"],
+)
+def test_dispatch_explains_what_is_missing(existing: set[str], without_workflow: set[str], expected: str) -> None:
+    github = _FakeGitHub(existing, without_workflow=without_workflow)
+    outcomes = dispatch_validations(dandiset_ids=["000005"], token=FAKE_CREDENTIAL, github=github)
+    assert outcomes["000005"].startswith(expected)
+    assert "Run Make repositories" in outcomes["000005"]
+    assert github.dispatched == []

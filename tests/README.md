@@ -13,7 +13,7 @@ Jobs read it instead of S3 (`dandi-validations run --manifest ...`), from a copy
 It has one directory per branch:
 
 - [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `capsules/`, and `latest`, which links to it.
-- [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
+- [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
   - `code/` holds the capsule's code and inputs.
   - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`) and the output of `submit.sh` (`submit.log`).
   - `derivatives/` holds every result in `validation.jsonl`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).

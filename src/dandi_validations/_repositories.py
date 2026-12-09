@@ -522,7 +522,9 @@ def dispatch_validations(  # noqa: PLR0913
     Returns
     -------
     dict[str, str]
-        The outcome for each Dandiset (``dispatched`` or ``error: ...``).
+        The outcome for each Dandiset (``dispatched`` or ``error: ...``). GitHub answers 404 both for
+        a repository that does not exist and for one without the Validate workflow, so the error
+        says which it was and what to run.
 
     """
     github = github or GitHub(token=token, organization=organization)
@@ -537,6 +539,25 @@ def dispatch_validations(  # noqa: PLR0913
             )
             outcomes[dandiset_id] = "dispatched"
         except requests.HTTPError as error:
-            outcomes[dandiset_id] = f"error: {error.response.status_code} {error.response.text[:200]}"
+            outcomes[dandiset_id] = _dispatch_error(github=github, dandiset_id=dandiset_id, error=error)
         _log.info("%s: %s", dandiset_id, outcomes[dandiset_id])
     return outcomes
+
+
+def _dispatch_error(*, github: GitHub, dandiset_id: str, error: requests.HTTPError) -> str:
+    response = error.response
+    if response is None or response.status_code != 404:
+        status = "" if response is None else f"{response.status_code} {response.text[:200]}"
+        return f"error: {status or error}"
+    repository = f"{github.organization}/{dandiset_id}"
+    if not github.repository_exists(dandiset_id):
+        message = (
+            f"error: there is no repository {repository} (or the token cannot see it). "
+            "Run Make repositories for it first."
+        )
+    else:
+        message = (
+            f"error: {repository} has no {VALIDATE_WORKFLOW_FILE} on {DEFAULT_BRANCH} (or the token cannot run it). "
+            "Run Make repositories for it to sync its template."
+        )
+    return message
