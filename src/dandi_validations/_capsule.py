@@ -45,9 +45,9 @@ import pathlib
 import re
 import shutil
 import socket
-import subprocess
 import typing
 
+from ._git import run
 from ._globals import (
     BIDS_VERSION,
     CODEBASE_URL,
@@ -105,6 +105,8 @@ CAPSULE_STATUSES: tuple[CapsuleStatus, ...] = typing.get_args(CapsuleStatus)
 
 # Stands in for the commit of dandi-validations, which the setup action resolves on a runner.
 CODEBASE_COMMIT_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_COMMIT"
+_TRACKED_PATH_IN_CODEBASE = f"src/{pathlib.Path(__file__).parent.name}/{pathlib.Path(__file__).name}"
+_UNKNOWN_COMMIT = "unknown"
 
 
 def capsule_name(*, pipeline: str, tag: str) -> str:
@@ -361,19 +363,26 @@ def capsule_status(capsule_directory: pathlib.Path, /) -> CapsuleStatus:
     return "unknown"
 
 
-def _codebase_version(version: str, /) -> str:
+def _codebase_commit() -> str:
     commit = os.environ.get(CODEBASE_COMMIT_OVERRIDE_VARIABLE)
-    if not commit:
-        try:
-            commit = subprocess.run(
-                ["git", "-C", str(pathlib.Path(__file__).parent), "rev-parse", "HEAD"],
-                capture_output=True,
-                text=True,
-                check=True,
-            ).stdout.strip()
-        except (OSError, subprocess.CalledProcessError):
-            commit = "unknown"
-    return f"v{version}+{commit}"
+    if commit:
+        return commit
+    module = pathlib.Path(__file__)
+    try:
+        # git answers for whichever work tree the installed package sits in, such as a clone of a
+        # Dandiset repository with a virtual environment in it. Only a work tree that tracks this
+        # package where the codebase keeps it is the codebase's.
+        tracked = run(command=["git", "ls-files", "--full-name", "--", module.name], cwd=module.parent, check=False)
+        if tracked.stdout.strip() != _TRACKED_PATH_IN_CODEBASE:
+            return _UNKNOWN_COMMIT
+        head = run(command=["git", "rev-parse", "HEAD"], cwd=module.parent, check=False)
+    except OSError:
+        return _UNKNOWN_COMMIT
+    return head.stdout.strip() if head.returncode == 0 else _UNKNOWN_COMMIT
+
+
+def _codebase_version(version: str, /) -> str:
+    return f"v{version}+{_codebase_commit()}"
 
 
 def github_run_url() -> str | None:
