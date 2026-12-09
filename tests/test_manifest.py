@@ -14,7 +14,7 @@ class _S3Response:
 
     status_code = 200
 
-    def __init__(self, *, headers: dict[str, str]) -> None:
+    def __init__(self, headers: dict[str, str], /) -> None:
         self.content = b"[]"
         self.headers = headers
 
@@ -74,7 +74,7 @@ def test_fetch_records_the_version_downloaded(
     headers: dict[str, str],
     expected_url: str | None,
 ) -> None:
-    monkeypatch.setattr(requests, "request", lambda *_, **__: _S3Response(headers=headers))
+    monkeypatch.setattr(requests, "request", lambda *_, **__: _S3Response(headers))
     manifest = fetch_assets_jsonld(dandiset_id="000123")
     assert manifest.content == b"[]"
     assert manifest.url == expected_url
@@ -95,7 +95,7 @@ def test_locate_dandiset_yaml(monkeypatch: pytest.MonkeyPatch, headers: dict[str
 
     def respond(method: str, *_: object, **__: object) -> _S3Response:
         methods.append(method)
-        return _S3Response(headers=headers)
+        return _S3Response(headers)
 
     monkeypatch.setattr(requests, "request", respond)
     assert locate_dandiset_yaml(dandiset_id="000123") == expected_url

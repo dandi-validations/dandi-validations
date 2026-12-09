@@ -47,7 +47,7 @@ Values that differ from run to run appear as placeholders:
 Logs that hold progress output and samples taken during the run (`duct_stdout`, `duct_stderr`, `duct_usage.jsonl` and `submit.log`) show one run of the container test, from whichever machine last regenerated them.
 Only their presence is checked.
 
-The rest is fixed in [`test_expected_output.py`](test_expected_output.py):
+The rest is fixed in [`conftest.py`](conftest.py), which its `world` fixture applies:
 - the clock, 2026-11-05T20:31:05Z
 - the GitHub Actions run, run 1, attempt 1, of `dandi-validations/000006`
 - the image digest (`sha256:000...`) and the dandi-validations commit (`000...`)

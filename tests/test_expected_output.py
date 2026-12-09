@@ -11,8 +11,6 @@ To regenerate the expected output after an intended change, run these tests with
 the container writes ``logs/``, ``derivatives/`` and ``envs/``.
 """
 
-import dataclasses
-import datetime
 import difflib
 import itertools
 import json
@@ -21,47 +19,18 @@ import os
 import pathlib
 import re
 import shutil
-import subprocess
 import sys
 
 import pytest
 
-from dandi_validations import load_pipeline, run_job, sync_repository
+from dandi_validations import load_pipeline, run_job
 
-TESTS_DIRECTORY = pathlib.Path(__file__).parent
-EXAMPLE_DANDISET_ID = "000006"
-EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DANDISET_ID
+from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, TESTS_DIRECTORY, World, git
+
 EXPECTED_OUTPUT_DIRECTORY = TESTS_DIRECTORY / "expected_output"
 IMAGE_CACHE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_CACHE"
 # Where to leave a copy of the repository the run made, as compared, e.g. for CI to upload.
 ACTUAL_OUTPUT_VARIABLE = "DANDI_VALIDATIONS_ACTUAL_OUTPUT"
-
-# Everything a job would read from its clock or its environment, fixed.
-NOW = datetime.datetime(2026, 11, 5, 20, 31, 5, tzinfo=datetime.UTC)
-ENVIRONMENT = {
-    "GIT_AUTHOR_NAME": "github-actions[bot]",
-    "GIT_AUTHOR_EMAIL": "41898282+github-actions[bot]@users.noreply.github.com",
-    "GIT_COMMITTER_NAME": "github-actions[bot]",
-    "GIT_COMMITTER_EMAIL": "41898282+github-actions[bot]@users.noreply.github.com",
-    "GIT_AUTHOR_DATE": NOW.isoformat(),
-    "GIT_COMMITTER_DATE": NOW.isoformat(),
-    "GITHUB_SERVER_URL": "https://github.com",
-    "GITHUB_REPOSITORY": f"dandi-validations/{EXAMPLE_DANDISET_ID}",
-    "GITHUB_RUN_ID": "1",
-    "GITHUB_RUN_ATTEMPT": "1",
-    "GITHUB_WORKFLOW": "Validate",
-    "GITHUB_EVENT_NAME": "workflow_dispatch",
-    "GITHUB_SHA": "0" * 40,
-    "RUNNER_NAME": "GitHub Actions 1",
-    "RUNNER_OS": "Linux",
-    "RUNNER_ARCH": "X64",
-    "ImageOS": "ubuntu24",
-    "ImageVersion": "20261101.1",
-    "DANDI_VALIDATIONS_CODEBASE_COMMIT": "0" * 40,
-    # The first release, so that the capsule's tag, branch and directory don't change with every release.
-    "DANDI_VALIDATIONS_CODEBASE_VERSION": "0.1.0",
-    "DANDI_VALIDATIONS_IMAGE_DIGEST": "sha256:" + "0" * 64,
-}
 
 REGENERATE = os.environ.get("DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT") == "1"
 
@@ -105,94 +74,6 @@ _ANNEX_OBJECT_RE = re.compile(r"\.git/annex/objects/\S+")
 # Only the image's key depends on how it was built. The Dandiset's files and manifest have theirs
 # from the frozen example, so sourcedata/ shows them as they are.
 IMAGE_DIRECTORY = "envs/"
-
-
-def git(*arguments: str, cwd: pathlib.Path) -> str:
-    """
-    Run git.
-
-    Returns
-    -------
-    str
-        Its output.
-
-    """
-    return subprocess.run(["git", *arguments], cwd=cwd, capture_output=True, text=True, check=True).stdout
-
-
-@dataclasses.dataclass(frozen=True)
-class World:
-    """
-    Stand in for github.com locally, next to a runner's clone of the example's repository.
-
-    Attributes
-    ----------
-    github : pathlib.Path
-        The directory that stands in for https://github.com/.
-    runner : pathlib.Path
-        The runner's clone of the example's repository.
-
-    """
-
-    github: pathlib.Path
-    runner: pathlib.Path
-
-    @property
-    def repository(self) -> pathlib.Path:
-        """Locate the example's repository, https://github.com/dandi-validations/000006."""
-        return self.github / "dandi-validations" / EXAMPLE_DANDISET_ID
-
-    @property
-    def manifest_directory(self) -> pathlib.Path:
-        """Locate the copy of the example's manifest, where the image can read its dandiset.yaml."""
-        return self.github.parent / "example"
-
-
-def make_world(*, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
-    """
-    Stand in for github.com with local repositories, so jobs run offline and deterministically.
-
-    git rewrites every https://github.com/ URL to a local directory, so the URLs the code records
-    are the real ones.
-
-    Returns
-    -------
-    World
-        The stand-ins, with the example's repository synced from the template and cloned.
-
-    """
-    github = tmp_path / "github"
-    gitconfig = tmp_path / "gitconfig"
-    gitconfig.write_text(
-        "[init]\n\tdefaultBranch = main\n"
-        '[protocol "file"]\n\tallow = always\n'
-        f'[url "file://{github}/"]\n\tinsteadOf = https://github.com/\n',
-    )
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    for variable, value in ENVIRONMENT.items():
-        monkeypatch.setenv(variable, value)
-
-    world = World(github=github, runner=tmp_path / "runner")
-    shutil.copytree(EXAMPLE_MANIFEST_DIRECTORY, world.manifest_directory)
-    world.repository.parent.mkdir(parents=True)
-    git("init", "--quiet", "--bare", "-b", "main", str(world.repository), cwd=tmp_path)
-    sync_work = tmp_path / "sync"
-    sync_work.mkdir()
-    sync_repository(
-        dandiset_id=EXAMPLE_DANDISET_ID,
-        remote_url=f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}",
-        codebase_ref="main",
-        work_directory=sync_work,
-    )
-    git(
-        "clone",
-        "--quiet",
-        f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}",
-        str(world.runner),
-        cwd=tmp_path,
-    )
-    return world
 
 
 def labels(world: World, /) -> dict[str, str]:
@@ -363,8 +244,7 @@ def _materialize_branches(*, world: World, names: dict[str, str], destination: p
 
 
 @pytest.mark.ai_generated
-def test_claimed_capsule_matches_expected_output(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
+def test_claimed_capsule_matches_expected_output(world: World, tmp_path: pathlib.Path) -> None:
     exit_code = run_job(
         path=world.runner,
         dandiset_id=EXAMPLE_DANDISET_ID,
@@ -383,8 +263,8 @@ def test_claimed_capsule_matches_expected_output(tmp_path: pathlib.Path, monkeyp
 @pytest.mark.ai_generated
 @pytest.mark.container
 def test_validated_capsule_matches_expected_output(
+    world: World,
     tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     pipeline = load_pipeline()
@@ -392,8 +272,6 @@ def test_validated_capsule_matches_expected_output(
     image = pathlib.Path(image_cache) / f"{pipeline.container_name}_{pipeline.container_version}.sif"
     if not image_cache or not image.is_file() or shutil.which("apptainer") is None:
         pytest.skip(f"Needs Apptainer and the image in ${IMAGE_CACHE_VARIABLE}, as scripts/e2e_local.sh provides.")
-
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
 
     def validate() -> int:
         return run_job(
