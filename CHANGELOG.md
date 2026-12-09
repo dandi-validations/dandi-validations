@@ -19,3 +19,7 @@
 ### 🐛 Bug Fix
 
 - Fixed reruns and queued runs of the Validate workflow failing to push `main` when the commit they checked out predates the capsule's submodule. A job now rebases its clone onto the remote's `main` before forming its capsule ([#6](https://github.com/dandi-validations/dandi-validations/pull/6))
+
+### 🏠 Internal
+
+- Added the Daily tests workflow, which runs the Tests workflow (Unit and EndToEnd) every day at 12:00 UTC and emails when it fails, as CodyCBakerPhD/historia does. It needs the `MAIL_USERNAME` and `MAIL_PASSWORD` secrets. Between pull requests, it is what notices a new release of the BIDS validator that rejects the layout of the Dandiset repositories ([#26](https://github.com/dandi-validations/dandi-validations/pull/26))
