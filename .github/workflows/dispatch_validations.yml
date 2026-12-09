@@ -54,4 +54,4 @@ jobs:
           set -euo pipefail
           selection=()
           if [ -n "$LIMIT" ]; then selection+=(--limit "$LIMIT"); fi
-          dandi-validations dispatch "${selection[@]}" ${FORCE:+"$FORCE"}
+          dandi-validations dispatch --dandisets all "${selection[@]}" ${FORCE:+"$FORCE"}

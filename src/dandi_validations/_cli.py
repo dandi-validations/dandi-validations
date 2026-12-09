@@ -11,10 +11,20 @@ import sys
 from ._capsule import prepare_capsule
 from ._collect import collect_capsules
 from ._git import repository_root
-from ._globals import DEFAULT_BRANCH, DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY, ORGANIZATION
+from ._globals import (
+    ALL_DANDISETS,
+    DANDISET_ID_RE,
+    DEFAULT_BRANCH,
+    DEFAULT_DANDISET_VERSION,
+    DEFAULT_PARAMS_KEY,
+    ORGANIZATION,
+)
+from ._manifest import ManifestNotFoundError
 from ._repositories import (
     DEFAULT_REMOTE_URL_TEMPLATE,
     GitHub,
+    InvalidDandisetError,
+    check_dandiset_ids,
     dispatch_validations,
     ensure_repositories,
     is_error,
@@ -51,20 +61,49 @@ def _token() -> str:
     return token
 
 
+def _dandiset_id(text: str, /) -> str:
+    if not DANDISET_ID_RE.match(text):
+        message = f"{text!r} is not a six-digit Dandiset identifier"
+        raise argparse.ArgumentTypeError(message)
+    return text
+
+
+def _dandiset_id_or_all(text: str, /) -> str:
+    return text if text == ALL_DANDISETS else _dandiset_id(text)
+
+
 def _dandiset_ids(*, arguments: argparse.Namespace, from_organization: bool = False) -> list[str]:
-    if arguments.dandiset_ids:
-        identifiers = sorted(set(arguments.dandiset_ids))
-    elif from_organization:
-        identifiers = GitHub(token=_token(), organization=arguments.organization).list_dandiset_repositories()
+    requested = arguments.dandiset_ids
+    source = getattr(arguments, "source", "api")
+    if requested is None or requested == [ALL_DANDISETS]:
+        if from_organization:
+            identifiers = GitHub(token=_token(), organization=arguments.organization).list_dandiset_repositories()
+        else:
+            identifiers = list_dandisets(source)
+    elif ALL_DANDISETS in requested:
+        message = f"`{ALL_DANDISETS}` stands for every Dandiset, so it is given alone."
+        raise InvalidDandisetError(message)
     else:
-        identifiers = list_dandisets(arguments.source)
+        identifiers = check_dandiset_ids(dandiset_ids=requested, source=source)
     if arguments.limit is not None:
         identifiers = identifiers[: arguments.limit]
     return identifiers
 
 
-def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool) -> None:
-    parser.add_argument("--dandisets", dest="dandiset_ids", nargs="*", default=None, help="Only these Dandisets.")
+def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool, required: bool) -> None:
+    # A command that changes something takes no selection for granted: it is told which Dandisets,
+    # or `all`. One that only reads takes every Dandiset when it is told nothing.
+    selection_help = f"These Dandisets, which the archive must list as public, or `{ALL_DANDISETS}`."
+    parser.add_argument(
+        "--dandisets",
+        dest="dandiset_ids",
+        nargs="+",
+        type=_dandiset_id_or_all,
+        metavar="DANDISET_ID",
+        required=required,
+        default=None,
+        help=selection_help if required else f"{selection_help} Every Dandiset when not given.",
+    )
     parser.add_argument("--limit", type=int, default=None, help="At most this many Dandisets.")
     parser.add_argument("--organization", default=ORGANIZATION)
     if source:
@@ -80,6 +119,7 @@ def _add_capsule_arguments(parser: argparse.ArgumentParser, /) -> None:
     parser.add_argument(
         "--dandiset",
         dest="dandiset_id",
+        type=_dandiset_id,
         required=True,
         help="The six-digit identifier of the Dandiset.",
     )
@@ -147,7 +187,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     list_parser = commands.add_parser("list-dandisets", help="List the Dandisets to validate.")
     list_parser.set_defaults(handler=_list_dandisets)
-    _add_selection_arguments(parser=list_parser, source=True)
+    _add_selection_arguments(parser=list_parser, source=True, required=False)
 
     code_parser = commands.add_parser(
         "version-code",
@@ -167,7 +207,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Create missing Dandiset repositories and sync the template into them.",
     )
     ensure_parser.set_defaults(handler=_ensure_repositories)
-    _add_selection_arguments(parser=ensure_parser, source=True)
+    _add_selection_arguments(parser=ensure_parser, source=True, required=True)
     ensure_parser.add_argument(
         "--ref",
         dest="codebase_ref",
@@ -189,7 +229,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     dispatch_parser = commands.add_parser("dispatch", help="Start the Validate workflow of Dandiset repositories.")
     dispatch_parser.set_defaults(handler=_dispatch)
-    _add_selection_arguments(parser=dispatch_parser, source=False)
+    _add_selection_arguments(parser=dispatch_parser, source=False, required=True)
     dispatch_parser.add_argument(
         "--force",
         action="store_true",
@@ -204,7 +244,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     collect_parser = commands.add_parser("collect", help="Collect the capsules of every Dandiset repository.")
     collect_parser.set_defaults(handler=_collect)
-    _add_selection_arguments(parser=collect_parser, source=False)
+    _add_selection_arguments(parser=collect_parser, source=False, required=False)
     collect_parser.add_argument(
         "--output",
         dest="output_directory",
@@ -261,18 +301,16 @@ def _version_code(arguments: argparse.Namespace, /) -> int:
     else:
         text = sys.stdin.read() if str(arguments.versions) == "-" else arguments.versions.read_text()
         versions = json.loads(text)["validator_versions"]
-    try:
-        print(build_version_code(versions))
-    except VersionCodeError as error:
-        print(f"error: {error}", file=sys.stderr)
-        return 1
+    print(build_version_code(versions))
     return 0
 
 
 def _ensure_repositories(arguments: argparse.Namespace, /) -> int:
+    # The token is checked before the archive is asked about the selection.
+    token = _token()
     outcomes = ensure_repositories(
         dandiset_ids=_dandiset_ids(arguments=arguments),
-        token=_token(),
+        token=token,
         codebase_ref=arguments.codebase_ref,
         organization=arguments.organization,
         remote_url_template=arguments.remote_url_template,
@@ -282,9 +320,10 @@ def _ensure_repositories(arguments: argparse.Namespace, /) -> int:
 
 
 def _dispatch(arguments: argparse.Namespace, /) -> int:
+    token = _token()
     outcomes = dispatch_validations(
         dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
-        token=_token(),
+        token=token,
         organization=arguments.organization,
         force=arguments.force,
         dandiset_version=arguments.dandiset_version,
@@ -320,5 +359,10 @@ def main(argv: list[str] | None = None, /) -> int:
     """
     arguments = _build_parser().parse_args(argv)
     logging.basicConfig(level=arguments.verbosity.upper(), format="%(levelname)s %(name)s: %(message)s")
-    exit_code: int = arguments.handler(arguments)
+    try:
+        exit_code: int = arguments.handler(arguments)
+    except (InvalidDandisetError, ManifestNotFoundError, VersionCodeError) as error:
+        # What a caller got wrong, or what the archive does not have, is said in one line.
+        print(f"error: {error}", file=sys.stderr)
+        return 1
     return exit_code

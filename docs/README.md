@@ -34,6 +34,7 @@ dandi-validations prepare --dandiset 000006 --path /path/to/dataset   # form a c
 dandi-validations run --dandiset 000006 --push origin                 # what the Validate workflow runs
 dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
+dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
 dandi-validations collect --output records --tags                     # one table per capsule tag
 ```
 

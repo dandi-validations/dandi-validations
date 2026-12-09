@@ -65,6 +65,7 @@ def test_run_takes_the_flags_of_the_validate_workflow(world: World, force: list[
 
 
 @pytest.mark.ai_generated
+@pytest.mark.network
 def test_collect_writes_a_table_per_capsule_tag(world: World, tmp_path: pathlib.Path) -> None:
     claimed = _command_line(
         "run",
@@ -97,7 +98,62 @@ def test_version_code_reads_a_lock() -> None:
 
 
 @pytest.mark.ai_generated
+@pytest.mark.network
 def test_list_dandisets_lists_a_selection_once_and_in_order() -> None:
     result = _command_line("list-dandisets", "--dandisets", "000006", "000003", "000006")
     assert result.returncode == 0, result.stderr
     assert result.stdout == "000003\n000006\n"
+
+
+@pytest.mark.ai_generated
+@pytest.mark.network
+def test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line() -> None:
+    result = _command_line("list-dandisets", "--dandisets", "000006", "999999")
+    assert result.returncode == 1
+    assert result.stdout == ""
+    (line,) = result.stderr.splitlines()
+    assert line == (
+        "error: The archive lists no public Dandiset 999999. "
+        "A Dandiset that does not exist, is embargoed, or is empty cannot be selected."
+    )
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        # An empty selection, as a variable that expands to nothing leaves it, selects nothing.
+        (["list-dandisets", "--dandisets"], "expected at least one argument"),
+        (["collect", "--dandisets"], "expected at least one argument"),
+        # A command that changes something is told which Dandisets, or `all`.
+        (["ensure-repos"], "the following arguments are required: --dandisets"),
+        (["dispatch"], "the following arguments are required: --dandisets"),
+        (["dispatch", "--dandisets"], "expected at least one argument"),
+        # Identifiers have six digits.
+        (["dispatch", "--dandisets", "6"], "'6' is not a six-digit Dandiset identifier"),
+        (["ensure-repos", "--dandisets", "000006", "dandi"], "'dandi' is not a six-digit Dandiset identifier"),
+        (["run", "--dandiset", "6"], "'6' is not a six-digit Dandiset identifier"),
+        (["prepare", "--dandiset", "all"], "'all' is not a six-digit Dandiset identifier"),
+    ],
+)
+def test_a_selection_that_is_empty_or_malformed_is_a_usage_error(arguments: list[str], message: str) -> None:
+    result = _command_line(*arguments)
+    assert result.returncode == 2
+    assert message in result.stderr
+
+
+@pytest.mark.ai_generated
+def test_all_is_given_alone() -> None:
+    result = _command_line("list-dandisets", "--dandisets", "all", "000006")
+    assert result.returncode == 1
+    assert result.stderr == "error: `all` stands for every Dandiset, so it is given alone.\n"
+
+
+@pytest.mark.ai_generated
+@pytest.mark.network
+def test_a_job_for_a_dandiset_without_a_public_manifest_fails_in_one_line(world: World) -> None:
+    result = _command_line("run", "--dandiset", "999999", "--claim", cwd=world.runner)
+    assert result.returncode == 1
+    (line,) = result.stderr.splitlines()
+    assert line.startswith("error: https://dandiarchive.s3.amazonaws.com/dandisets/999999/draft/assets.jsonld")
+    assert "does not exist, is embargoed, or is empty" in line

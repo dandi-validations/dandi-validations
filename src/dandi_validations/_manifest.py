@@ -52,7 +52,10 @@ class ManifestFile:
 def _request(*, method: str, url: str, timeout: float = 120.0) -> requests.Response:
     response = requests.request(method, url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
     if response.status_code in (403, 404):
-        message = f"{url} is not available (HTTP {response.status_code})."
+        message = (
+            f"{url} is not available (HTTP {response.status_code}). The archive has no public manifest for this "
+            "Dandiset version: it does not exist, is embargoed, or is empty."
+        )
         raise ManifestNotFoundError(message)
     response.raise_for_status()
     return response

@@ -14,8 +14,8 @@ them. Every other name is private to its module, whose ``__all__`` lists what it
 
 - ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does.
 - ``prepare_capsule`` and ``capsule_status`` form and read capsules.
-- ``list_dandisets``, ``ensure_repositories``, ``dispatch_validations`` and ``collect_capsules``
-  manage the repositories.
+- ``list_dandisets``, ``check_dandiset_ids``, ``ensure_repositories``, ``dispatch_validations`` and
+  ``collect_capsules`` select Dandisets and manage their repositories.
 - ``build_version_code`` and ``parse_version_code`` handle the images' tags, and
   ``build_capsule_tag`` the capsules' tags.
 """
@@ -43,6 +43,8 @@ from ._pipeline import Pipeline, load_pipeline
 from ._registry import resolve_digest
 from ._repositories import (
     GitHub,
+    InvalidDandisetError,
+    check_dandiset_ids,
     dispatch_validations,
     ensure_repositories,
     list_dandisets,
@@ -62,6 +64,7 @@ from ._version_code import (
 __all__ = [
     "Capsule",
     "GitHub",
+    "InvalidDandisetError",
     "ManifestFile",
     "ManifestNotFoundError",
     "Pipeline",
@@ -72,6 +75,7 @@ __all__ = [
     "capsule_branches",
     "capsule_row",
     "capsule_status",
+    "check_dandiset_ids",
     "checkout_capsule",
     "collect_capsules",
     "commit_and_publish",

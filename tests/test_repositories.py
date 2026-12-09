@@ -5,7 +5,14 @@ import subprocess
 import pytest
 import requests
 
-from dandi_validations import GitHub, dispatch_validations, ensure_repositories, sync_repository
+from dandi_validations import (
+    GitHub,
+    InvalidDandisetError,
+    check_dandiset_ids,
+    dispatch_validations,
+    ensure_repositories,
+    sync_repository,
+)
 
 FAKE_CREDENTIAL = "secret-token"
 
@@ -124,3 +131,72 @@ def test_dispatch_explains_what_is_missing(existing: set[str], without_workflow:
     assert outcomes["000005"].startswith(expected)
     assert "Run Make one repository for it" in outcomes["000005"]
     assert github.dispatched == []
+
+
+class _ArchivePage:
+    """Answer a listing of Dandisets as the DANDI API does."""
+
+    def __init__(self, dandisets: list[dict], /) -> None:
+        self._dandisets = dandisets
+
+    def raise_for_status(self) -> None:
+        """Pass, as the listing succeeded."""
+
+    def json(self) -> dict:
+        """Give the one page of the listing."""
+        return {"results": self._dandisets, "next": None}
+
+
+class _Archive:
+    """Stand in for the session that asks the DANDI API, and count what it is asked."""
+
+    def __init__(self) -> None:
+        self.requests = 0
+
+    def get(self, *_: object, **__: object) -> _ArchivePage:
+        """List an open Dandiset, an embargoed one and an empty one."""
+        self.requests += 1
+        return _ArchivePage(
+            [
+                {"identifier": "000003", "embargo_status": "OPEN", "draft_version": {"asset_count": 5}},
+                {"identifier": "000004", "embargo_status": "EMBARGOED", "draft_version": {"asset_count": 5}},
+                {"identifier": "000005", "embargo_status": "OPEN", "draft_version": {"asset_count": 0}},
+                {"identifier": "000006", "embargo_status": "OPEN", "draft_version": {"asset_count": 53}},
+            ],
+        )
+
+
+@pytest.fixture
+def archive(monkeypatch: pytest.MonkeyPatch) -> _Archive:
+    """Answer for the DANDI API."""
+    stand_in = _Archive()
+    monkeypatch.setattr(requests, "Session", lambda: stand_in)
+    return stand_in
+
+
+@pytest.mark.ai_generated
+def test_public_dandisets_are_selected_once_and_in_order(archive: _Archive) -> None:
+    assert check_dandiset_ids(dandiset_ids=["000006", "000003", "000006"]) == ["000003", "000006"]
+    assert archive.requests == 1
+
+
+@pytest.mark.ai_generated
+@pytest.mark.usefixtures("archive")
+@pytest.mark.parametrize(
+    "dandiset_id",
+    ["000004", "000005", "999999"],
+    ids=["embargoed", "empty", "not in the archive"],
+)
+def test_a_dandiset_that_the_archive_does_not_list_as_public_is_refused(dandiset_id: str) -> None:
+    with pytest.raises(InvalidDandisetError, match=f"no public Dandiset {dandiset_id}") as refusal:
+        check_dandiset_ids(dandiset_ids=["000003", dandiset_id])
+    # The one that is public is not named.
+    assert "000003" not in str(refusal.value)
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize("dandiset_id", ["6", "0000060", "dandi", ""])
+def test_a_malformed_identifier_is_refused_without_asking_the_archive(archive: _Archive, dandiset_id: str) -> None:
+    with pytest.raises(InvalidDandisetError, match="six-digit"):
+        check_dandiset_ids(dandiset_ids=["000003", dandiset_id])
+    assert archive.requests == 0
