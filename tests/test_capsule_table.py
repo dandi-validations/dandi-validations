@@ -85,8 +85,8 @@ def test_write_records(tmp_path: pathlib.Path) -> None:
 
 @pytest.mark.ai_generated
 def test_write_records_by_tag(tmp_path: pathlib.Path) -> None:
-    older = "d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.2.0"
-    newer = "d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.3.0"
+    older = "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0"
+    newer = "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.7.0"
     rows = [
         {"dandiset_id": "000006", "capsule": f"pipeline-dandi+validate_tag-{older}", "status": "successful"},
         {"dandiset_id": "000003", "capsule": f"pipeline-dandi+validate_tag-{older}", "status": "failed"},

@@ -2,10 +2,10 @@
 Form and read version codes, the tags of dandi-validation images (dandi/dandi-archive#2987).
 
 A version code lists the exact versions of the six packages that affect validation results. Each
-follows its one-letter code, and they are joined by ``-`` in a fixed order, as in
-``d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0``. Every version must be a plain
-``MAJOR.MINOR.PATCH`` release made of digits and periods. That keeps ``-`` out of every entry, so a
-code is unambiguous and a valid image tag.
+follows its one-letter code, and they are written one after another, without separators, in a
+fixed order, as in ``d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0``. Every version must be a plain
+``MAJOR.MINOR.PATCH`` release made of digits and periods. So each letter starts the next entry, and
+a code is unambiguous and a valid image tag.
 
 There is one relaxation. A local version segment (everything from ``+``, such as the
 ``+28.gbec91fa4`` of a dandi-cli installed from a git commit) is dropped rather than rejected, so an
@@ -14,8 +14,10 @@ image (``/opt/dandi-validation/versions.json``) and in every job's ``logs/contai
 Pre-release, dev and post-release versions are still rejected.
 
 A capsule's tag, which names its branch and its directory, is the image's version code followed by
-``-v`` and the version of dandi-validations that formed it, as in
-``d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0-v0.2.0``.
+``v`` and the version of dandi-validations that formed it, as in
+``d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0v0.6.0``. Capsules formed before version 0.6.0 joined every
+entry of their tag with ``-``, as in ``d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0-v0.5.0``, and are
+still recognized as capsules.
 """
 
 import collections.abc
@@ -31,8 +33,10 @@ VALIDATOR_CODES = {
 }
 
 _PLAIN_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
-_VERSION_CODE_RE = re.compile("-".join(rf"{code}(\d+\.\d+\.\d+)" for code in VALIDATOR_CODES.values()))
-_CAPSULE_TAG_RE = re.compile(rf"{_VERSION_CODE_RE.pattern}-v\d+\.\d+\.\d+")
+_VERSION_CODE_RE = re.compile("".join(rf"{code}(\d+\.\d+\.\d+)" for code in VALIDATOR_CODES.values()))
+_CAPSULE_TAG_ENTRIES = [rf"{code}\d+\.\d+\.\d+" for code in (*VALIDATOR_CODES.values(), "v")]
+# Capsules formed before version 0.6.0 joined the entries of their tags with "-".
+_CAPSULE_TAG_RE = re.compile(f"{''.join(_CAPSULE_TAG_ENTRIES)}|{'-'.join(_CAPSULE_TAG_ENTRIES)}")
 
 
 class VersionCodeError(ValueError):
@@ -88,7 +92,7 @@ def build_version_code(versions: collections.abc.Mapping[str, str], /) -> str:
             message = f"{name} {versions[name]} is not a plain MAJOR.MINOR.PATCH release."
             raise VersionCodeError(message)
         entries.append(f"{code}{version}")
-    return "-".join(entries)
+    return "".join(entries)
 
 
 def build_capsule_tag(*, version_code: str, codebase_version: str) -> str:
@@ -105,7 +109,7 @@ def build_capsule_tag(*, version_code: str, codebase_version: str) -> str:
     Returns
     -------
     str
-        The tag, ``<version code>-v<codebase version>``.
+        The tag, ``<version code>v<codebase version>``.
 
     Raises
     ------
@@ -117,7 +121,7 @@ def build_capsule_tag(*, version_code: str, codebase_version: str) -> str:
     if not _PLAIN_VERSION_RE.fullmatch(codebase_version):
         message = f"dandi-validations {codebase_version} is not a plain MAJOR.MINOR.PATCH release."
         raise VersionCodeError(message)
-    return f"{version_code}-v{codebase_version}"
+    return f"{version_code}v{codebase_version}"
 
 
 def is_capsule_tag(text: str, /) -> bool:
@@ -160,7 +164,7 @@ def parse_version_code(version_code: str, /) -> dict[str, str]:
     """
     match = _VERSION_CODE_RE.fullmatch(version_code)
     if match is None:
-        expected = "-".join(f"{code}<MAJOR.MINOR.PATCH>" for code in VALIDATOR_CODES.values())
+        expected = "".join(f"{code}<MAJOR.MINOR.PATCH>" for code in VALIDATOR_CODES.values())
         message = f"{version_code!r} is not a version code of the form {expected}."
         raise VersionCodeError(message)
     return dict(zip(VALIDATOR_CODES, match.groups(), strict=True))

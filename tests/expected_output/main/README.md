@@ -13,7 +13,7 @@ Each run happens on this repository's own GitHub Actions runner (the **Validate*
 
 The repository is a DataLad dataset laid out as a standalone [BIDS derivative dataset (type 2)](https://bids-specification.readthedocs.io/en/stable/common-principles.html#storage-of-derived-datasets) of the Dandiset, with one [BIDS Study](https://bids-specification.readthedocs.io/en/stable/common-principles.html#study-dataset) capsule per `dandi-validation` image and version of DANDI Validations.
 Each capsule is a DataLad dataset on its own branch, named by its `{tag}`.
-That is the image's tag (its validator version code), followed by `-v` and the version of DANDI Validations that formed it.
+That is the image's tag (its validator version code), followed by `v` and the version of DANDI Validations that formed it.
 `main` holds a submodule for each of those branches in `capsules/`, and `latest`, a symbolic link to the newest capsule that completed a validation:
 
 ```

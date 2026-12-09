@@ -32,8 +32,8 @@ VERSIONS = {
 
 @pytest.mark.ai_generated
 def test_build_and_parse_the_example_of_the_convention() -> None:
-    assert build_version_code(VERSIONS) == "d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0"
-    assert parse_version_code("d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0") == VERSIONS
+    assert build_version_code(VERSIONS) == "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0"
+    assert parse_version_code("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0") == VERSIONS
     assert list(VALIDATOR_CODES.values()) == ["d", "s", "n", "p", "h", "b"]
 
 
@@ -46,7 +46,7 @@ def test_order_does_not_depend_on_the_mapping() -> None:
 def test_local_segment_is_dropped() -> None:
     assert semantic_version("0.82.0+28.gbec91fa4") == "0.82.0"
     code = build_version_code({**VERSIONS, "dandi": "0.82.0+28.gbec91fa4"})
-    assert code.startswith("d0.82.0-s0.12.0-")
+    assert code.startswith("d0.82.0s0.12.0n")
 
 
 @pytest.mark.ai_generated
@@ -63,7 +63,10 @@ def test_missing_version() -> None:
 
 
 @pytest.mark.ai_generated
-@pytest.mark.parametrize("code", ["d0.75.0", "d0.75.0+1-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0", "latest"])
+@pytest.mark.parametrize(
+    "code",
+    ["d0.75.0", "d0.75.0+1s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0", "d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0", "latest"],
+)
 def test_malformed_version_code(code: str) -> None:
     with pytest.raises(VersionCodeError, match="is not a version code"):
         parse_version_code(code)
@@ -71,17 +74,17 @@ def test_malformed_version_code(code: str) -> None:
 
 @pytest.mark.ai_generated
 def test_capsule_tag_appends_the_codebase_version() -> None:
-    code = "d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0"
-    assert build_capsule_tag(version_code=code, codebase_version="0.2.0") == f"{code}-v0.2.0"
+    code = "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0"
+    assert build_capsule_tag(version_code=code, codebase_version="0.2.0") == f"{code}v0.2.0"
 
 
 @pytest.mark.ai_generated
 @pytest.mark.parametrize(
     ("version_code", "codebase_version", "message"),
     [
-        ("d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0", "0.2.0.dev1", "dandi-validations"),
-        ("d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0", "0.2.0+g123", "dandi-validations"),
-        ("d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0", "v0.2.0", "dandi-validations"),
+        ("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0", "0.2.0.dev1", "dandi-validations"),
+        ("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0", "0.2.0+g123", "dandi-validations"),
+        ("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0", "v0.2.0", "dandi-validations"),
         ("latest", "0.2.0", "is not a version code"),
     ],
 )
@@ -94,7 +97,7 @@ def test_malformed_capsule_tag(version_code: str, codebase_version: str, message
 def test_pipeline_tag_names_this_codebase_version() -> None:
     pipeline = load_pipeline()
     project = tomllib.loads((pathlib.Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
-    assert pipeline.tag == f"{pipeline.container_version}-v{project['version']}"
+    assert pipeline.tag == f"{pipeline.container_version}v{project['version']}"
 
 
 @pytest.mark.ai_generated

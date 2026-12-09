@@ -60,7 +60,7 @@ class Pipeline:
         Returns
         -------
         str
-            The capsule's tag, ``<version code>-v<codebase version>``, which names its branch.
+            The capsule's tag, ``<version code>v<codebase version>``, which names its branch.
 
         """
         return build_capsule_tag(version_code=self.container_version, codebase_version=self.codebase_version)
