@@ -26,9 +26,18 @@ from ._branches import (
     remote_heads,
     remote_url,
 )
-from ._capsule import Capsule, capsule_status, is_up_to_date, plan_capsule, write_capsule
+from ._capsule import (
+    RUN_RECORD,
+    Capsule,
+    capsule_status,
+    github_run_url,
+    is_up_to_date,
+    plan_capsule,
+    up_to_date_reason,
+    write_capsule,
+)
 from ._git import ensure_annex, pull, push, push_annex, repository_root, run
-from ._globals import DEFAULT_BRANCH, DEFAULT_PARAMS_KEY
+from ._globals import DEFAULT_BRANCH, DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY
 
 _log = logging.getLogger(__name__)
 
@@ -50,9 +59,9 @@ _TIMEOUT_EXIT_CODE = 124
 
 def _github_context() -> dict:
     context = {name: os.environ[variable] for variable, name in _GITHUB_ENVIRONMENT.items() if variable in os.environ}
-    if "run_id" in context:
-        server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
-        context["run_url"] = f"{server}/{context.get('repository', '')}/actions/runs/{context['run_id']}"
+    run_url = github_run_url()
+    if run_url is not None:
+        context["run_url"] = run_url
     return context
 
 
@@ -89,11 +98,11 @@ def _execute(*, capsule: Capsule, time_limit_minutes: float, log_file_path: path
         return process.wait()
 
 
-def run_job(  # noqa: PLR0913
+def run_job(
     *,
     path: pathlib.Path,
     dandiset_id: str,
-    dandiset_version: str = "draft",
+    dandiset_version: str = DEFAULT_DANDISET_VERSION,
     params_key: str = DEFAULT_PARAMS_KEY,
     force: bool = False,
     push_to: str | None = None,
@@ -152,7 +161,6 @@ def run_job(  # noqa: PLR0913
     """
     root = repository_root(path)
     branch = branch or DEFAULT_BRANCH
-    remote = push_to or "origin"
     if push_to and branch in remote_heads(root=root, remote=push_to):
         # A rerun checks out the commit its first attempt was dispatched at, as does a run queued
         # behind another. Main's submodule may have been added since, which a rebase of the job's
@@ -177,10 +185,10 @@ def run_job(  # noqa: PLR0913
         _log.info("%s", plan)
         return 0
     capsule = plan.capsule
-    if not checkout_capsule(main_root=root, capsule=capsule, remote=remote if push_to else None):
+    if not checkout_capsule(main_root=root, capsule=capsule, remote=push_to or None):
         create_capsule(main_root=root, capsule=capsule)
     if not force and is_up_to_date(plan):
-        _log.info("%s already validated these inputs; nothing to do (use --force to validate again).", capsule.name)
+        _log.info("%s", up_to_date_reason(capsule))
         return 0
 
     write_capsule(plan=plan, now=now)
@@ -216,7 +224,7 @@ def run_job(  # noqa: PLR0913
         "host": {"python": platform.python_version(), "platform": platform.platform()},
         "github_actions": _github_context(),
     }
-    (capsule.logs_directory / "run.json").write_text(json.dumps(run_record, indent=2) + "\n")
+    (capsule.logs_directory / RUN_RECORD).write_text(json.dumps(run_record, indent=2) + "\n")
     register_image_url(
         capsule=capsule,
         container_name=plan.pipeline.container_name,
@@ -239,7 +247,7 @@ def run_job(  # noqa: PLR0913
     return exit_code or 1
 
 
-def commit_and_publish(  # noqa: PLR0913
+def commit_and_publish(
     *,
     main_root: pathlib.Path,
     capsule: Capsule,
@@ -290,7 +298,7 @@ def commit_and_publish(  # noqa: PLR0913
     register_submodule(main_root=main_root, capsule=capsule, url=url, commit=commit)
     if capsule_status(capsule.path) == "successful":
         point_latest(main_root=main_root, capsule=capsule, url=url, commit=commit)
-    commit_main(main_root=main_root, paths=[], message=message)
+    commit_main(main_root=main_root, message=message)
     if push_to:
         push(root=main_root, remote=push_to, branch=branch)
         push_annex(root=main_root, remote=push_to)

@@ -42,7 +42,7 @@ git records a commit for a submodule, never a branch, so GitHub opens each one a
 The one in `latest/` opens the newest results, and each one in `capsules/` opens its branch as of its last run.
 
 A capsule holds the latest validation of the Dandiset with its image and version of DANDI Validations.
-It is not run again while the Dandiset's files and metadata are unchanged.
+It is not run again while the Dandiset's files are unchanged.
 When they change, the next run replaces its contents in a new commit on its branch, whose history keeps every earlier run and its `datalad containers-run` record.
 To look at the latest results:
 

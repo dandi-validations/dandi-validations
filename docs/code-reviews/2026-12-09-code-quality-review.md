@@ -172,7 +172,7 @@ Eleven further items are listed under Needs verification.
 
 ### Architecture
 
-#### ARC-1: Capsule status is a closed set spelled in three modules <a id="arc-1"></a>
+#### ARC-1: Capsule status is a closed set spelled in three modules (APPLIED) <a id="arc-1"></a>
 
 - **Location**: `src/dandi_validations/_capsule.py:289-313` (five `return` literals, annotated `-> str`), `src/dandi_validations/_capsule.py:591`, `src/dandi_validations/_run.py:236` and `:287` (comparisons with `"successful"`), `src/dandi_validations/_capsule_table.py:17` (the column's description lists the five), `src/dandi_validations/_capsule_table.py:161-167` (the sidecar's `Levels`).
 - **Issue**: The five statuses are a closed set, and no single definition holds them.
@@ -201,8 +201,11 @@ Eleven further items are listed under Needs verification.
   ```bash
   python -c "import hashlib, pathlib, tempfile; from dandi_validations import write_records; d = pathlib.Path(tempfile.mkdtemp()); write_records(rows=[], output_directory=d); print(hashlib.sha256((d / 'capsules.json').read_bytes()).hexdigest())"
   ```
+- **Status**: Applied on 2026-12-09 at 0879f4e, as proposed.
+  The sidecar keeps its hash.
+  Both guards were tried: a status without a level fails `test_write_records` with `KeyError`, and mypy rejects a level for a word that is not a status.
 
-#### ARC-2: Half of the capsule layout is named, the other half is literal <a id="arc-2"></a>
+#### ARC-2: Half of the capsule layout is named, the other half is literal (APPLIED) <a id="arc-2"></a>
 
 - **Location**: Named at `src/dandi_validations/_capsule.py:59-68` (`SOURCEDATA`, `MANIFEST_PATH`, `DANDISET_YAML`, `DATASET_DESCRIPTION`, `CAPSULES_DIRECTORY`, `LATEST`).
   Literal elsewhere:
@@ -225,8 +228,11 @@ Eleven further items are listed under Needs verification.
   Each literal is replaced by a constant of the same value.
 - **Verification**: `python -m pytest -q` must still report 82 passed, 1 skipped.
   `test_claimed_capsule_matches_expected_output` compares every path of a claimed capsule, and `test_capsule_status_levels` covers each status.
+- **Status**: Applied on 2026-12-09 at 0879f4e.
+  `SOURCEDATA` became `SOURCEDATA_SUBDIRECTORY`, so that the five directories share one suffix.
+  The file names are `RUN_SCRIPT`, `SUBMIT_SCRIPT` and `RUN_RECORD`, without a suffix, as `DANDISET_YAML` and `DATASET_DESCRIPTION` are.
 
-#### ARC-3: Shared defaults and URLs live outside `_globals.py` <a id="arc-3"></a>
+#### ARC-3: Shared defaults and URLs live outside `_globals.py` (APPLIED) <a id="arc-3"></a>
 
 - **Location**:
 
@@ -257,6 +263,9 @@ Eleven further items are listed under Needs verification.
   No value changes, and `render_template` refuses a template variable without a value.
 - **Verification**: `python -m pytest -q` must still report 82 passed, 1 skipped, without regenerating `tests/expected_output/`.
   Its `main/dataset_description.json` and the capsule's own both carry the BIDS version.
+- **Status**: Applied on 2026-12-09 at 0879f4e.
+  The host is one constant, `GITHUB_HOST`, from which `GITHUB_URL`, the API URL and the remote URL template derive.
+  The commit variable is `CODEBASE_COMMIT_OVERRIDE_VARIABLE` in `_capsule.py`, named and placed as its two siblings are.
 
 #### ARC-4: The validator list exists in the package and again in the image (APPLIED) <a id="arc-4"></a>
 
@@ -285,7 +294,7 @@ Eleven further items are listed under Needs verification.
   During the review the test passed on the unchanged code and failed once `"hdmf"` was removed from the script's list.
 - **Status**: Applied on 2026-12-09 at 23a5b1c, as proposed, with a one-line docstring like its sibling's.
 
-#### ARC-5: An error outcome is a string prefix that two modules must agree on <a id="arc-5"></a>
+#### ARC-5: An error outcome is a string prefix that two modules must agree on (APPLIED) <a id="arc-5"></a>
 
 - **Location**: Written at `src/dandi_validations/_repositories.py:490`, `:551`, `:555`, `:560`.
   Read at `src/dandi_validations/_cli.py:207` and `:218`.
@@ -297,6 +306,7 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **High**.
   The texts stay the same, including the ones `tests/test_repositories.py:116-117` matches.
 - **Verification**: `python -m pytest -q tests/test_repositories.py tests/test_cli.py`.
+- **Status**: Applied on 2026-12-09 at 0879f4e, as `ERROR_OUTCOME_PREFIX` and `is_error`.
 
 #### ARC-6: Three readers of `pipeline.json` (APPLIED) <a id="arc-6"></a>
 
@@ -327,7 +337,7 @@ Eleven further items are listed under Needs verification.
 
 ### Dead code
 
-#### DC-1: The `"origin"` fallback in `run_job` is never used <a id="dc-1"></a>
+#### DC-1: The `"origin"` fallback in `run_job` is never used (APPLIED) <a id="dc-1"></a>
 
 - **Location**: `src/dandi_validations/_run.py:154`, used only at `:179`.
 - **Issue**: Line 154 sets `remote = push_to or "origin"`.
@@ -339,8 +349,9 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **High**.
   `awk 'NR>=152 && NR<=238' src/dandi_validations/_run.py | grep -n '\bremote\b'` shows the assignment, the one use, and keyword arguments that take `push_to`.
 - **Verification**: `python -m pytest -q tests/test_branches.py tests/test_expected_output.py`.
+- **Status**: Applied on 2026-12-09 at 0879f4e, as proposed.
 
-#### DC-2: Parameters that no caller sets <a id="dc-2"></a>
+#### DC-2: Parameters that no caller sets (APPLIED) <a id="dc-2"></a>
 
 - **Location**:
   - `src/dandi_validations/_git.py:20` (`stdin`, with its docstring at `:33-34` and its use at `:48`)
@@ -356,8 +367,11 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **High**.
   `git grep -nE 'stdin=|commit_main\(|list_dandisets_from_(api|s3)\(' -- src tests scripts` lists every call, and none sets these parameters.
 - **Verification**: `python -m pytest -q` must still report 82 passed, 1 skipped.
+- **Status**: Applied on 2026-12-09 at 0879f4e.
+  `stdin` and `paths` are gone.
+  `session` was removed, and no test was written for the two listing functions.
 
-#### DC-3: A second entry point in `_cli.py` <a id="dc-3"></a>
+#### DC-3: A second entry point in `_cli.py` (APPLIED) <a id="dc-3"></a>
 
 - **Location**: `src/dandi_validations/_cli.py:263-264`.
 - **Issue**: The command line starts from the console script (`pyproject.toml:34`) or from `python -m dandi_validations` (`src/dandi_validations/__main__.py`).
@@ -368,30 +382,38 @@ Eleven further items are listed under Needs verification.
   `git grep -nE 'python3? -m dandi_validations|dandi_validations\._cli' -- . ':!tests/expected_output' ':!docs/code-reviews'` finds only `pyproject.toml:34` and the docstring of `__main__.py`.
   `tests/test_cli.py:13` uses `-m dandi_validations`.
 - **Verification**: `python -m dandi_validations --version` and `dandi-validations --version` must both still print `dandi-validations 0.6.2`, and `python -m pytest -q tests/test_cli.py` must pass.
+- **Status**: Applied on 2026-12-09 at 0879f4e, as proposed.
 
-#### DC-4: Lint and test configuration that never takes effect <a id="dc-4"></a>
+#### DC-4: Lint and test configuration that never takes effect (PARTLY APPLIED) <a id="dc-4"></a>
 
 - **Location**: `pyproject.toml:48`, `:66-67`, `:73-78`, `:100`, `:103`, and `.pre-commit-config.yaml:30`.
 - **Issue**: Each entry was checked by running the project's pinned ruff (0.16.10) with that entry removed.
 
   | Entry | What was observed |
   | --- | --- |
-  | `CPY001` in `ignore` (`pyproject.toml:66-67`) | It is a preview rule, and `explicit-preview-rules = true` keeps `ALL` from selecting it. With only this entry removed, ruff reports nothing. |
+  | `CPY001` in `ignore` (`pyproject.toml:66-67`) | Corrected: this entry is live. With it removed from the file, ruff reports every file. The first version of this row said the opposite (see Status). |
   | `INP001` in `ignore` (`:75-76`) | The comment says that `tests/` is deliberately not a package. `tests/__init__.py` is tracked, and `tests/test_manifest.py:6` and `tests/test_branches.py:35` rely on it. No hit. |
   | `S108` for the tests (`:100`, `:103`) | No test names a predictable temporary path. No hit. |
   | `RUF003` and `TID252` in `ignore` (`:73-74`, `:77-78`) | No hit. Both record a policy, so they can stay. |
   | the `datalad` marker (`:48`) | No test carries it (`git grep -n 'mark.datalad' -- tests` finds nothing). |
   | the `check-dependabot` hook (`.pre-commit-config.yaml:30`) | There is no `.github/dependabot.yml`. The hook reports `(no files to check) Skipped`. |
 
-- **Proposed change**: Remove `CPY001`, `INP001` with its comment, `S108` and the `datalad` marker.
+- **Proposed change**: Remove `INP001` with its comment, `S108` and the `datalad` marker.
   For the hook, either add the file it checks (see NV-2) or remove it.
 - **Confidence it's safe**: **High**.
-  With `CPY001`, `RUF003`, `INP001`, `TID252` and `S108` all removed, ruff still reports nothing.
+  With `RUF003`, `INP001`, `TID252` or `S108` removed from the file, ruff still reports nothing.
 - **Verification**: `pre-commit run --all-files` must pass as before, and `python -m pytest -q` must still report 82 passed, 1 skipped.
+- **Status**: Partly applied on 2026-12-09 at 0879f4e, and corrected.
+  `INP001` with its comment, `S108` and the `datalad` marker are removed.
+  `CPY001` stays, because this finding was wrong about it: with the entry removed from the file, ruff reports all 28 files.
+  The check behind the first claim passed a shorter ignore list on the command line.
+  ruff adds such a list to the file's and does not put it in its place, so `CPY001` was still ignored when nothing was reported.
+  The other entries were checked again by editing the file itself.
+  `RUF003` and `TID252` stay as policy, and the hook stays until NV-2 is decided.
 
 ### Duplication
 
-#### DUP-1: The `.gitmodules` parser is written twice <a id="dup-1"></a>
+#### DUP-1: The `.gitmodules` parser is written twice (APPLIED) <a id="dup-1"></a>
 
 - **Location**: `src/dandi_validations/_branches.py:326-337`, `src/dandi_validations/_collect.py:33-46`.
 - **Issue**: Both run the same `git config -f .gitmodules --get-regexp` command and parse it with the same loop.
@@ -410,8 +432,9 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **High**.
   The command and the parsing are the same, and `_git.run(..., check=False)` adds only a debug log line.
 - **Verification**: `python -m pytest -q tests/test_branches.py -k "collect or submodules or deleted"`, which selects four tests.
+- **Status**: Applied on 2026-12-09 at 0879f4e, with the shared function named `registered_submodules`.
 
-#### DUP-2: The GitHub Actions run URL is built twice <a id="dup-2"></a>
+#### DUP-2: The GitHub Actions run URL is built twice (APPLIED) <a id="dup-2"></a>
 
 - **Location**: `src/dandi_validations/_capsule.py:331-338`, `src/dandi_validations/_run.py:50-55`.
 - **Issue**: Both read `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY` and `GITHUB_RUN_ID`, with the same fallback, and join them into `{server}/{repository}/actions/runs/{run_id}`.
@@ -425,8 +448,11 @@ Eleven further items are listed under Needs verification.
   The helper has to keep both tests, or the difference becomes a behavior change.
 - **Verification**: `python -m pytest -q tests/test_expected_output.py`, whose expected output holds the claim marker with its URL.
   `logs/run.json` is compared only by the container test, which the EndToEnd job runs.
+- **Status**: Applied on 2026-12-09 at 0879f4e, as `github_run_url` in `_capsule.py`.
+  Both callers keep their own test of `GITHUB_RUN_ID`, so an empty value behaves as before.
+  Old and new code gave the same context and claim for six environments, the empty one among them.
 
-#### DUP-3: Two commit helpers share their body <a id="dup-3"></a>
+#### DUP-3: Two commit helpers share their body (APPLIED) <a id="dup-3"></a>
 
 - **Location**: `src/dandi_validations/_branches.py:294-297` and `:543-546`.
 - **Issue**: `commit_capsule` and `commit_main` end with the same four lines, which differ only in the directory.
@@ -442,8 +468,9 @@ Eleven further items are listed under Needs verification.
   After DC-2, `commit_main` is only that call.
 - **Confidence it's safe**: **High**.
 - **Verification**: `python -m pytest -q tests/test_branches.py tests/test_expected_output.py`.
+- **Status**: Applied on 2026-12-09 at 0879f4e, as `_commit_staged`.
 
-#### DUP-4: The skip message is written twice <a id="dup-4"></a>
+#### DUP-4: The skip message is written twice (APPLIED) <a id="dup-4"></a>
 
 - **Location**: `src/dandi_validations/_capsule.py:721`, `src/dandi_validations/_run.py:182`.
 - **Issue**: Both say `"... already validated these inputs; nothing to do (use --force to validate again)."`.
@@ -452,6 +479,7 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **High**.
   The text stays the same.
 - **Verification**: `python -m pytest -q -k "reruns or expected_output"`.
+- **Status**: Applied on 2026-12-09 at 0879f4e, as `up_to_date_reason`, which takes the capsule.
 
 #### DUP-5: Seventeen tests build their world by hand (APPLIED) <a id="dup-5"></a>
 
@@ -475,7 +503,7 @@ Eleven further items are listed under Needs verification.
 
 ### Consolidation
 
-#### CON-1: `_INPUT_FIELDS` mirrors the keys of the inputs it checks <a id="con-1"></a>
+#### CON-1: `_INPUT_FIELDS` mirrors the keys of the inputs it checks (APPLIED) <a id="con-1"></a>
 
 - **Location**: `src/dandi_validations/_capsule.py:72`, `:552-557`, `:591-593`.
 - **Issue**: `plan_capsule` builds `inputs` with four keys.
@@ -491,8 +519,9 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **High**.
   The dictionary has exactly the tuple's keys.
 - **Verification**: `python -m pytest -q tests/test_capsule.py tests/test_branches.py -k "reruns"`.
+- **Status**: Applied on 2026-12-09 at 0879f4e, as proposed.
 
-#### CON-2: The command table parallels the subparsers <a id="con-2"></a>
+#### CON-2: The command table parallels the subparsers (APPLIED) <a id="con-2"></a>
 
 - **Location**: `src/dandi_validations/_cli.py:90-147` (seven `add_parser` calls), `:232-240` (`_COMMANDS`), `:260`.
 - **Issue**: A command needs a subparser, a handler and an entry in `_COMMANDS`.
@@ -506,6 +535,8 @@ Eleven further items are listed under Needs verification.
   for c in run prepare list-dandisets version-code ensure-repos dispatch collect; do python -m dandi_validations "$c" --help > /dev/null || echo "$c broken"; done
   dandi-validations version-code --lock containers/dandi-validation/pixi.lock
   ```
+- **Status**: Applied on 2026-12-09 at 0879f4e, as proposed.
+  `main` assigns the handler's result to a typed local before it returns it.
 
 ### Cleanup
 
@@ -532,7 +563,7 @@ Eleven further items are listed under Needs verification.
   The Appendix script prints those two lines.
   It was not added as a pre-commit hook.
 
-#### CL-2: Comments and documentation that no longer match the code <a id="cl-2"></a>
+#### CL-2: Comments and documentation that no longer match the code (APPLIED) <a id="cl-2"></a>
 
 - **Location**:
   1. `src/dandi_validations/repository_template/README.md:42`
@@ -554,8 +585,10 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **Medium** for the template sentence, since the sync writes it into every Dandiset repository.
   **High** for the comment and the docstrings.
 - **Verification**: `pre-commit run --all-files` (numpydoc validates the docstrings), then `DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 python -m pytest tests/test_expected_output.py`, whose diff must show that one line of `main/README.md` and nothing else.
+- **Status**: Applied on 2026-12-09 at 0879f4e.
+  The regenerated expected output differs in that one line of `main/README.md`, and in the `validate.yml` line of CL-4.
 
-#### CL-3: The linter never sees `__init__.py` <a id="cl-3"></a>
+#### CL-3: The linter never sees `__init__.py` (APPLIED) <a id="cl-3"></a>
 
 - **Location**: `pyproject.toml:57-58` (`extend-exclude = ["*/__init__.py", ...]`).
 - **Issue**: `src/dandi_validations/__init__.py` defines the public API, 46 names in `__all__`.
@@ -567,6 +600,7 @@ Eleven further items are listed under Needs verification.
   With the pattern removed, the unchanged code passes.
   With `"write_records"` then deleted from `__all__`, ruff fails with `unused-import` at `__init__.py:28`.
 - **Verification**: `pre-commit run ruff-check --all-files` must pass.
+- **Status**: Applied on 2026-12-09 at 0879f4e, as proposed.
 
 #### CL-4: Shell in workflows is not linted, and splits `$FORCE` unmarked (PARTLY APPLIED) <a id="cl-4"></a>
 
@@ -591,10 +625,10 @@ Eleven further items are listed under Needs verification.
   The two central workflows, `dispatch_validation.yml` and `dispatch_validations.yml`, now write `${FORCE:+"$FORCE"}`.
   Each step was run before and after with a stand-in for the command, for both values of `FORCE` and with and without a limit, and passes the same arguments.
   The same shellcheck no longer reports `SC2086` for them.
-  Still open: the template's line, which is under `src/` and waits for group 3.
-  Also open: the two expressions to pass through `env` and the actionlint hook, which the order of changes had not assigned to a group.
+  The template's line followed on 2026-12-09 at 0879f4e, with group 3.
+  Still open: the two expressions to pass through `env` and the actionlint hook, which the order of changes had not assigned to a group.
 
-#### CL-5: `PLR0913` is suppressed wherever it fires <a id="cl-5"></a>
+#### CL-5: `PLR0913` is suppressed wherever it fires (APPLIED) <a id="cl-5"></a>
 
 - **Location**: `src/dandi_validations/_capsule.py:499`, `:665`, `:740`, `_collect.py:140`, `_repositories.py:430`, `:495`, `_run.py:91`, `:241`, and `tests/test_capsule.py:30`.
 - **Issue**: Nine functions take more than five arguments, between 6 and 11, and each carries `# noqa: PLR0913`.
@@ -606,6 +640,9 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **High**.
   It changes configuration and comments.
 - **Verification**: `pre-commit run ruff-check --all-files`.
+- **Status**: Applied on 2026-12-09 at 0879f4e, by ignoring `PLR0913` with its reason, as `PLR2004` is.
+  The other option, a `max-args` limit, was not taken.
+  The nine comments are removed.
 
 ## Needs verification
 
@@ -765,11 +802,15 @@ The three are now in group 3.
    This needs one version bump and one changelog entry, and it starts new capsules for every Dandiset.
    It is best carried by the next release that changes behavior anyway.
    Verify with `python -m pytest -q`, the hash under ARC-1, and a regenerated `tests/expected_output/` whose diff shows only the README sentence and the `validate.yml` line.
+   Applied on 2026-12-09 at 0879f4e as version 0.7.1, except `CPY001` of DC-4, which turned out to be live.
+   The baseline is unchanged at 85 passed, 1 skipped, on Python 3.13 and 3.12, and the hooks pass.
+   Old and new code were compared on their constants, the statuses, the rendered template, the command line's help and defaults, and the Actions environment.
+   They differ only in the two template lines, which are also the whole diff of the regenerated expected output.
 
 Not scheduled: the eleven items under Needs verification, each of which waits for a decision.
 
 Since the review, `main` has moved to 23a5b1c, which changed `src/`.
-The line numbers of the remaining findings are those of d78cd9f, so each needs a fresh look at its location before it is applied.
+The line numbers in this report are those of d78cd9f, so what is still open needs a fresh look at its location before it is applied.
 
 ## Not changed (deliberately)
 

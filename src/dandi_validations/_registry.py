@@ -6,6 +6,8 @@ import re
 
 import requests
 
+from ._globals import USER_AGENT
+
 _log = logging.getLogger(__name__)
 
 DIGEST_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_DIGEST"
@@ -57,7 +59,7 @@ def resolve_digest(*, image: str, tag: str, timeout: float = 30.0) -> str | None
 
     registry, _, repository = image.partition("/")
     url = f"https://{registry}/v2/{repository}/manifests/{tag}"
-    headers = {"Accept": _MANIFEST_TYPES, "User-Agent": "dandi-validations"}
+    headers = {"Accept": _MANIFEST_TYPES, "User-Agent": USER_AGENT}
     try:
         response = requests.head(url, headers=headers, timeout=timeout, allow_redirects=True)
         challenge = response.headers.get("WWW-Authenticate", "")

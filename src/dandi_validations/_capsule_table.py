@@ -1,20 +1,40 @@
 """
 Tabulate capsules, one row per capsule, read from the capsule itself.
 
-The collect step builds this table for every Dandiset repository of the organization into this
-repository's ``records/capsules.tsv``. A BIDS-style ``capsules.json`` sidecar describes its columns.
+The collect step builds this table for every Dandiset repository of the organization, as
+``capsules.tsv``, which dandi-validations-records keeps. A BIDS-style ``capsules.json`` sidecar
+describes its columns.
 """
 
 import collections
 import json
 import pathlib
 
-from ._capsule import SUBMITTED_MARKER_PREFIX, capsule_status, read_provenance
+from ._capsule import (
+    CAPSULE_STATUSES,
+    CODE_SUBDIRECTORY,
+    DERIVATIVES_SUBDIRECTORY,
+    LOGS_SUBDIRECTORY,
+    RUN_RECORD,
+    SUBMITTED_MARKER_PREFIX,
+    CapsuleStatus,
+    capsule_status,
+    read_provenance,
+)
+
+_STATUS_LEVELS: dict[CapsuleStatus, str] = {
+    "pending": "A code directory exists, but the capsule has not been submitted.",
+    "stalled": "A submitted marker exists, but nothing has been logged since.",
+    "failed": "Logs exist without results: the run failed, or is still in progress.",
+    "successful": "A derivatives directory exists: the validation completed.",
+    "unknown": "Nothing that would place the capsule in the lifecycle was observed.",
+}
+_STATUS_LIST = f"{', '.join(CAPSULE_STATUSES[:-1])} or {CAPSULE_STATUSES[-1]}"
 
 CAPSULE_TABLE_COLUMNS = {
     "dandiset_id": "The six-digit Dandiset that was validated.",
     "capsule": "The capsule's directory: `pipeline-{pipeline}_tag-{image tag}v{codebase version}`.",
-    "status": "Lifecycle status of the capsule's latest run: pending, stalled, failed, successful or unknown.",
+    "status": f"Lifecycle status of the capsule's latest run: {_STATUS_LIST}.",
     "dandiset_version": "The Dandiset version that was validated (e.g. draft).",
     "pipeline": "The pipeline that formed the capsule.",
     "version": "The dandi-validation image's tag: its validator version code.",
@@ -82,7 +102,7 @@ def _count_results(results_file: pathlib.Path, /) -> dict[str, int]:
 
 
 def _claimed_by(capsule_directory: pathlib.Path, /) -> str:
-    markers = sorted((capsule_directory / "code").glob(f"{SUBMITTED_MARKER_PREFIX}*"))
+    markers = sorted((capsule_directory / CODE_SUBDIRECTORY).glob(f"{SUBMITTED_MARKER_PREFIX}*"))
     return markers[0].read_text().strip() if markers else ""
 
 
@@ -104,8 +124,8 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
 
     """
     provenance = read_provenance(capsule_directory)
-    duct_summary = _read_json(capsule_directory / "logs" / "duct_info.json").get("execution_summary", {})
-    run = _read_json(capsule_directory / "logs" / "run.json")
+    duct_summary = _read_json(capsule_directory / LOGS_SUBDIRECTORY / "duct_info.json").get("execution_summary", {})
+    run = _read_json(capsule_directory / LOGS_SUBDIRECTORY / RUN_RECORD)
 
     row: dict[str, object] = dict.fromkeys(CAPSULE_TABLE_COLUMNS, "")
     row.update({key: provenance[key] for key in CAPSULE_TABLE_COLUMNS if key in provenance})
@@ -116,7 +136,7 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
     if duct_summary.get("wall_clock_time") is not None:
         row["wall_clock_seconds"] = round(float(duct_summary["wall_clock_time"]), 1)
     row["peak_rss_bytes"] = duct_summary.get("peak_rss", "")
-    row.update(_count_results(capsule_directory / "derivatives" / "validation.jsonl"))
+    row.update(_count_results(capsule_directory / DERIVATIVES_SUBDIRECTORY / "validation.jsonl"))
     return row
 
 
@@ -158,13 +178,7 @@ def capsule_table_sidecar_bytes() -> bytes:
     sidecar: dict[str, dict] = {
         column: {"Description": description} for column, description in CAPSULE_TABLE_COLUMNS.items()
     }
-    sidecar["status"]["Levels"] = {
-        "pending": "A code directory exists, but the capsule has not been submitted.",
-        "stalled": "A submitted marker exists, but nothing has been logged since.",
-        "failed": "Logs exist without results: the run failed, or is still in progress.",
-        "successful": "A derivatives directory exists: the validation completed.",
-        "unknown": "Nothing that would place the capsule in the lifecycle was observed.",
-    }
+    sidecar["status"]["Levels"] = {status: _STATUS_LEVELS[status] for status in CAPSULE_STATUSES}
     return (json.dumps(sidecar, indent=2) + "\n").encode("utf-8")
 
 

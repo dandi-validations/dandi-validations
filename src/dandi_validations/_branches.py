@@ -34,7 +34,17 @@ import re
 import urllib.request
 import uuid
 
-from ._capsule import CAPSULE_NAME_RE, CAPSULES_DIRECTORY, DANDISET_YAML, LATEST, SOURCEDATA, Capsule, capsule_name
+from ._capsule import (
+    CAPSULE_NAME_RE,
+    CAPSULES_DIRECTORY,
+    DANDISET_YAML,
+    DERIVATIVES_SUBDIRECTORY,
+    INTERMEDIATE_SUBDIRECTORY,
+    LATEST,
+    SOURCEDATA_SUBDIRECTORY,
+    Capsule,
+    capsule_name,
+)
 from ._git import run
 from ._version_code import is_capsule_tag
 
@@ -47,12 +57,12 @@ CAPSULE_GITATTRIBUTES = (
     "# The image is annexed: only its key is recorded; its content is published on GHCR.\n"
     "envs/** annex.largefiles=anything\n"
     "# The Dandiset's manifest and files are annexed: only their keys are recorded; their content is on S3.\n"
-    f"{SOURCEDATA}/** annex.largefiles=anything\n"
-    f"{SOURCEDATA}/**/{DANDISET_YAML} annex.largefiles=nothing\n"
+    f"{SOURCEDATA_SUBDIRECTORY}/** annex.largefiles=anything\n"
+    f"{SOURCEDATA_SUBDIRECTORY}/**/{DANDISET_YAML} annex.largefiles=nothing\n"
     "# The summary only counts what validation.jsonl holds, so GitHub collapses it in diffs.\n"
-    "derivatives/validation_summary.txt linguist-generated=true\n"
+    f"{DERIVATIVES_SUBDIRECTORY}/validation_summary.txt linguist-generated=true\n"
 )
-CAPSULE_GITIGNORE = "intermediate/\n"
+CAPSULE_GITIGNORE = f"{INTERMEDIATE_SUBDIRECTORY}/\n"
 
 _SHA256_KEY_RE = re.compile(r"SHA256E?-s\d+--(?P<sha256>[0-9a-f]{64})(\..*)?")
 
@@ -272,6 +282,13 @@ def register_image_url(*, capsule: Capsule, container_name: str, url: str) -> bo
     return True
 
 
+def _commit_staged(*, root: pathlib.Path, message: str) -> bool:
+    if run(command=["git", "diff", "--cached", "--quiet"], cwd=root, check=False).returncode == 0:
+        return False
+    run(command=["git", "commit", "--quiet", "-m", message], cwd=root)
+    return True
+
+
 def commit_capsule(*, capsule: Capsule, paths: list[pathlib.Path], message: str) -> bool:
     """
     Commit paths, and anything staged, on a capsule's branch.
@@ -293,10 +310,7 @@ def commit_capsule(*, capsule: Capsule, paths: list[pathlib.Path], message: str)
     """
     existing = [str(path) for path in paths if path.exists()]
     run(command=["git", "add", "--all", "--", *existing], cwd=capsule.path)
-    if run(command=["git", "diff", "--cached", "--quiet"], cwd=capsule.path, check=False).returncode == 0:
-        return False
-    run(command=["git", "commit", "--quiet", "-m", message], cwd=capsule.path)
-    return True
+    return _commit_staged(root=capsule.path, message=message)
 
 
 def publish_capsule(*, main_root: pathlib.Path, capsule: Capsule, remote: str) -> str:
@@ -325,7 +339,21 @@ def publish_capsule(*, main_root: pathlib.Path, capsule: Capsule, remote: str) -
     return run(command=["git", "rev-parse", f"refs/heads/{capsule.tag}"], cwd=main_root).stdout.strip()
 
 
-def _registered_submodules(main_root: pathlib.Path, /) -> dict[str, dict[str, str]]:
+def registered_submodules(main_root: pathlib.Path, /) -> dict[str, dict[str, str]]:
+    """
+    Read the submodules that main's ``.gitmodules`` registers.
+
+    Parameters
+    ----------
+    main_root : pathlib.Path
+        The root of a clone of main.
+
+    Returns
+    -------
+    dict[str, dict[str, str]]
+        The settings of each submodule (``path``, ``url``, ``branch``, ``datalad-id``), by its name.
+
+    """
     result = run(
         command=[
             "git",
@@ -407,7 +435,7 @@ def relocate_submodules(main_root: pathlib.Path, /) -> list[str]:
 
     """
     moved = []
-    for name, settings in _registered_submodules(main_root).items():
+    for name, settings in registered_submodules(main_root).items():
         old_path = settings.get("path")
         if old_path is None or "/" in old_path or not CAPSULE_NAME_RE.fullmatch(old_path):
             continue
@@ -440,7 +468,7 @@ def _latest_path(name: str, /) -> str:
 
 def _latest_submodules(main_root: pathlib.Path, /) -> dict[str, dict[str, str]]:
     prefix = f"{LATEST}/"
-    submodules = _registered_submodules(main_root)
+    submodules = registered_submodules(main_root)
     return {name: settings for name, settings in submodules.items() if settings.get("path", "").startswith(prefix)}
 
 
@@ -481,7 +509,7 @@ def relink_latest(main_root: pathlib.Path, /) -> bool:
     link.unlink()
     run(command=["git", "update-index", "--force-remove", LATEST], cwd=main_root)
     settings = next(
-        (entry for entry in _registered_submodules(main_root).values() if entry.get("path") == target.as_posix()),
+        (entry for entry in registered_submodules(main_root).values() if entry.get("path") == target.as_posix()),
         None,
     )
     staged = run(command=["git", "ls-files", "--stage", "--", target.as_posix()], cwd=main_root).stdout.split()
@@ -549,7 +577,7 @@ def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: s
 
     """
     removed = []
-    for name, settings in _registered_submodules(main_root).items():
+    for name, settings in registered_submodules(main_root).items():
         branch, path = settings.get("branch", ""), settings.get("path", name)
         capsule = capsule_name(pipeline=pipeline, tag=branch)
         if branch in branches or not is_capsule_tag(branch) or name not in (capsule, _latest_path(capsule)):
@@ -586,16 +614,14 @@ def capsule_branches(*, main_root: pathlib.Path, remote: str) -> set[str]:
     return {branch for branch in remote_heads(root=main_root, remote=remote) if is_capsule_tag(branch)}
 
 
-def commit_main(*, main_root: pathlib.Path, paths: list[str], message: str) -> bool:
+def commit_main(*, main_root: pathlib.Path, message: str) -> bool:
     """
-    Commit main's staged submodule changes and the given files.
+    Commit main's staged submodule changes.
 
     Parameters
     ----------
     main_root : pathlib.Path
         The root of the clone of main.
-    paths : list[str]
-        Files to commit, relative to the root. Those that do not exist are skipped.
     message : str
         The commit message.
 
@@ -605,10 +631,4 @@ def commit_main(*, main_root: pathlib.Path, paths: list[str], message: str) -> b
         Whether a commit was made.
 
     """
-    existing = [path for path in paths if (main_root / path).exists()]
-    if existing:
-        run(command=["git", "add", "--", *existing], cwd=main_root)
-    if run(command=["git", "diff", "--cached", "--quiet"], cwd=main_root, check=False).returncode == 0:
-        return False
-    run(command=["git", "commit", "--quiet", "-m", message], cwd=main_root)
-    return True
+    return _commit_staged(root=main_root, message=message)

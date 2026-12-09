@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dandi-validations"
-version = "0.7.0"
+version = "0.7.1"
 description = "Run streaming DANDI validation per Dandiset on GitHub Actions and record each run as a job capsule."
 readme = "README.md"
 license = "Apache-2.0"
@@ -12,7 +12,7 @@ requires-python = ">=3.12"
 authors = [{ name = "Cody Baker", email = "cody.c.baker.phd@gmail.com" }]
 dependencies = [
     # Host-side tools for running a job capsule. The validation itself runs inside the
-    # dandi-validate container (see containers/dandi-validate), not with these.
+    # dandi-validation container (see containers/dandi-validation), not with these.
     "datalad >= 1.1",
     "datalad-container >= 1.2.5",
     "con-duct >= 0.13",
@@ -45,7 +45,6 @@ markers = [
     "ai_generated: mark test as AI-generated",
     "container: runs the dandi-validation image with Apptainer (see scripts/e2e_local.sh)",
     "network: needs access to the DANDI Archive's S3 bucket",
-    "datalad: needs datalad, datalad-container and git-annex on the host",
 ]
 
 [tool.black]
@@ -55,7 +54,6 @@ target-version = ["py312"]
 [tool.ruff]
 line-length = 120
 extend-exclude = [
-  "*/__init__.py",
   "tests/example_dandiset",
   "tests/expected_output",
 ]
@@ -68,12 +66,13 @@ ignore = [
     # Docstring style: prefer the D213 / D211 conventions
     "D203",
     "D212",
+    # Functions with several inputs take them by keyword only (see AGENTS.md), so a long signature
+    # cannot be mixed up at a call
+    "PLR0913",
     # Small integer literals (exit codes, byte limits) are clearer inline than as named constants
     "PLR2004",
     # Fine to use Unicode characters
     "RUF003",
-    # `tests/` is deliberately not a Python package
-    "INP001",
     # We use relative imports within the package (see AGENTS.md)
     "TID252",
     # The pipeline runs git, git-annex, DataLad and Apptainer by name, with arguments it builds itself
@@ -96,14 +95,13 @@ ignore-one-line-docstrings = true
 "src/dandi_validations/_cli.py" = ["T201"]
 "containers/dandi-validation/dandi-validation-versions" = ["T201"]
 # Tests rely on `assert` (S101), commonly access private members (SLF001),
-# omit per-module/per-function docstrings (D100, D103), and reference
-# predictable temp paths in fixtures (S108)
+# and omit per-module, per-function and per-package docstrings (D100, D103, D104)
 "tests/**/*.py" = [
     "S101",
-    "S108",
     "SLF001",
     "D100",
     "D103",
+    "D104",
     "FBT001",
 ]
 
