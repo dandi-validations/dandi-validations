@@ -151,7 +151,7 @@ To update the image:
 | Workflow | What it does |
 | --- | --- |
 | **Build and publish container** | Builds the image for the version code of `pixi.lock` and pushes the OCI image, its SIF and its lock to GHCR, unless that code is already published. |
-| **Make repositories** | Creates `https://github.com/dandi-validations/{dandiset_id}` for every non-empty, open Dandiset (DANDI API, falling back to listing S3) and syncs the template (`src/dandi_validations/repository_template/`) into the `main` of all of them. It can also dispatch their validation. It never touches capsule branches or submodules. |
+| **Make one repository** | Creates `https://github.com/dandi-validations/{dandiset_id}` for one Dandiset, if it lacks one, and syncs the template (`src/dandi_validations/repository_template/`) into its `main`. It can also dispatch its validation. The run is named after the Dandiset. It never touches capsule branches or submodules. |
 | **Dispatch one validation** | Starts the Validate workflow of one Dandiset repository, for its draft or a published version. The run is named after the Dandiset. |
 | **Dispatch all validations** | Starts the Validate workflow of every Dandiset repository, for its draft. The run's name says whether the schedule or a person started it. |
 | **Tests** | The tests, around one example (Dandiset 000006, see [`tests/README.md`](tests/README.md)). What its repository holds after a validation, branch by branch, is committed in `tests/expected_output/`, and one real job runs end to end and is compared with it. |

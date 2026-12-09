@@ -3,8 +3,8 @@ run-name: Dispatch the validation of Dandiset ${{ inputs.dandiset_id }} (${{ inp
 
 # Starts the Validate workflow of one Dandiset repository, for one version of the Dandiset. It runs
 # on that repository's own GitHub Actions runner, and skips quickly when the Dandiset has not
-# changed since its last successful job. The repository must exist: run Make repositories for a
-# new Dandiset first. Needs the `_GITHUB_API_KEY` secret, a fine-grained personal access token
+# changed since its last successful job. The repository must exist: run Make one repository for
+# a new Dandiset first. Needs the `_GITHUB_API_KEY` secret, a fine-grained personal access token
 # with Actions write access to the repositories (see docs/README.md).
 
 on:
