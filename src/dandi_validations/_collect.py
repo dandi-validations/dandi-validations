@@ -11,7 +11,7 @@ import pathlib
 import subprocess
 import tempfile
 
-from ._capsule import CAPSULE_NAME_RE, list_capsules
+from ._capsule import CAPSULE_NAME_RE
 from ._capsule_table import capsule_row, capsule_table_bytes, capsule_table_sidecar_bytes
 from ._globals import ORGANIZATION
 
@@ -77,13 +77,17 @@ def collect_repository(
     url = clone_url_template.format(organization=organization, repository=dandiset_id)
     if not _clone(url=url, destination=main):
         return []
-    for path, branch in _submodule_branches(main).items():
+    capsules = []
+    for path, branch in sorted(_submodule_branches(main).items()):
         destination = main / path
+        if not CAPSULE_NAME_RE.fullmatch(destination.name):
+            continue
         if destination.exists():
             # git leaves an empty directory for an uninitialized submodule.
             destination.rmdir()
-        _clone(url=url, destination=destination, branch=branch)
-    return [capsule_row(capsule) for capsule in list_capsules(main)]
+        if _clone(url=url, destination=destination, branch=branch):
+            capsules.append(destination)
+    return [capsule_row(capsule) for capsule in capsules]
 
 
 def _write_table(*, rows: list[dict], output_directory: pathlib.Path) -> list[pathlib.Path]:

@@ -63,9 +63,9 @@ ENVIRONMENT = {
 
 REGENERATE = os.environ.get("DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT") == "1"
 
-# What the run writes into a claimed capsule, and what it changes there: `datalad containers-add`
-# registers the image in the capsule's DataLad configuration.
-RUN_OUTPUTS = ("logs/", "derivatives/", "envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/")
+# What the run writes into a claimed capsule, and main's link to it once it succeeds. Then what it
+# changes in the capsule: `datalad containers-add` registers the image in its DataLad configuration.
+RUN_OUTPUTS = ("logs/", "derivatives/", "envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/", "latest")
 CHANGED_BY_RUN = (".datalad/config",)
 # These logs hold progress output and samples taken while the run goes. Their expected copies show
 # one run, and only their presence is checked.

@@ -14,42 +14,51 @@ Each run happens on this repository's own GitHub Actions runner (the **Validate*
 The repository is a DataLad dataset laid out as a standalone [BIDS derivative dataset (type 2)](https://bids-specification.readthedocs.io/en/stable/common-principles.html#storage-of-derived-datasets) of the Dandiset, with one [BIDS Study](https://bids-specification.readthedocs.io/en/stable/common-principles.html#study-dataset) capsule per `dandi-validation` image and version of DANDI Validations.
 Each capsule is a DataLad dataset on its own branch, named by its `{tag}`.
 That is the image's tag (its validator version code), followed by `-v` and the version of DANDI Validations that formed it.
-`main` holds a submodule for each of those branches:
+`main` holds a submodule for each of those branches in `capsules/`, and `latest`, a symbolic link to the newest capsule that completed a validation:
 
 ```
 https://github.com/dandi-validations/000006/   (main)
 ├── dataset_description.json  ← the derivative dataset that collects the capsules
-└── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
-    ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-    ├── code/  ← the exact code: submit.sh, run.sh and the parameters
-    ├── logs/  ← all runtime records for success or failure: duct's usage and
-    │            output, the image's versions, the GitHub Actions run
-    ├── derivatives/  ← present only when the validation completed: validation.jsonl, all the
-    │                   results, and validation_summary.txt, their counts (dandi validate --summary)
-    ├── envs/dandi-validation/image  ← the image's registration (annexed, on GHCR and in a release of https://github.com/dandi-validations/dandi-validations)
-    └── sourcedata/  ← the run's input, the manifest (assets.jsonld) as downloaded from S3, and in
-                       000006/ its output: the dataset the run mints from it and
-                       validates, with the Dandiset's dandiset.yaml
+├── latest  ← symbolic link to capsules/pipeline-dandi+validate_tag-{tag}, the newest successful capsule
+└── capsules/
+    └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
+        ├── dataset_description.json  ← a study dataset: the provenance of its latest run
+        ├── code/  ← the exact code: submit.sh, run.sh and the parameters
+        ├── logs/  ← all runtime records for success or failure: duct's usage and
+        │            output, the image's versions, the GitHub Actions run
+        ├── derivatives/  ← present only when the validation completed: validation.jsonl, all the
+        │                   results, and validation_summary.txt, their counts (dandi validate --summary)
+        ├── envs/dandi-validation/image  ← the image's registration (annexed, on GHCR and in a release of https://github.com/dandi-validations/dandi-validations)
+        └── sourcedata/  ← the run's input, the manifest (assets.jsonld) as downloaded from S3, and in
+                           000006/ its output: the dataset the run mints from it and
+                           validates, with the Dandiset's dandiset.yaml
 ```
+
+A capsule keeps its path in `capsules/` for good, so links to it stay valid when newer capsules arrive.
+`latest` moves only when a run succeeds, and never back to an older version of DANDI Validations.
+So a newer version's pending or failed capsule does not hide the results before it.
 
 A capsule holds the latest validation of the Dandiset with its image and version of DANDI Validations.
 It is not run again while the Dandiset's files and metadata are unchanged.
 When they change, the next run replaces its contents in a new commit on its branch, whose history keeps every earlier run and its `datalad containers-run` record.
-To look at a capsule's results:
+To look at the latest results:
 
 ```bash
 git clone https://github.com/dandi-validations/000006
-git -C 000006 submodule update --init  # the capsules, without the content of the Dandiset's files
-dandi validate --load 000006/pipeline-dandi+validate_tag-{tag}/derivatives/validation.jsonl --summary
+cd 000006
+git submodule update --init "$(readlink latest)"  # the newest successful capsule, without the content of the Dandiset's files
+dandi validate --load latest/derivatives/validation.jsonl --summary
 ```
+
+`git submodule update --init` without a path gets every capsule.
 
 To rerun a capsule's latest validation, with DataLad, git-annex and Apptainer:
 
 ```bash
 datalad clone https://github.com/dandi-validations/000006
 cd 000006
-datalad get -n pipeline-dandi+validate_tag-{tag}
-cd pipeline-dandi+validate_tag-{tag}
+datalad get -n capsules/pipeline-dandi+validate_tag-{tag}  # or "$(readlink latest)"
+cd capsules/pipeline-dandi+validate_tag-{tag}
 datalad rerun "$(git log --format=%H --grep='DATALAD RUNCMD' -1)"  # downloads the image first
 ```
 
