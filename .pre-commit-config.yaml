@@ -48,10 +48,10 @@ repos:
   - id: numpydoc-validation
     files: ^src/
 
-- repo: https://github.com/CodyCBakerPhD/md-lines-pre-commit
-  rev: v0.1.0
+- repo: https://github.com/CodyCBakerPhD/sentence-lines-pre-commit
+  rev: v1.1.0
   hooks:
-    - id: md-lines
+    - id: sentence-lines
       language_version: python3.13
 
 - repo: https://github.com/codespell-project/codespell
