@@ -16,10 +16,12 @@ from ._branches import (
     commit_capsule,
     commit_main,
     create_capsule,
+    point_latest,
     prune_submodules,
     publish_capsule,
     register_image_url,
     register_submodule,
+    relocate_submodules,
     remote_heads,
     remote_url,
 )
@@ -105,13 +107,13 @@ def run_job(  # noqa: PLR0913
 
     The capsule's branch is checked out (or started) as a worktree of this clone, and its run is
     committed to it. Main's submodule for it is pinned to the result, both when the run is claimed
-    and when it is recorded. The capsule's ``sourcedata/`` holds the Dandiset's manifest, the run's
-    input, whose S3 URL is recorded in the git-annex branch when the run is claimed. The run mints
-    the dataset it validates from it, as one of its outputs, and records each file's S3 URL there
-    too. After the run, the URL the image is published at is recorded there as well. ``datalad
-    get`` can then download any of them. With ``push_to``, the clone is first rebased onto the
-    remote's main, and both branches are pushed at each point, with the git-annex branch once it
-    records anything.
+    and when it is recorded, and main's ``latest`` points at it once a run of it succeeds. The
+    capsule's ``sourcedata/`` holds the Dandiset's manifest, the run's input, whose S3 URL is
+    recorded in the git-annex branch when the run is claimed. The run mints the dataset it
+    validates from it, as one of its outputs, and records each file's S3 URL there too. After the
+    run, the URL the image is published at is recorded there as well. ``datalad get`` can then
+    download any of them. With ``push_to``, the clone is first rebased onto the remote's main, and
+    both branches are pushed at each point, with the git-annex branch once it records anything.
 
     Parameters
     ----------
@@ -248,7 +250,9 @@ def commit_and_publish(  # noqa: PLR0913
     """
     Commit a capsule's branch, then pin main's submodule for it.
 
-    With ``push_to``, the git-annex branch is pushed after both, once it records anything.
+    Submodules that main still holds at its root move into ``capsules/``. When the capsule's latest
+    run succeeded, main's ``latest`` points at it, unless it points at a newer capsule. With
+    ``push_to``, the git-annex branch is pushed after both branches, once it records anything.
 
     Parameters
     ----------
@@ -267,6 +271,7 @@ def commit_and_publish(  # noqa: PLR0913
 
     """
     commit_capsule(capsule=capsule, paths=paths, message=message)
+    relocate_submodules(main_root)
     if push_to:
         commit = publish_capsule(main_root=main_root, capsule=capsule, remote=push_to)
         url = remote_url(root=main_root, remote=push_to)
@@ -279,6 +284,8 @@ def commit_and_publish(  # noqa: PLR0913
         commit = run(command=["git", "rev-parse", f"refs/heads/{capsule.tag}"], cwd=main_root).stdout.strip()
         url = remote_url(root=main_root, remote="origin")
     register_submodule(main_root=main_root, capsule=capsule, url=url or f"./{capsule.name}", commit=commit)
+    if capsule_status(capsule.path) == "successful":
+        point_latest(main_root=main_root, capsule=capsule)
     commit_main(main_root=main_root, paths=[], message=message)
     if push_to:
         push(root=main_root, remote=push_to, branch=branch)

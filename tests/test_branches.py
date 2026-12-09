@@ -85,15 +85,39 @@ def _publish(*, directory: pathlib.Path, content: bytes, checksum: bool = True) 
     return sif.as_uri()
 
 
-def _record(runner: pathlib.Path, /) -> None:
+def _record(runner: pathlib.Path, /, capsule: Capsule | None = None) -> None:
+    capsule = capsule or _capsule(runner)
     commit_and_publish(
         main_root=runner,
-        capsule=_capsule(runner),
-        paths=[_capsule(runner).path],
+        capsule=capsule,
+        paths=[capsule.path],
         message="Record",
         push_to="origin",
         branch="main",
     )
+
+
+def _succeed(*, runner: pathlib.Path, capsule: Capsule) -> None:
+    """Record a successful run of a claimed capsule, as a job does after the container exits."""
+    capsule.derivatives_directory.mkdir()
+    (capsule.derivatives_directory / "validation.jsonl").write_text("")
+    _record(runner, capsule)
+
+
+def _fail(*, runner: pathlib.Path, capsule: Capsule) -> None:
+    """Record a failed run of a claimed capsule, which leaves logs but no results."""
+    capsule.logs_directory.mkdir(exist_ok=True)
+    (capsule.logs_directory / "submit.log").write_text("failed\n")
+    _record(runner, capsule)
+
+
+def _latest(repository: pathlib.Path, /) -> str | None:
+    """Read where main's latest points, if main holds it."""
+    entry = git("ls-tree", "main", "latest", cwd=repository).split()
+    if not entry:
+        return None
+    assert entry[0] == "120000"
+    return git("cat-file", "blob", entry[2], cwd=repository)
 
 
 def _serve_manifest(*, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ManifestFile, str]:
@@ -153,8 +177,8 @@ def test_another_runner_gets_the_capsule_back(tmp_path: pathlib.Path, monkeypatc
     # git itself can clone the capsules, with their sourcedata/, from main's submodules.
     recursive = tmp_path / "recursive"
     subprocess.run(["git", "clone", "--quiet", "--recurse-submodules", REPOSITORY_URL, str(recursive)], check=True)
-    assert (recursive / capsule.name / "code" / "submit.sh").exists()
-    assert (recursive / capsule.name / "sourcedata" / "assets.jsonld").is_symlink()
+    assert (recursive / capsule.submodule_path / "code" / "submit.sh").exists()
+    assert (recursive / capsule.submodule_path / "sourcedata" / "assets.jsonld").is_symlink()
 
 
 @pytest.mark.ai_generated
@@ -221,17 +245,7 @@ def test_reruns_skip_unchanged_inputs_and_add_to_the_branch(
     capsule = _capsule(world.runner)
     first_head = remote_heads(root=world.runner, remote="origin")[capsule.tag]
 
-    # Record a successful run, as a job does after the container exits.
-    capsule.derivatives_directory.mkdir()
-    (capsule.derivatives_directory / "validation.jsonl").write_text("")
-    commit_and_publish(
-        main_root=world.runner,
-        capsule=capsule,
-        paths=[capsule.path],
-        message="Record",
-        push_to="origin",
-        branch="main",
-    )
+    _succeed(runner=world.runner, capsule=capsule)
 
     # Another runner skips the same inputs.
     other = _clone(world=world, name="other-runner")
@@ -245,7 +259,7 @@ def test_reruns_skip_unchanged_inputs_and_add_to_the_branch(
     new_head = remote_heads(root=other, remote="origin")[capsule.tag]
     assert new_head != first_head
     assert first_head in git("rev-list", capsule.tag, cwd=world.repository).split()
-    assert git("ls-tree", "main", capsule.name, cwd=world.repository).split()[2] == new_head
+    assert git("ls-tree", "main", capsule.submodule_path, cwd=world.repository).split()[2] == new_head
     assert git("ls-tree", "-r", "--name-only", capsule.tag, "derivatives", cwd=world.repository) == ""
 
 
@@ -262,7 +276,7 @@ def test_a_runner_behind_main_claims_on_top_of_it(tmp_path: pathlib.Path, monkey
     capsule = _capsule(rerun)
     assert git("rev-parse", "main~1", cwd=world.repository).strip() == first_main
     new_head = remote_heads(root=rerun, remote="origin")[capsule.tag]
-    assert git("ls-tree", "main", capsule.name, cwd=world.repository).split()[2] == new_head
+    assert git("ls-tree", "main", capsule.submodule_path, cwd=world.repository).split()[2] == new_head
 
 
 @pytest.mark.ai_generated
@@ -335,10 +349,14 @@ def test_runners_merge_what_each_records_in_git_annex(tmp_path: pathlib.Path, mo
 
 
 @pytest.mark.ai_generated
-def test_deleted_branches_lose_their_submodule(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_deleted_branches_lose_their_submodule_and_latest(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
     _claim(world.runner)
     capsule = _capsule(world.runner)
+    _succeed(runner=world.runner, capsule=capsule)
     git("push", "--quiet", "origin", f":refs/heads/{capsule.tag}", cwd=world.runner)
 
     removed = prune_submodules(
@@ -348,8 +366,77 @@ def test_deleted_branches_lose_their_submodule(tmp_path: pathlib.Path, monkeypat
     )
     assert removed == [capsule.name]
     assert not (world.runner / ".gitmodules").exists()
+    assert not (world.runner / "latest").is_symlink()
     staged = git("diff", "--cached", "--name-only", cwd=world.runner).split()
-    assert {".gitmodules", capsule.name} <= set(staged)
+    assert {".gitmodules", capsule.submodule_path, "latest"} <= set(staged)
+
+
+@pytest.mark.ai_generated
+def test_latest_points_at_the_newest_successful_capsule(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    _claim(world.runner)
+    older = _capsule(world.runner)
+    assert _latest(world.repository) is None
+
+    _succeed(runner=world.runner, capsule=older)
+    assert _latest(world.repository) == older.submodule_path
+
+    # A newer version's capsule takes latest only once a run of it succeeds.
+    newer_pipeline = dataclasses.replace(load_pipeline(), codebase_version="99.0.0")
+    monkeypatch.setattr("dandi_validations._capsule.load_pipeline", lambda: newer_pipeline)
+    assert _claim(world.runner) == 0
+    newer = dataclasses.replace(older, tag=newer_pipeline.tag)
+    assert _latest(world.repository) == older.submodule_path
+    _fail(runner=world.runner, capsule=newer)
+    assert _latest(world.repository) == older.submodule_path
+    assert _claim(world.runner) == 0
+    _succeed(runner=world.runner, capsule=newer)
+    assert _latest(world.repository) == newer.submodule_path
+
+    # An older version's run never takes it back.
+    _record(world.runner, older)
+    assert _latest(world.repository) == newer.submodule_path
+
+    # A reader gets the latest results from the capsule latest links to.
+    reader = tmp_path / "reader"
+    git("clone", "--quiet", REPOSITORY_URL, str(reader), cwd=tmp_path)
+    git("submodule", "update", "--quiet", "--init", (reader / "latest").readlink().as_posix(), cwd=reader)
+    assert (reader / "latest" / "derivatives" / "validation.jsonl").is_file()
+
+
+@pytest.mark.ai_generated
+def test_submodules_at_mains_root_move_into_capsules(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    _claim(world.runner)
+    capsule = _capsule(world.runner)
+    older = dataclasses.replace(capsule, tag=f"{load_pipeline().container_version}-v0.4.0")
+    git("push", "--quiet", "origin", f"{capsule.tag}:refs/heads/{older.tag}", cwd=world.runner)
+
+    # Lay main out as repositories formed before capsules/ were, with each submodule at its root.
+    commit = remote_heads(root=world.runner, remote="origin")[capsule.tag]
+    git("update-index", "--force-remove", capsule.submodule_path, cwd=world.runner)
+    for legacy in (capsule, older):
+        for key, value in (("path", legacy.name), ("url", REPOSITORY_URL), ("branch", legacy.tag)):
+            git("config", "-f", ".gitmodules", f"submodule.{legacy.name}.{key}", value, cwd=world.runner)
+        git("update-index", "--add", "--cacheinfo", f"160000,{commit},{legacy.name}", cwd=world.runner)
+    git("add", ".gitmodules", cwd=world.runner)
+    git("commit", "--quiet", "-m", "Hold the capsules at main's root", cwd=world.runner)
+    git("push", "--quiet", "origin", "main", cwd=world.runner)
+
+    # Until they move, collect still reads them through main's submodules.
+    collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
+    assert len((tmp_path / "records" / "capsules.tsv").read_text().splitlines()) == 3
+
+    assert _claim(_clone(world=world, name="other-runner")) == 0
+    tree = set(git("ls-tree", "-r", "--name-only", "main", cwd=world.repository).split())
+    assert {capsule.submodule_path, older.submodule_path} <= tree
+    assert {capsule.name, older.name}.isdisjoint(tree)
+    gitmodules = git("show", "main:.gitmodules", cwd=world.repository)
+    assert f'[submodule "{older.name}"]' in gitmodules
+    assert f"path = {older.submodule_path}" in gitmodules
 
 
 @pytest.mark.ai_generated
@@ -395,7 +482,7 @@ def test_template_sync_keeps_mains_submodules(tmp_path: pathlib.Path, monkeypatc
     world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
     _claim(world.runner)
     capsule = _capsule(world.runner)
-    before = git("ls-tree", "main", capsule.name, cwd=world.repository)
+    before = git("ls-tree", "main", capsule.submodule_path, cwd=world.repository)
 
     work = tmp_path / "resync"
     work.mkdir()
@@ -406,5 +493,5 @@ def test_template_sync_keeps_mains_submodules(tmp_path: pathlib.Path, monkeypatc
         work_directory=work,
     )
     assert "setup@v2" in git("show", "main:.github/workflows/validate.yml", cwd=world.repository)
-    assert git("ls-tree", "main", capsule.name, cwd=world.repository) == before
+    assert git("ls-tree", "main", capsule.submodule_path, cwd=world.repository) == before
     assert f"branch = {capsule.tag}" in git("show", "main:.gitmodules", cwd=world.repository)

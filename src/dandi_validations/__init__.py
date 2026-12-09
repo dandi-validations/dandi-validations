@@ -4,8 +4,8 @@ Validate every Dandiset on its own GitHub Actions runner and record each run as 
 Each Dandiset gets a repository, ``dandi-validations/{dandiset_id}``, whose runner validates it
 with streaming ``dandi validate`` in the ``dandi-validation`` image (dandi/dandi-cli#1956). Each
 run is recorded in a capsule on the branch named by the image's validator version code
-(dandi/dandi-archive#2987) and the version of dandi-validations, and ``main`` holds a submodule
-for each capsule branch.
+(dandi/dandi-archive#2987) and the version of dandi-validations. ``main`` holds a submodule for
+each capsule branch in ``capsules/``, and ``latest``, a link to the newest successful capsule.
 
 - ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does.
 - ``prepare_capsule`` and ``capsule_status`` form and read capsules.

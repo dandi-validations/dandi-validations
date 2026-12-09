@@ -12,8 +12,8 @@ Jobs read it instead of S3 (`dandi-validations run --manifest ...`), from a copy
 **Expected output:** [`expected_output/`](expected_output) shows what the Dandiset's repository, `https://github.com/dandi-validations/000006`, holds after one validation.
 It has one directory per branch:
 
-- [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule.
-- [`d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.4.0/`](expected_output/d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.4.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
+- [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `capsules/`, and `latest`, which links to it.
+- [`d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0/`](expected_output/d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
   - `code/` holds the capsule's code and inputs.
   - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`) and the output of `submit.sh` (`submit.log`).
   - `derivatives/` holds every result in `validation.jsonl`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).
@@ -25,7 +25,7 @@ It has one directory per branch:
 Both run offline against local stand-ins for github.com.
 
 - `test_claimed_capsule_matches_expected_output` forms and claims the capsule without running it.
-  The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `envs/` and `sourcedata/000006/`. The run itself registers the image in `.datalad/config`, so that file is only checked to be there.
+  The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `envs/` and `sourcedata/000006/` in the capsule, and `latest` in `main`. The run itself registers the image in `.datalad/config`, so that file is only checked to be there.
 - `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the image, so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which builds the image first.
 
 Files are shown as GitHub shows them:
@@ -56,7 +56,7 @@ The keys in `sourcedata/` are the frozen example's, so they are shown as they ar
 The example's manifest is a copy that no S3 version serves, so no URL is recorded for it.
 
 To regenerate the expected output after an intended change, run the following and review the diff before committing it.
-A version bump renames the capsule's branch, so first rename its directory here and `main/`'s submodule file with `git mv`.
+A version bump renames the capsule's branch, so first rename its directory here and `main/capsules/`'s submodule file with `git mv`, and update the target in `main/latest`.
 Without the image, the first command updates everything but the run's outputs.
 
 ```bash
@@ -65,7 +65,7 @@ DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 bash scripts/e2e_local.sh 000006
 ```
 
 [`test_branches.py`](test_branches.py) checks, on the same example, how capsule branches and `main`'s submodules behave across jobs.
-It covers other runners, reruns, deleted branches, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
+It covers other runners, reruns, deleted branches, where `latest` points, moving submodules from `main`'s root into `capsules/`, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
 It also checks that capsules record the URL of a manifest they share once between them.
 
 ## Unit tests

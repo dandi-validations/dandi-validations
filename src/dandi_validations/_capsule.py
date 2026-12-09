@@ -2,19 +2,24 @@
 Form the capsules of a Dandiset repository, one per image tag.
 
 Each Dandiset repository is a standalone (type 2) BIDS derivative dataset of its Dandiset. Its
-``main`` branch holds its ``dataset_description.json`` and one submodule per capsule::
+``main`` branch holds its ``dataset_description.json``, one submodule per capsule under
+``capsules/``, and ``latest``, a symbolic link to the newest capsule that completed a validation::
 
     https://github.com/dandi-validations/{dandiset_id}/   (main)
     ├── dataset_description.json  ← the derivative dataset that collects the capsules
-    └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
-        ├── dataset_description.json  ← a study dataset with the provenance of its latest run
-        ├── code/  ← the exact code and inputs of its latest run
-        ├── logs/  ← all runtime records of that run, for success or failure
-        ├── derivatives/  ← the validation results (only for a completed run)
-        ├── envs/  ← the image's registration
-        └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3 (the run's input), and in
-                           {dandiset_id}/ the dataset the run mints from it and validates, with the
-                           dandiset.yaml it downloads (its output)
+    ├── latest  ← symbolic link to capsules/pipeline-dandi+validate_tag-{tag}, the newest successful one
+    └── capsules/
+        └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
+            ├── dataset_description.json  ← a study dataset with the provenance of its latest run
+            ├── code/  ← the exact code and inputs of its latest run
+            ├── logs/  ← all runtime records of that run, for success or failure
+            ├── derivatives/  ← the validation results (only for a completed run)
+            ├── envs/  ← the image's registration
+            └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3 (the run's input), and
+                               in {dandiset_id}/ the dataset the run mints from it and validates,
+                               with the dandiset.yaml it downloads (its output)
+
+A capsule's path never changes, so links to it stay valid when newer capsules arrive.
 
 ``{tag}`` is the dandi-validation image's tag (its validator version code), followed by ``-v`` and
 the version of dandi-validations that formed the capsule. Each capsule is a DataLad dataset on the
@@ -58,6 +63,9 @@ SUBMITTED_MARKER_PREFIX = "submitted_date-"
 MANIFEST_PATH = "assets.jsonld"
 DANDISET_YAML = "dandiset.yaml"
 DATASET_DESCRIPTION = "dataset_description.json"
+# Where main holds the capsules' submodules, and its link to the newest successful capsule.
+CAPSULES_DIRECTORY = "capsules"
+LATEST = "latest"
 CAPSULE_NAME_RE = re.compile(r"pipeline-(?P<pipeline>[A-Za-z0-9+]+)_tag-(?P<tag>[A-Za-z0-9_.+-]+)")
 
 # A successful capsule whose latest run matches all of these is not run again.
@@ -110,7 +118,7 @@ class Capsule:
     @property
     def name(self) -> str:
         """
-        Name the capsule's directory, which is also the path of its submodule in main.
+        Name the capsule's directory, which also names its submodule in main.
 
         Returns
         -------
@@ -121,6 +129,19 @@ class Capsule:
         return capsule_name(pipeline=self.pipeline, tag=self.tag)
 
     @property
+    def submodule_path(self) -> str:
+        """
+        Locate the capsule's submodule in main, relative to main's root.
+
+        Returns
+        -------
+        str
+            The path, ``capsules/{name}``.
+
+        """
+        return f"{CAPSULES_DIRECTORY}/{self.name}"
+
+    @property
     def path(self) -> pathlib.Path:
         """
         Locate the capsule's worktree.
@@ -128,10 +149,10 @@ class Capsule:
         Returns
         -------
         pathlib.Path
-            The capsule's directory in the clone.
+            The capsule's directory in the clone, at the path of its submodule.
 
         """
-        return self.repository_root / self.name
+        return self.repository_root / self.submodule_path
 
     @property
     def code_directory(self) -> pathlib.Path:
@@ -240,7 +261,7 @@ class Capsule:
 
 def list_capsules(repository_root: pathlib.Path, /) -> list[pathlib.Path]:
     """
-    List the capsule directories of a clone.
+    List the capsule directories of a clone, in its ``capsules/``.
 
     Parameters
     ----------
@@ -253,7 +274,12 @@ def list_capsules(repository_root: pathlib.Path, /) -> list[pathlib.Path]:
         The capsule directories, sorted.
 
     """
-    return sorted(path for path in repository_root.iterdir() if path.is_dir() and CAPSULE_NAME_RE.fullmatch(path.name))
+    capsules_directory = repository_root / CAPSULES_DIRECTORY
+    if not capsules_directory.is_dir():
+        return []
+    return sorted(
+        path for path in capsules_directory.iterdir() if path.is_dir() and CAPSULE_NAME_RE.fullmatch(path.name)
+    )
 
 
 def _has_files(directory: pathlib.Path, /) -> bool:
