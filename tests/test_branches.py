@@ -21,7 +21,7 @@ from dandi_validations import (
     capsule_branches,
     capsule_status,
     checkout_capsule,
-    collect,
+    collect_capsules,
     commit_and_publish,
     load_pipeline,
     prune_submodules,
@@ -45,7 +45,7 @@ def _claim(*, runner: pathlib.Path, manifest_directory: pathlib.Path | None = EX
         dandiset_id=EXAMPLE_DANDISET_ID,
         push_to="origin",
         manifest_directory=manifest_directory,
-        execute=False,
+        claim_only=True,
         now=NOW,
     )
 
@@ -55,8 +55,8 @@ def _capsule(runner: pathlib.Path, /) -> Capsule:
     return Capsule(
         repository_root=runner,
         dandiset_id=EXAMPLE_DANDISET_ID,
-        pipeline=pipeline.pipeline,
-        tag=pipeline.tag,
+        pipeline_name=pipeline.name,
+        tag=pipeline.capsule_tag,
     )
 
 
@@ -105,7 +105,7 @@ def _record(*, runner: pathlib.Path, capsule: Capsule | None = None) -> None:
         paths=[capsule.path],
         message="Record",
         push_to="origin",
-        branch="main",
+        main_branch="main",
     )
 
 
@@ -209,14 +209,14 @@ def test_capsules_share_what_git_annex_records(
     recorded = git("rev-parse", "git-annex", cwd=world.runner)
 
     # Another image's capsule, in another worktree of the same clone, annexes the same manifest.
-    newer = dataclasses.replace(load_pipeline(), container_version="d0.83.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2")
+    newer = dataclasses.replace(load_pipeline(), version_code="d0.83.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2")
     monkeypatch.setattr("dandi_validations._capsule.load_pipeline", lambda: newer)
     assert _claim(runner=world.runner, manifest_directory=None) == 0
     second = Capsule(
         repository_root=world.runner,
         dandiset_id=EXAMPLE_DANDISET_ID,
-        pipeline=newer.pipeline,
-        tag=newer.tag,
+        pipeline_name=newer.name,
+        tag=newer.capsule_tag,
     )
 
     assert second.path != first.path
@@ -361,7 +361,7 @@ def test_deleted_branches_lose_their_submodule_and_latest(world: World) -> None:
     removed = prune_submodules(
         main_root=world.runner,
         branches=capsule_branches(main_root=world.runner, remote="origin"),
-        pipeline=capsule.pipeline,
+        pipeline_name=capsule.pipeline_name,
     )
     assert removed == [capsule.name, f"derivatives/latest/{capsule.name}"]
     assert not (world.runner / ".gitmodules").exists()
@@ -387,7 +387,7 @@ def test_latest_points_at_the_newest_successful_capsule(
     newer_pipeline = dataclasses.replace(load_pipeline(), codebase_version="99.0.0")
     monkeypatch.setattr("dandi_validations._capsule.load_pipeline", lambda: newer_pipeline)
     assert _claim(runner=world.runner) == 0
-    newer = dataclasses.replace(older, tag=newer_pipeline.tag)
+    newer = dataclasses.replace(older, tag=newer_pipeline.capsule_tag)
     assert _latest(world.repository) == older_latest
     _fail(runner=world.runner, capsule=newer)
     assert _latest(world.repository) == older_latest
@@ -497,7 +497,7 @@ def test_capsules_and_latest_at_mains_root_move_into_derivatives(
     assert _latest(world.repository) == {}
 
     # Until they move, collect still reads them through main's submodules, and latest is not another capsule.
-    collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
+    collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
     assert len((tmp_path / "records" / "capsules.tsv").read_text().splitlines()) == 3
 
     # The next job moves them, whether or not its own run succeeds.
@@ -532,7 +532,7 @@ def test_submodules_at_mains_root_move_into_derivatives(world: World, tmp_path: 
     git("push", "--quiet", "origin", "main", cwd=world.runner)
 
     # Until they move, collect still reads them through main's submodules.
-    collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
+    collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
     assert len((tmp_path / "records" / "capsules.tsv").read_text().splitlines()) == 3
 
     other = _clone(world=world, name="other-runner")
@@ -550,7 +550,7 @@ def test_submodules_at_mains_root_move_into_derivatives(world: World, tmp_path: 
 def test_only_branches_named_by_a_capsule_tag_hold_capsules(world: World) -> None:
     _claim(runner=world.runner)
     capsule = _capsule(world.runner)
-    version_code = load_pipeline().container_version
+    version_code = load_pipeline().version_code
     for branch in (version_code, f"{version_code}vnext", "feature", LEGACY_TAG):
         git("push", "--quiet", "origin", f"main:refs/heads/{branch}", cwd=world.runner)
 
@@ -563,7 +563,7 @@ def test_collect_reads_capsules_through_mains_submodules(world: World, tmp_path:
     _claim(runner=world.runner)
     capsule = _capsule(world.runner)
 
-    written = collect(dandiset_ids=[EXAMPLE_DANDISET_ID, "999999"], output_directory=tmp_path / "records")
+    written = collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID, "999999"], output_directory=tmp_path / "records")
     rows = (tmp_path / "records" / "capsules.tsv").read_text().splitlines()
     # 999999 has no repository, so it is skipped with a warning.
     assert len(rows) == 2
@@ -579,7 +579,7 @@ def test_collect_reads_capsules_through_mains_submodules(world: World, tmp_path:
     # The capsule's second submodule, in derivatives/latest/, is not another capsule.
     _succeed(runner=world.runner, capsule=capsule)
     assert _latest(world.repository) != {}
-    collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "successful")
+    collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "successful")
     assert len((tmp_path / "successful" / "capsules.tsv").read_text().splitlines()) == 2
 
 

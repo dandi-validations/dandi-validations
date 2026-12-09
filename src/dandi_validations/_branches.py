@@ -56,10 +56,30 @@ from ._capsule import (
 from ._git import run
 from ._version_code import is_capsule_tag
 
+__all__ = [
+    "annex_manifest",
+    "capsule_branches",
+    "checkout_capsule",
+    "commit_capsule",
+    "commit_main",
+    "create_capsule",
+    "datalad_dataset_files",
+    "point_latest",
+    "prune_submodules",
+    "publish_capsule",
+    "register_image_url",
+    "register_submodule",
+    "registered_submodules",
+    "relocate_latest",
+    "relocate_submodules",
+    "remote_heads",
+    "remote_url",
+]
+
 _log = logging.getLogger(__name__)
 
 # Only the image and the Dandiset are annexed, so everything else in a capsule can be read on GitHub.
-CAPSULE_GITATTRIBUTES = (
+_CAPSULE_GITATTRIBUTES = (
     "* annex.backend=SHA256E\n"
     "* annex.largefiles=nothing\n"
     "# The image is annexed: only its key is recorded; its content is published on GHCR.\n"
@@ -70,7 +90,7 @@ CAPSULE_GITATTRIBUTES = (
     "# The summary only counts what validation.jsonl holds, so GitHub collapses it in diffs.\n"
     f"{DERIVATIVES}/validation_summary.txt linguist-generated=true\n"
 )
-CAPSULE_GITIGNORE = f"{INTERMEDIATE}/\n"
+_CAPSULE_GITIGNORE = f"{INTERMEDIATE}/\n"
 
 _SHA256_KEY_RE = re.compile(r"SHA256E?-s\d+--(?P<sha256>[0-9a-f]{64})(\..*)?")
 
@@ -205,7 +225,7 @@ def create_capsule(*, main_root: pathlib.Path, capsule: Capsule) -> None:
         command=["git", "worktree", "add", "--quiet", "--orphan", "-b", capsule.tag, str(capsule.path)],
         cwd=main_root,
     )
-    files = {**datalad_dataset_files(), ".gitattributes": CAPSULE_GITATTRIBUTES, ".gitignore": CAPSULE_GITIGNORE}
+    files = {**datalad_dataset_files(), ".gitattributes": _CAPSULE_GITATTRIBUTES, ".gitignore": _CAPSULE_GITIGNORE}
     for relative, content in files.items():
         (capsule.path / relative).parent.mkdir(parents=True, exist_ok=True)
         (capsule.path / relative).write_text(content)
@@ -590,7 +610,7 @@ def point_latest(*, main_root: pathlib.Path, capsule: Capsule, url: str, commit:
     return True
 
 
-def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: str) -> list[str]:
+def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline_name: str) -> list[str]:
     """
     Remove main's submodules whose branch no longer exists, that of ``derivatives/latest/`` among them.
 
@@ -600,8 +620,8 @@ def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: s
         The root of the clone of main.
     branches : set[str]
         The capsule branches that exist.
-    pipeline : str
-        The pipeline whose capsules to prune.
+    pipeline_name : str
+        The name of the pipeline whose capsules to prune.
 
     Returns
     -------
@@ -612,7 +632,7 @@ def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: s
     removed = []
     for name, settings in registered_submodules(main_root).items():
         branch, path = settings.get("branch", ""), settings.get("path", name)
-        capsule = capsule_name(pipeline=pipeline, tag=branch)
+        capsule = capsule_name(pipeline_name=pipeline_name, capsule_tag=branch)
         if branch in branches or not is_capsule_tag(branch) or name not in (capsule, _latest_path(capsule)):
             continue
         _remove_submodule(main_root=main_root, name=name, path=path)

@@ -5,10 +5,11 @@ default_install_hook_types:
   - pre-commit
 
 default_language_version:
-  python: python3.12
+  python: python3.14
 
-# The golden example's inputs and expected output must stay byte for byte as they are.
-exclude: ^tests/(example_dandiset|expected_output)/
+# The golden example's inputs and expected output must stay byte for byte as they are, and so must
+# the license texts.
+exclude: ^(LICENSES/|tests/(example_dandiset|expected_output)/)
 
 repos:
 - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -31,10 +32,18 @@ repos:
     - id: check-github-workflows
       args: ["--verbose"]
 
+# Code that runs inside the dandi-validation image is formatted for the image's Python, which
+# containers/dandi-validation/pixi.toml pins, not for the host's (a test checks that it parses there).
 - repo: https://github.com/psf/black-pre-commit-mirror
   rev: 26.10.0
   hooks:
   - id: black
+    exclude: ^(containers/dandi-validation/dandi-validation-versions$|src/dandi_validations/capsule_code/)
+  - id: black
+    alias: black-image
+    name: black (code that runs in the image)
+    args: [--target-version, py313]
+    files: ^(containers/dandi-validation/dandi-validation-versions$|src/dandi_validations/capsule_code/)
 
 - repo: https://github.com/astral-sh/ruff-pre-commit
   rev: v0.16.10
@@ -52,7 +61,6 @@ repos:
   rev: v1.1.0
   hooks:
     - id: sentence-lines
-      language_version: python3.13
 
 - repo: https://github.com/codespell-project/codespell
   rev: v2.4.3
@@ -81,3 +89,9 @@ repos:
   rev: v1.7.12
   hooks:
     - id: actionlint
+
+# Checks that REUSE.toml gives every file a copyright holder and a license whose text is in LICENSES/.
+- repo: https://github.com/fsfe/reuse-tool
+  rev: v6.3.0
+  hooks:
+    - id: reuse

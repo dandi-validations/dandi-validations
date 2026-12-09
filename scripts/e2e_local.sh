@@ -27,7 +27,7 @@ CONTAINER_DIRECTORY="${REPOSITORY_ROOT}/containers/dandi-validation"
 
 # The pins as the installed package reads them, then the capsule's branch: the version code
 # followed by the version of dandi-validations.
-pins="$(python -c 'from dandi_validations import load_pipeline; p = load_pipeline(); print(p.container_image, p.container_version, p.container_name, p.tag)')"
+pins="$(python -c 'from dandi_validations import load_pipeline; p = load_pipeline(); print(p.container_image, p.version_code, p.container_name, p.capsule_tag)')"
 read -r IMAGE CODE NAME TAG <<< "$pins"
 
 LOCKED_CODE="$(dandi-validations version-code --lock "${CONTAINER_DIRECTORY}/pixi.lock")"

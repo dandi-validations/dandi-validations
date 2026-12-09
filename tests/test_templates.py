@@ -4,7 +4,9 @@ import subprocess
 
 import pytest
 
-from dandi_validations import TEMPLATES_DIRECTORY, render_repository_template, render_template, template_placeholders
+from dandi_validations import render_repository_template, render_template, template_placeholders
+
+from .conftest import PACKAGE_DIRECTORY
 
 
 @pytest.mark.ai_generated
@@ -49,7 +51,7 @@ def test_repository_template_renders_completely() -> None:
 
 @pytest.mark.ai_generated
 def test_submit_template_is_valid_bash(tmp_path: pathlib.Path) -> None:
-    template = (TEMPLATES_DIRECTORY / "submit.sh").read_text()
+    template = (PACKAGE_DIRECTORY / "templates" / "submit.sh").read_text()
     script = render_template(template=template, **dict.fromkeys(template_placeholders(template), "x"))
     path = tmp_path / "submit.sh"
     path.write_text(script)

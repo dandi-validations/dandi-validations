@@ -1,5 +1,6 @@
 import dataclasses
 import datetime
+import importlib.resources
 import json
 import pathlib
 import shutil
@@ -14,6 +15,8 @@ DANDISET_YAML_URL = "https://dandiarchive.s3.amazonaws.com/dandisets/000123/draf
 
 # The example Dandiset of the integration tests (see tests/README.md).
 TESTS_DIRECTORY = pathlib.Path(__file__).parent
+# The installed package, for the files it holds beside its modules.
+PACKAGE_DIRECTORY = pathlib.Path(str(importlib.resources.files("dandi_validations")))
 EXAMPLE_DANDISET_ID = "000006"
 EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DANDISET_ID
 

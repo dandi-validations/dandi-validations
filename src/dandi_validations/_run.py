@@ -39,6 +39,11 @@ from ._capsule import (
 from ._git import ensure_annex, pull, push, push_annex, repository_root, run
 from ._globals import DEFAULT_BRANCH, DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY
 
+__all__ = [
+    "commit_and_publish",
+    "run_job",
+]
+
 _log = logging.getLogger(__name__)
 
 _GITHUB_ENVIRONMENT = {
@@ -106,10 +111,10 @@ def run_job(
     params_key: str = DEFAULT_PARAMS_KEY,
     force: bool = False,
     push_to: str | None = None,
-    branch: str | None = None,
+    main_branch: str = DEFAULT_BRANCH,
     time_limit_minutes: float = 0,
     manifest_directory: pathlib.Path | None = None,
-    execute: bool = True,
+    claim_only: bool = False,
     now: datetime.datetime | None = None,
 ) -> int:
     """
@@ -140,8 +145,8 @@ def run_job(
         Whether to validate even if the capsule already validated these inputs.
     push_to : str or None, default=None
         The remote to push the capsule's branch and main to.
-    branch : str or None, default=None
-        The branch to push main to, if not ``main``.
+    main_branch : str, default="main"
+        The branch of the remote that holds main.
     time_limit_minutes : float, default=0
         Stop the run after this many minutes (0 for no limit).
     manifest_directory : pathlib.Path or None, default=None
@@ -149,8 +154,8 @@ def run_job(
         of the archive's current ones on S3 (e.g., a frozen copy, to rerun a capsule or test).
         No URL is known for a copy, so its manifest's content stays in this clone. The run downloads
         its ``dandiset.yaml`` by its ``file://`` URL, so the image must see the directory.
-    execute : bool, default=True
-        Whether to run the capsule, rather than only form and claim it.
+    claim_only : bool, default=False
+        Whether to only form and claim the capsule, without running it.
     now : datetime.datetime or None, default=None
         When the run is formed, if not now.
 
@@ -161,12 +166,11 @@ def run_job(
 
     """
     root = repository_root(path)
-    branch = branch or DEFAULT_BRANCH
-    if push_to and branch in remote_heads(root=root, remote=push_to):
+    if push_to and main_branch in remote_heads(root=root, remote=push_to):
         # A rerun checks out the commit its first attempt was dispatched at, as does a run queued
         # behind another. Main's submodule may have been added since, which a rebase of the job's
         # commit onto main could not merge.
-        pull(root=root, remote=push_to, branch=branch)
+        pull(root=root, remote=push_to, branch=main_branch)
     # One git-annex for main and every capsule worktree, private to this ephemeral clone.
     ensure_annex(root=root, remote=push_to)
 
@@ -203,9 +207,9 @@ def run_job(
         paths=[capsule.path],
         message=f"Submit {capsule.name}: dandi validate of Dandiset {dandiset_id} ({dandiset_version})",
         push_to=push_to,
-        branch=branch,
+        main_branch=main_branch,
     )
-    if not execute:
+    if claim_only:
         _log.info("%s: claimed, not run.", capsule.name)
         return 0
 
@@ -239,7 +243,7 @@ def run_job(
         paths=[capsule.logs_directory],
         message=f"Record {capsule.name} ({status})",
         push_to=push_to,
-        branch=branch,
+        main_branch=main_branch,
     )
 
     _log.info("%s: %s (exit code %d)", capsule.name, status, exit_code)
@@ -255,7 +259,7 @@ def commit_and_publish(
     paths: list[pathlib.Path],
     message: str,
     push_to: str | None,
-    branch: str,
+    main_branch: str,
 ) -> None:
     """
     Commit a capsule's branch, then pin main's submodule for it.
@@ -278,8 +282,8 @@ def commit_and_publish(
         The commit message, for both branches.
     push_to : str or None
         The remote to push both branches to, if any.
-    branch : str
-        The branch to push main to.
+    main_branch : str
+        The branch of the remote that holds main.
 
     """
     commit_capsule(capsule=capsule, paths=paths, message=message)
@@ -291,7 +295,7 @@ def commit_and_publish(
         prune_submodules(
             main_root=main_root,
             branches=capsule_branches(main_root=main_root, remote=push_to),
-            pipeline=capsule.pipeline,
+            pipeline_name=capsule.pipeline_name,
         )
     else:
         commit = run(command=["git", "rev-parse", f"refs/heads/{capsule.tag}"], cwd=main_root).stdout.strip()
@@ -302,5 +306,5 @@ def commit_and_publish(
         point_latest(main_root=main_root, capsule=capsule, url=url, commit=commit)
     commit_main(main_root=main_root, message=message)
     if push_to:
-        push(root=main_root, remote=push_to, branch=branch)
+        push(root=main_root, remote=push_to, branch=main_branch)
         push_annex(root=main_root, remote=push_to)

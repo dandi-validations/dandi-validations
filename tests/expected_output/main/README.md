@@ -24,7 +24,7 @@ https://github.com/dandi-validations/000006/   (main)
     │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule: the newest successful capsule, at the commit of that run
     └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
         ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-        ├── code/  ← the exact code: submit.sh, run.sh and the parameters
+        ├── code/  ← the exact code: submit.sh, run.sh with run_steps.py, and the parameters
         │   └── envs/dandi-validation/image  ← the image's registration (annexed, on GHCR and in a release of https://github.com/dandi-validations/dandi-validations)
         ├── logs/  ← all runtime records for success or failure: duct's usage and
         │            output, the image's versions, the GitHub Actions run

@@ -256,7 +256,7 @@ def assert_matches_expected(*, actual: pathlib.Path, expected: pathlib.Path, cla
 
 
 def _materialize_branches(*, world: World, names: dict[str, str], destination: pathlib.Path) -> None:
-    for branch in ("main", load_pipeline().tag):
+    for branch in ("main", load_pipeline().capsule_tag):
         materialize(repository=world.repository, ref=branch, destination=destination / branch, names=names)
 
 
@@ -305,7 +305,7 @@ def test_claimed_capsule_matches_expected_output(world: World, tmp_path: pathlib
         dandiset_id=EXAMPLE_DANDISET_ID,
         push_to="origin",
         manifest_directory=world.manifest_directory,
-        execute=False,
+        claim_only=True,
         now=NOW,
     )
     assert exit_code == 0
@@ -324,7 +324,7 @@ def test_validated_capsule_matches_expected_output(
 ) -> None:
     pipeline = load_pipeline()
     image_cache = os.environ.get(IMAGE_CACHE_VARIABLE, "")
-    image = pathlib.Path(image_cache) / f"{pipeline.container_name}_{pipeline.container_version}.sif"
+    image = pathlib.Path(image_cache) / f"{pipeline.container_name}_{pipeline.version_code}.sif"
     if not image_cache or not image.is_file() or shutil.which("apptainer") is None:
         pytest.skip(f"Needs Apptainer and the image in ${IMAGE_CACHE_VARIABLE}, as scripts/e2e_local.sh provides.")
 
@@ -347,7 +347,7 @@ def test_validated_capsule_matches_expected_output(
         shutil.copytree(actual, os.environ[ACTUAL_OUTPUT_VARIABLE], dirs_exist_ok=True)
     assert_matches_expected(actual=actual, expected=EXPECTED_OUTPUT_DIRECTORY)
     # The world pins the version of dandi-validations, which names the capsule's branch.
-    assert "[DATALAD RUNCMD]" in git("log", "--format=%s", load_pipeline().tag, cwd=world.repository)
+    assert "[DATALAD RUNCMD]" in git("log", "--format=%s", load_pipeline().capsule_tag, cwd=world.repository)
     # The run registered each file it minted in the clone's one git-annex, whose branch records
     # where each file downloads from for every clone.
     recorded = git("log", "--patch", "git-annex", cwd=world.repository)

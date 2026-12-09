@@ -3,7 +3,8 @@
 #
 # This script runs INSIDE the dandi-validation image: submit.sh hands it to
 # `datalad containers-run`, which executes it through Apptainer and records the run. It is copied
-# into every job capsule's code/ directory, so the capsule holds the exact code that ran.
+# into every job capsule's code/ directory, so the capsule holds the exact code that ran. Its
+# steps that are written in Python are in run_steps.py, which is copied beside it.
 #
 # Usage: run.sh CAPSULE_DIRECTORY DANDISET_ID PARAMETERS_FILE DANDISET_YAML_URL
 #
@@ -39,12 +40,13 @@ SOURCE_DATASET="${SOURCEDATA_DIRECTORY}/${DANDISET_ID}"
 RESULTS_FILE="${INTERMEDIATE_DIRECTORY}/validation.jsonl"
 SUMMARY_FILE="${INTERMEDIATE_DIRECTORY}/validation_summary.txt"
 
-parameter() {
-    python -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$PARAMETERS_FILE" "$1"
+RUN_STEPS="$(dirname "${BASH_SOURCE[0]}")/run_steps.py"
+run_step() {
+    python "$RUN_STEPS" "$@"
 }
-MISSING_FILE_CONTENT="$(parameter missing_file_content)"
-JOBS="$(parameter jobs)"
-MIN_SEVERITY="$(parameter min_severity)"
+MISSING_FILE_CONTENT="$(run_step parameter "$PARAMETERS_FILE" missing_file_content)"
+JOBS="$(run_step parameter "$PARAMETERS_FILE" jobs)"
+MIN_SEVERITY="$(run_step parameter "$PARAMETERS_FILE" min_severity)"
 
 export DANDI_NO_ET=1
 
@@ -64,39 +66,16 @@ for remote in $(git -C "$CAPSULE_DIRECTORY" remote); do
 done
 
 echo "=== dandi-validation image ==="
-python -c \
-    'import json, sys; v = json.load(open(sys.argv[1])); print(json.dumps({k: v[k] for k in ("validator_versions", "tool_versions", "git", "git_annex")}, indent=2))' \
-    /opt/dandi-validation/versions.json \
-    || echo "(no version record in this image)"
-
-# The fields of each asset that `datalad addurls` needs, as it reads them: a flat JSON record.
-addurls_records() {
-    python - "$MANIFEST" << 'EOF'
-import json
-import sys
-
-records = []
-unsupported = []
-for asset in json.load(open(sys.argv[1])):
-    sha256 = asset.get("digest", {}).get("dandi:sha2-256")
-    blobs = [url for url in asset.get("contentUrl", []) if "amazonaws.com" in url and "/blobs/" in url]
-    if sha256 and blobs:
-        records.append({"path": asset["path"], "size": str(asset["contentSize"]), "sha256": sha256, "url": blobs[0]})
-    else:
-        unsupported.append(asset.get("path"))
-if unsupported:
-    sys.exit(f"{len(unsupported)} assets have no SHA-256 digest or no blob on S3, so they cannot be streamed: {unsupported}")
-json.dump(records, sys.stdout)
-EOF
-}
+run_step image-versions /opt/dandi-validation/versions.json || echo "(no version record in this image)"
 
 echo "=== Minting the DataLad dataset of Dandiset ${DANDISET_ID} from its S3 manifest ==="
-# Unsaved, so that `datalad containers-run` saves the files in the run's own commit.
-addurls_records | datalad addurls -d "$CAPSULE_DIRECTORY" --nosave --exclude-autometa '.*' \
+# Each asset becomes a flat record of the fields `datalad addurls` needs. The files are left
+# unsaved, so that `datalad containers-run` saves them in the run's own commit.
+run_step addurls-records "$MANIFEST" | datalad addurls -d "$CAPSULE_DIRECTORY" --nosave --exclude-autometa '.*' \
     --key 'et:SHA256-s{size}--{sha256}' \
     - '{url}' "sourcedata/${DANDISET_ID}/{path}"
 # addurls only logs a URL it failed to register, and a file without one cannot be streamed.
-listed="$(python -c 'import json, sys; print(len(json.load(open(sys.argv[1]))))' "$MANIFEST")"
+listed="$(run_step count-assets "$MANIFEST")"
 registered="$(git -C "$SOURCE_DATASET" annex find --in=web | wc -l)"
 echo "Registered ${registered} of ${listed} files with their S3 URLs (none downloaded)."
 if [ "$registered" -ne "$listed" ]; then
@@ -104,8 +83,7 @@ if [ "$registered" -ne "$listed" ]; then
     exit 1
 fi
 # Only dandi validate needs it, to find the Dandiset's root, and it does not read its content.
-python -c 'import shutil, sys, urllib.request; shutil.copyfileobj(urllib.request.urlopen(sys.argv[1]), open(sys.argv[2], "wb"))' \
-    "$DANDISET_YAML_URL" "${SOURCE_DATASET}/dandiset.yaml"
+run_step download "$DANDISET_YAML_URL" "${SOURCE_DATASET}/dandiset.yaml"
 
 echo "=== Validating Dandiset ${DANDISET_ID} (--missing-file-content=${MISSING_FILE_CONTENT}, -J ${JOBS}) ==="
 validate_status=0

@@ -9,9 +9,9 @@ import pathlib
 import sys
 
 from ._capsule import prepare_capsule
-from ._collect import collect
+from ._collect import collect_capsules
 from ._git import repository_root
-from ._globals import DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY, ORGANIZATION
+from ._globals import DEFAULT_BRANCH, DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY, ORGANIZATION
 from ._repositories import (
     DEFAULT_REMOTE_URL_TEMPLATE,
     GitHub,
@@ -22,6 +22,13 @@ from ._repositories import (
 )
 from ._run import run_job
 from ._version_code import VersionCodeError, build_version_code, versions_from_pixi_lock
+
+__all__ = [
+    "main",
+]
+
+# Each flag is one word. Its `dest` is the keyword argument of the function it sets, so that a
+# command and the function behind it name the same things (see AGENTS.md).
 
 _FINE_GRAINED_PREFIX = "github_pat_"
 
@@ -45,8 +52,8 @@ def _token() -> str:
 
 
 def _dandiset_ids(*, arguments: argparse.Namespace, from_organization: bool = False) -> list[str]:
-    if arguments.dandisets:
-        identifiers = sorted(set(arguments.dandisets))
+    if arguments.dandiset_ids:
+        identifiers = sorted(set(arguments.dandiset_ids))
     elif from_organization:
         identifiers = GitHub(token=_token(), organization=arguments.organization).list_dandiset_repositories()
     else:
@@ -57,7 +64,7 @@ def _dandiset_ids(*, arguments: argparse.Namespace, from_organization: bool = Fa
 
 
 def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool) -> None:
-    parser.add_argument("--dandisets", nargs="*", default=None, help="Only these Dandisets.")
+    parser.add_argument("--dandisets", dest="dandiset_ids", nargs="*", default=None, help="Only these Dandisets.")
     parser.add_argument("--limit", type=int, default=None, help="At most this many Dandisets.")
     parser.add_argument("--organization", default=ORGANIZATION)
     if source:
@@ -70,13 +77,19 @@ def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool) -
 
 
 def _add_capsule_arguments(parser: argparse.ArgumentParser, /) -> None:
-    parser.add_argument("--dandiset", required=True, help="The six-digit identifier of the Dandiset.")
+    parser.add_argument(
+        "--dandiset",
+        dest="dandiset_id",
+        required=True,
+        help="The six-digit identifier of the Dandiset.",
+    )
     parser.add_argument(
         "--version",
+        dest="dandiset_version",
         default=DEFAULT_DANDISET_VERSION,
         help="The Dandiset version (draft, or a published one).",
     )
-    parser.add_argument("--params", default=DEFAULT_PARAMS_KEY, help="The registered parameter set.")
+    parser.add_argument("--params", dest="params_key", default=DEFAULT_PARAMS_KEY, help="The registered parameter set.")
     parser.add_argument("--force", action="store_true", help="Validate even if the capsule validated these inputs.")
     parser.add_argument("--path", type=pathlib.Path, default=pathlib.Path.cwd(), help="A path in the clone of main.")
 
@@ -94,16 +107,39 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser = commands.add_parser("run", help="Form, execute, record and push a validation job capsule.")
     run_parser.set_defaults(handler=_run)
     _add_capsule_arguments(run_parser)
-    run_parser.add_argument("--push", metavar="REMOTE", default=None, help="Push the capsule to this remote.")
-    run_parser.add_argument("--branch", default=None, help="The branch to push main to (default: main).")
-    run_parser.add_argument("--timeout", type=float, default=0, help="Stop the run after this many minutes.")
+    run_parser.add_argument(
+        "--push",
+        dest="push_to",
+        metavar="REMOTE",
+        default=None,
+        help="Push the capsule to this remote.",
+    )
+    run_parser.add_argument(
+        "--branch",
+        dest="main_branch",
+        default=DEFAULT_BRANCH,
+        help="The branch of the remote that holds main (default: main).",
+    )
+    run_parser.add_argument(
+        "--timeout",
+        dest="time_limit_minutes",
+        type=float,
+        default=0,
+        help="Stop the run after this many minutes.",
+    )
     run_parser.add_argument(
         "--manifest",
+        dest="manifest_directory",
         type=pathlib.Path,
         default=None,
         help="A directory to read assets.jsonld and dandiset.yaml from, instead of the archive's S3 bucket.",
     )
-    run_parser.add_argument("--claim", action="store_true", help="Only form and claim the capsule. Do not run it.")
+    run_parser.add_argument(
+        "--claim",
+        dest="claim_only",
+        action="store_true",
+        help="Only form and claim the capsule. Do not run it.",
+    )
 
     prepare_parser = commands.add_parser("prepare", help="Only form the job capsule, without git.")
     prepare_parser.set_defaults(handler=_prepare)
@@ -132,20 +168,36 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     ensure_parser.set_defaults(handler=_ensure_repositories)
     _add_selection_arguments(parser=ensure_parser, source=True)
-    ensure_parser.add_argument("--ref", default="main", help="The ref of this repository that the template uses.")
-    ensure_parser.add_argument("--existing", action="store_true", help="Only sync repositories that exist.")
+    ensure_parser.add_argument(
+        "--ref",
+        dest="codebase_ref",
+        default="main",
+        help="The ref of this repository that the template uses.",
+    )
+    ensure_parser.add_argument(
+        "--existing",
+        dest="existing_only",
+        action="store_true",
+        help="Only sync repositories that exist.",
+    )
     ensure_parser.add_argument(
         "--url",
-        default=None,
+        dest="remote_url_template",
+        default=DEFAULT_REMOTE_URL_TEMPLATE,
         help="The remote URL, with {token}, {organization} and {repository} fields (default: GitHub over HTTPS).",
     )
 
     dispatch_parser = commands.add_parser("dispatch", help="Start the Validate workflow of Dandiset repositories.")
     dispatch_parser.set_defaults(handler=_dispatch)
     _add_selection_arguments(parser=dispatch_parser, source=False)
-    dispatch_parser.add_argument("--force", action="store_true")
+    dispatch_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Validate even if the capsule validated these inputs.",
+    )
     dispatch_parser.add_argument(
         "--version",
+        dest="dandiset_version",
         default=DEFAULT_DANDISET_VERSION,
         help="The Dandiset version to validate.",
     )
@@ -153,9 +205,16 @@ def _build_parser() -> argparse.ArgumentParser:
     collect_parser = commands.add_parser("collect", help="Collect the capsules of every Dandiset repository.")
     collect_parser.set_defaults(handler=_collect)
     _add_selection_arguments(parser=collect_parser, source=False)
-    collect_parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("records"))
+    collect_parser.add_argument(
+        "--output",
+        dest="output_directory",
+        type=pathlib.Path,
+        default=pathlib.Path("records"),
+        help="Where to write capsules.tsv and capsules.json (default: records).",
+    )
     collect_parser.add_argument(
         "--tags",
+        dest="by_capsule_tag",
         action="store_true",
         help="Write one table per capsule tag, each in a directory named by the tag.",
     )
@@ -165,24 +224,24 @@ def _build_parser() -> argparse.ArgumentParser:
 def _run(arguments: argparse.Namespace, /) -> int:
     return run_job(
         path=arguments.path,
-        dandiset_id=arguments.dandiset,
-        dandiset_version=arguments.version,
-        params_key=arguments.params,
+        dandiset_id=arguments.dandiset_id,
+        dandiset_version=arguments.dandiset_version,
+        params_key=arguments.params_key,
         force=arguments.force,
-        push_to=arguments.push,
-        branch=arguments.branch,
-        time_limit_minutes=arguments.timeout,
-        manifest_directory=arguments.manifest,
-        execute=not arguments.claim,
+        push_to=arguments.push_to,
+        main_branch=arguments.main_branch,
+        time_limit_minutes=arguments.time_limit_minutes,
+        manifest_directory=arguments.manifest_directory,
+        claim_only=arguments.claim_only,
     )
 
 
 def _prepare(arguments: argparse.Namespace, /) -> int:
     result = prepare_capsule(
         repository_root=repository_root(arguments.path),
-        dandiset_id=arguments.dandiset,
-        dandiset_version=arguments.version,
-        params_key=arguments.params,
+        dandiset_id=arguments.dandiset_id,
+        dandiset_version=arguments.dandiset_version,
+        params_key=arguments.params_key,
         force=arguments.force,
     )
     print(result.reason)
@@ -214,10 +273,10 @@ def _ensure_repositories(arguments: argparse.Namespace, /) -> int:
     outcomes = ensure_repositories(
         dandiset_ids=_dandiset_ids(arguments=arguments),
         token=_token(),
-        codebase_ref=arguments.ref,
+        codebase_ref=arguments.codebase_ref,
         organization=arguments.organization,
-        remote_url_template=arguments.url or DEFAULT_REMOTE_URL_TEMPLATE,
-        create=not arguments.existing,
+        remote_url_template=arguments.remote_url_template,
+        existing_only=arguments.existing_only,
     )
     return 1 if any(is_error(outcome) for outcome in outcomes.values()) else 0
 
@@ -228,17 +287,17 @@ def _dispatch(arguments: argparse.Namespace, /) -> int:
         token=_token(),
         organization=arguments.organization,
         force=arguments.force,
-        dandiset_version=arguments.version,
+        dandiset_version=arguments.dandiset_version,
     )
     return 1 if any(is_error(outcome) for outcome in outcomes.values()) else 0
 
 
 def _collect(arguments: argparse.Namespace, /) -> int:
-    written = collect(
+    written = collect_capsules(
         dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
-        output_directory=arguments.output,
+        output_directory=arguments.output_directory,
         organization=arguments.organization,
-        by_tag=arguments.tags,
+        by_capsule_tag=arguments.by_capsule_tag,
     )
     print("\n".join(str(path) for path in written))
     return 0

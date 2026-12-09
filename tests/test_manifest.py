@@ -49,14 +49,14 @@ def test_parse_assets_jsonld_rejects_anything_but_a_list() -> None:
 )
 def test_source_digest_depends_on_the_files_only(change: dict, changes_digest: bool) -> None:
     asset = make_asset(path="sub-01/sub-01_ses-1.nwb")
-    digest = source_digest(assets=[asset])
-    assert (source_digest(assets=[{**asset, **change}]) != digest) == changes_digest
+    digest = source_digest([asset])
+    assert (source_digest([{**asset, **change}]) != digest) == changes_digest
 
 
 @pytest.mark.ai_generated
 def test_source_digest_does_not_depend_on_the_order() -> None:
     assets = [make_asset(path="sub-01/a.nwb", sha256="a" * 64), make_asset(path="sub-02/b.nwb", sha256="b" * 64)]
-    assert source_digest(assets=assets[::-1]) == source_digest(assets=assets)
+    assert source_digest(assets[::-1]) == source_digest(assets)
 
 
 @pytest.mark.ai_generated

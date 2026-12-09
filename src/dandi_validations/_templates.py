@@ -8,6 +8,11 @@ they are kept as they are.
 import jinja2
 import jinja2.meta
 
+__all__ = [
+    "render_template",
+    "template_placeholders",
+]
+
 # The templates are Markdown, JSON, YAML and shell, not HTML, so nothing is escaped.
 _ENVIRONMENT = jinja2.Environment(
     autoescape=False,  # noqa: S701

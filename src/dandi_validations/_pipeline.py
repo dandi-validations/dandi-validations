@@ -10,13 +10,23 @@ import pathlib
 from ._globals import CODEBASE_URL
 from ._version_code import build_capsule_tag
 
-PACKAGE_DIRECTORY = pathlib.Path(__file__).parent
-PIPELINE_FILE_PATH = PACKAGE_DIRECTORY / "pipeline.json"
-PARAMS_DIRECTORY = PACKAGE_DIRECTORY / "params"
-TEMPLATES_DIRECTORY = PACKAGE_DIRECTORY / "templates"
-CAPSULE_CODE_DIRECTORY = PACKAGE_DIRECTORY / "capsule_code"
-REPOSITORY_TEMPLATE_DIRECTORY = PACKAGE_DIRECTORY / "repository_template"
-CODEBASE_VERSION_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_VERSION"
+__all__ = [
+    "CAPSULE_CODE_DIRECTORY",
+    "REPOSITORY_TEMPLATE_DIRECTORY",
+    "TEMPLATES_DIRECTORY",
+    "ParameterSet",
+    "Pipeline",
+    "load_parameters",
+    "load_pipeline",
+]
+
+_PACKAGE_DIRECTORY = pathlib.Path(__file__).parent
+_PIPELINE_FILE_PATH = _PACKAGE_DIRECTORY / "pipeline.json"
+_PARAMS_DIRECTORY = _PACKAGE_DIRECTORY / "params"
+TEMPLATES_DIRECTORY = _PACKAGE_DIRECTORY / "templates"
+CAPSULE_CODE_DIRECTORY = _PACKAGE_DIRECTORY / "capsule_code"
+REPOSITORY_TEMPLATE_DIRECTORY = _PACKAGE_DIRECTORY / "repository_template"
+_CODEBASE_VERSION_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_VERSION"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -26,14 +36,14 @@ class Pipeline:
 
     Attributes
     ----------
-    pipeline : str
+    name : str
         The pipeline's name, as in the capsule's name (``dandi+validate``).
     container_name : str
         The container's name in DataLad (``dandi-validation``).
     container_image : str
         The image, with its registry.
-    container_version : str
-        The image's tag, which is its validator version code.
+    version_code : str
+        The image's validator version code, which is its tag in the registry.
     dandi_cli_repository : str
         The URL of dandi-cli's repository.
     dandi_cli_commit : str
@@ -45,17 +55,17 @@ class Pipeline:
 
     """
 
-    pipeline: str
+    name: str
     container_name: str
     container_image: str
-    container_version: str
+    version_code: str
     dandi_cli_repository: str
     dandi_cli_commit: str
     dandi_cli_reference: str
     codebase_version: str
 
     @property
-    def tag(self) -> str:
+    def capsule_tag(self) -> str:
         """
         Name the capsule of a job by its image and the version of dandi-validations.
 
@@ -65,7 +75,7 @@ class Pipeline:
             The capsule's tag, ``<version code>v<codebase version>``, which names its branch.
 
         """
-        return build_capsule_tag(version_code=self.container_version, codebase_version=self.codebase_version)
+        return build_capsule_tag(version_code=self.version_code, codebase_version=self.codebase_version)
 
     @property
     def image_reference(self) -> str:
@@ -78,7 +88,7 @@ class Pipeline:
             The image's reference, ``<image>:<tag>``.
 
         """
-        return f"{self.container_image}:{self.container_version}"
+        return f"{self.container_image}:{self.version_code}"
 
     @property
     def sif_url(self) -> str:
@@ -91,7 +101,7 @@ class Pipeline:
             The ``oras://`` URL of the SIF.
 
         """
-        return f"oras://{self.container_image}:sif-{self.container_version}"
+        return f"oras://{self.container_image}:sif-{self.version_code}"
 
     @property
     def sif_release_url(self) -> str:
@@ -107,8 +117,8 @@ class Pipeline:
             The ``https://`` URL of the SIF.
 
         """
-        tag = f"sif-{self.container_version}"
-        return f"{CODEBASE_URL}/releases/download/{tag}/{self.container_name}_{self.container_version}.sif"
+        tag = f"sif-{self.version_code}"
+        return f"{CODEBASE_URL}/releases/download/{tag}/{self.container_name}_{self.version_code}.sif"
 
     @property
     def dandi_cli_code_url(self) -> str:
@@ -143,17 +153,12 @@ class Pipeline:
         return f"docker://{self.image_reference}"
 
 
-def load_pipeline(file_path: pathlib.Path = PIPELINE_FILE_PATH, /) -> Pipeline:
+def load_pipeline() -> Pipeline:
     """
     Read the pinned pipeline, run by the installed version of dandi-validations.
 
     The ``DANDI_VALIDATIONS_CODEBASE_VERSION`` environment variable stands in for the installed
     version, e.g. so that the tests' expected output does not change with every release.
-
-    Parameters
-    ----------
-    file_path : pathlib.Path, default=PIPELINE_FILE_PATH
-        The pipeline's JSON file.
 
     Returns
     -------
@@ -161,17 +166,17 @@ def load_pipeline(file_path: pathlib.Path = PIPELINE_FILE_PATH, /) -> Pipeline:
         The pipeline.
 
     """
-    content = json.loads(file_path.read_text())
+    content = json.loads(_PIPELINE_FILE_PATH.read_text())
     return Pipeline(
-        pipeline=content["pipeline"],
+        name=content["pipeline"],
         container_name=content["container"]["name"],
         container_image=content["container"]["image"].lower(),
-        container_version=content["container"]["version"],
+        version_code=content["container"]["version"],
         dandi_cli_repository=content["dandi_cli"]["repository"],
         dandi_cli_commit=content["dandi_cli"]["commit"],
         dandi_cli_reference=content["dandi_cli"].get("reference", ""),
         codebase_version=(
-            os.environ.get(CODEBASE_VERSION_OVERRIDE_VARIABLE) or importlib.metadata.version("dandi-validations")
+            os.environ.get(_CODEBASE_VERSION_OVERRIDE_VARIABLE) or importlib.metadata.version("dandi-validations")
         ),
     )
 
@@ -230,9 +235,9 @@ def load_parameters(key: str, /) -> ParameterSet:
         If no parameter set of that name is registered.
 
     """
-    file_path = PARAMS_DIRECTORY / f"name-{key}.json"
+    file_path = _PARAMS_DIRECTORY / f"name-{key}.json"
     if not file_path.exists():
-        registered = sorted(path.stem.removeprefix("name-") for path in PARAMS_DIRECTORY.glob("name-*.json"))
+        registered = sorted(path.stem.removeprefix("name-") for path in _PARAMS_DIRECTORY.glob("name-*.json"))
         message = f"Parameter set {key!r} is not registered. Registered parameter sets: {registered}."
         raise ValueError(message)
     return ParameterSet(key=key, file_path=file_path, values=json.loads(file_path.read_text()))

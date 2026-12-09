@@ -92,7 +92,7 @@ def test_ensure_repositories(tmp_path: pathlib.Path) -> None:
         token=FAKE_CREDENTIAL,
         codebase_ref="main",
         remote_url_template=f"file://{tmp_path}/remotes/{{repository}}.git?{{token}}",
-        create=False,
+        existing_only=True,
         github=github,
     )
     assert outcomes["000003"] == "missing"

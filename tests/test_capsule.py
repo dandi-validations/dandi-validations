@@ -7,7 +7,11 @@ test_expected_output.py).
 
 import dataclasses
 import datetime
+import os
 import pathlib
+import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -16,16 +20,32 @@ from dandi_validations import (
     Pipeline,
     PrepareResult,
     capsule_status,
-    list_capsules,
     load_pipeline,
     prepare_capsule,
     read_dataset_description,
     read_provenance,
 )
 
-from .conftest import NOW
+from .conftest import DANDISET_YAML_URL, NOW, PACKAGE_DIRECTORY, git
 
 CLAIM_MARKER = "code/submitted_date-2026+11+05_time-00+00+00"
+
+# Forms a capsule with whichever copy of the package comes first on the path, and prints the
+# version of dandi-validations that its provenance records.
+RECORD_CODEBASE_VERSION = """\
+import pathlib
+import sys
+
+from dandi_validations import prepare_capsule, read_provenance
+
+result = prepare_capsule(
+    repository_root=pathlib.Path(sys.argv[1]),
+    dandiset_id="000123",
+    assets_jsonld=pathlib.Path(sys.argv[2]).read_bytes(),
+    dandiset_yaml_url=sys.argv[3],
+)
+print(read_provenance(result.capsule.path)["codebase_version"])
+"""
 
 
 def _prepare(
@@ -67,6 +87,10 @@ def _formed(
     return capsule
 
 
+def _capsules(root: pathlib.Path, /) -> list[pathlib.Path]:
+    return sorted((root / "derivatives").iterdir())
+
+
 def _complete(capsule: Capsule, /) -> None:
     capsule.logs_directory.mkdir(exist_ok=True)
     (capsule.logs_directory / "run.json").write_text("{}")
@@ -102,6 +126,7 @@ def test_capsule_keeps_the_manifest_it_validates_as_sourcedata(
     assert sorted(path.name for path in capsule.code_directory.iterdir() if not path.name.startswith("submitted_")) == [
         "name-default.json",
         "run.sh",
+        "run_steps.py",
         "submit.sh",
     ]
     # A manifest that was not downloaded from S3 has no URL.
@@ -156,7 +181,7 @@ def test_reruns_replace_the_capsule_in_place(
     assert changed.path == first.path
     assert capsule_status(changed.path) == "stalled"
     assert read_provenance(changed.path)["source_digest"] != before
-    assert list_capsules(git_repository) == [first.path]
+    assert _capsules(git_repository) == [first.path]
 
 
 @pytest.mark.ai_generated
@@ -182,6 +207,7 @@ def test_reruns_keep_the_image_registered_in_code(
         "envs",
         "name-default.json",
         "run.sh",
+        "run_steps.py",
         "submit.sh",
         "submitted_date-2026+11+06_time-20+31+05",
     ]
@@ -195,7 +221,7 @@ def test_each_image_has_its_own_capsule(
 ) -> None:
     pipeline = load_pipeline()
     newer_code = "d0.83.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
-    newer = dataclasses.replace(pipeline, container_version=newer_code)
+    newer = dataclasses.replace(pipeline, version_code=newer_code)
     first = _formed(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
     second = _formed(
         root=git_repository,
@@ -204,8 +230,8 @@ def test_each_image_has_its_own_capsule(
         pipeline=newer,
     )
     assert first.path != second.path
-    assert list_capsules(git_repository) == sorted([first.path, second.path])
-    assert read_provenance(first.path)["version"] == pipeline.container_version
+    assert _capsules(git_repository) == sorted([first.path, second.path])
+    assert read_provenance(first.path)["version"] == pipeline.version_code
     assert read_provenance(second.path)["version"] == newer_code
     assert read_dataset_description(second.path)["GeneratedBy"][1]["Container"]["Tag"] == newer_code
 
@@ -226,10 +252,57 @@ def test_each_codebase_version_has_its_own_capsule(
         pipeline=newer,
     )
     assert first.path != second.path
-    assert second.tag == f"{pipeline.container_version}v99.0.0"
-    assert second.path.name == f"pipeline-dandi+validate_tag-{pipeline.container_version}v99.0.0"
+    assert second.tag == f"{pipeline.version_code}v99.0.0"
+    assert second.path.name == f"pipeline-dandi+validate_tag-{pipeline.version_code}v99.0.0"
     assert read_provenance(second.path)["branch"] == second.tag
     assert read_provenance(second.path)["codebase"] == "v99.0.0"
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("package_path", "surroundings", "records_commit"),
+    [
+        # A checkout of the codebase, which an editable install runs from.
+        ("src/dandi_validations", "a repository that tracks the package", True),
+        # A copy installed inside some other repository, such as in its virtual environment.
+        (".venv/site-packages/dandi_validations", "a repository", False),
+        ("vendored/dandi_validations", "a repository that tracks the package", False),
+        # A copy installed outside any repository.
+        ("site-packages/dandi_validations", "no repository", False),
+    ],
+)
+def test_only_a_commit_of_the_codebase_is_recorded(
+    tmp_path: pathlib.Path,
+    assets_jsonld: bytes,
+    package_path: str,
+    surroundings: str,
+    records_commit: bool,
+) -> None:
+    root = tmp_path / "surroundings"
+    package_directory = root / package_path
+    shutil.copytree(PACKAGE_DIRECTORY, package_directory, ignore=shutil.ignore_patterns("__pycache__"))
+    expected_commit = "unknown"
+    if surroundings != "no repository":
+        git("init", "--quiet", "-b", "main", str(root), cwd=tmp_path)
+        (root / "README.md").write_text("Some repository.\n")
+        git("add", "README.md", *([package_path] if "tracks the package" in surroundings else []), cwd=root)
+        git("commit", "--quiet", "-m", "Start", cwd=root)
+        if records_commit:
+            expected_commit = git("rev-parse", "HEAD", cwd=root).strip()
+
+    manifest = tmp_path / "assets.jsonld"
+    manifest.write_bytes(assets_jsonld)
+    dandiset_repository = tmp_path / "000123"
+    dandiset_repository.mkdir()
+    environment = {name: value for name, value in os.environ.items() if name != "DANDI_VALIDATIONS_CODEBASE_COMMIT"}
+    recorded = subprocess.run(
+        [sys.executable, "-c", RECORD_CODEBASE_VERSION, str(dandiset_repository), str(manifest), DANDISET_YAML_URL],
+        env={**environment, "PYTHONPATH": str(package_directory.parent)},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert recorded.partition("+")[2] == expected_commit
 
 
 @pytest.mark.ai_generated

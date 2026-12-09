@@ -16,6 +16,15 @@ import requests
 
 from ._globals import ASSETS_JSONLD_URL_TEMPLATE, DANDISET_YAML_URL_TEMPLATE, DEFAULT_DANDISET_VERSION, USER_AGENT
 
+__all__ = [
+    "ManifestFile",
+    "ManifestNotFoundError",
+    "fetch_assets_jsonld",
+    "locate_dandiset_yaml",
+    "parse_assets_jsonld",
+    "source_digest",
+]
+
 
 class ManifestNotFoundError(LookupError):
     """Signal that the archive has no manifest for a Dandiset version (e.g., embargoed or empty)."""
@@ -56,7 +65,7 @@ def _version_url(*, url: str, response: requests.Response) -> str | None:
     return f"{url}?{urllib.parse.urlencode({'versionId': version_id})}" if version_id else None
 
 
-def fetch_assets_jsonld(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VERSION) -> ManifestFile:
+def fetch_assets_jsonld(*, dandiset_id: str, dandiset_version: str = DEFAULT_DANDISET_VERSION) -> ManifestFile:
     """
     Download the ``assets.jsonld`` manifest of a Dandiset version.
 
@@ -64,7 +73,7 @@ def fetch_assets_jsonld(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VER
     ----------
     dandiset_id : str
         The six-digit identifier of the Dandiset.
-    version : str, default="draft"
+    dandiset_version : str, default="draft"
         The Dandiset version.
 
     Returns
@@ -72,13 +81,18 @@ def fetch_assets_jsonld(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VER
     ManifestFile
         The manifest, with the URL of the S3 version it was downloaded from.
 
+    Raises
+    ------
+    ManifestNotFoundError
+        If the archive has no such file for the Dandiset version (e.g., an embargoed or empty Dandiset).
+
     """
-    url = ASSETS_JSONLD_URL_TEMPLATE.format(dandiset_id=dandiset_id, version=version)
+    url = ASSETS_JSONLD_URL_TEMPLATE.format(dandiset_id=dandiset_id, dandiset_version=dandiset_version)
     response = _request(method="GET", url=url)
     return ManifestFile(content=response.content, url=_version_url(url=url, response=response))
 
 
-def locate_dandiset_yaml(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VERSION) -> str:
+def locate_dandiset_yaml(*, dandiset_id: str, dandiset_version: str = DEFAULT_DANDISET_VERSION) -> str:
     """
     Locate the ``dandiset.yaml`` of a Dandiset version on S3, without downloading it.
 
@@ -88,7 +102,7 @@ def locate_dandiset_yaml(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VE
     ----------
     dandiset_id : str
         The six-digit identifier of the Dandiset.
-    version : str, default="draft"
+    dandiset_version : str, default="draft"
         The Dandiset version.
 
     Returns
@@ -96,8 +110,13 @@ def locate_dandiset_yaml(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VE
     str
         The URL of the S3 version it has now, or its URL when the bucket gives no version.
 
+    Raises
+    ------
+    ManifestNotFoundError
+        If the archive has no such file for the Dandiset version (e.g., an embargoed or empty Dandiset).
+
     """
-    url = DANDISET_YAML_URL_TEMPLATE.format(dandiset_id=dandiset_id, version=version)
+    url = DANDISET_YAML_URL_TEMPLATE.format(dandiset_id=dandiset_id, dandiset_version=dandiset_version)
     response = _request(method="HEAD", url=url)
     return _version_url(url=url, response=response) or url
 
@@ -129,7 +148,7 @@ def parse_assets_jsonld(content: bytes, /) -> list[dict]:
     return assets
 
 
-def source_digest(*, assets: list[dict]) -> str:
+def source_digest(assets: list[dict], /) -> str:
     """
     Digest what the validation reads, which is each asset's path, size and content.
 

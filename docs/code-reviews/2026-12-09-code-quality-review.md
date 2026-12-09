@@ -385,7 +385,7 @@ Eleven further items are listed under Needs verification.
 - **Verification**: `python -m dandi_validations --version` and `dandi-validations --version` must both still print `dandi-validations 0.6.2`, and `python -m pytest -q tests/test_cli.py` must pass.
 - **Status**: Applied on 2026-12-09 at 0879f4e, as proposed.
 
-#### DC-4: Lint and test configuration that never takes effect (PARTLY APPLIED) <a id="dc-4"></a>
+#### DC-4: Lint and test configuration that never takes effect (APPLIED) <a id="dc-4"></a>
 
 - **Location**: `pyproject.toml:48`, `:66-67`, `:73-78`, `:100`, `:103`, and `.pre-commit-config.yaml:30`.
 - **Issue**: Each entry was checked by running the project's pinned ruff (0.16.10) with that entry removed.
@@ -411,6 +411,8 @@ Eleven further items are listed under Needs verification.
   ruff adds such a list to the file's and does not put it in its place, so `CPY001` was still ignored when nothing was reported.
   The other entries were checked again by editing the file itself.
   `RUF003` and `TID252` stay as policy, and the hook stays until NV-2 is decided.
+  The hook has its file since 2026-12-09 at 55aa7d2: `.github/dependabot.yml` was added with NV-2, and the hook validates it.
+  That completes the proposed change.
 
 ### Duplication
 
@@ -655,7 +657,7 @@ Eleven further items are listed under Needs verification.
 
 ## Needs verification
 
-#### NV-1: The supported Python range and what CI tests <a id="nv-1"></a>
+#### NV-1: The supported Python range and what CI tests (APPLIED) <a id="nv-1"></a>
 
 - **Location**: `pyproject.toml:11` (`requires-python = ">=3.12"`), and `python-version: "3.13"` at `.github/workflows/tests.yml:27`, `:48`, `build_container.yml:50`, `dispatch_validation.yml:48`, `dispatch_validations.yml:46`, `make_repository.yml:57` and `.github/actions/setup/action.yml:15`.
 - **Observation**: CI runs every job on Python 3.13.
@@ -666,8 +668,18 @@ Eleven further items are listed under Needs verification.
 - **Why it is not a quality change**: Adding versions to CI can turn a passing check red, and moving the floor changes who can install the package.
 - **What a maintainer would need to decide**: Whether CI gets a matrix of the oldest and newest supported versions, or whether the declared range narrows to what is tested.
   The version is also written at seven places, which one workflow-level variable would reduce.
+- **Status**: Decided by the maintainer and applied on 2026-12-09 at 55aa7d2: Python 3.14 only.
+  `requires-python`, the black target, mypy's version, pre-commit's default interpreter and the eight `python-version` settings (the setup action's default among them) say 3.14.
+  The image is not part of this: its Python is pinned in `containers/dandi-validation/pixi.toml` (3.13) and locked, and an image is built once per version code.
+  That mattered at once. With the 3.14 target, black rewrote `dandi-validation-versions`, which runs inside the image, into `except A, B:`, which Python 3.13 rejects.
+  Code that runs in the image is therefore formatted and linted for the image's Python (a second black hook, and ruff's per-file target), and a test parses it at the version `pixi.toml` pins.
+  The test fails with that syntax put back.
+  At the 3.14 target ruff's `TC001` to `TC003` start to fire, because annotations are no longer evaluated at definition time.
+  They are ignored with their reason, since imports stay at the top of the file (`AGENTS.md`).
+  On Python 3.14.6 the suite passes and every hook passes in environments built on 3.14.
+  Still open: moving the image itself to 3.14 needs a new lock and, under the present tagging, would not publish a new image.
 
-#### NV-2: Pinned actions and images, and what keeps them current <a id="nv-2"></a>
+#### NV-2: Pinned actions and images, and what keeps them current (APPLIED) <a id="nv-2"></a>
 
 - **Location**: `.github/workflows/build_container.yml:186`, `containers/dandi-validation/Dockerfile:16`, `:29`, `scripts/setup_apptainer.sh:11`, `src/dandi_validations/_capsule.py:410`, `.pre-commit-config.yaml:1-2`.
 - **Observation**: `oras-project/setup-oras@v1` declares `using: node20`.
@@ -682,8 +694,16 @@ Eleven further items are listed under Needs verification.
 - **Why it is not a quality change**: Each bump can change what a tool does, and a new base image would not even be published, since an image is never rebuilt for the same version code.
 - **What a maintainer would need to decide**: Whether to move to `setup-oras@v2`, with or without `version: 1.3.0`.
   Whether a `.github/dependabot.yml` for `github-actions` and `docker` should keep the rest current.
+- **Status**: Decided by the maintainer ("latest, stable, safe") and applied on 2026-12-09 at 55aa7d2.
+  The build workflow uses `oras-project/setup-oras@v2`.
+  One statement above is corrected: 1.4.0 is the default on the action's main branch, while its latest release, v2.0.4, installs ORAS 1.3.6, a patch release of the line that v1 installed.
+  The step runs only when an image is built, so its first run is the next build of a new version code.
+  `.github/dependabot.yml` covers the workflows, the two composite actions and the image's Dockerfile, weekly, with the action updates grouped.
+  Dependabot reads neither the `uses:` lines of the repository template nor the Apptainer version in `scripts/setup_apptainer.sh`, and the file says so.
+  Not changed: the Apptainer fallback (1.4.5) and `BIDSVersion` (1.10.1).
+  Whether Dependabot accepts the configuration shows only on GitHub, once the file is on `main`.
 
-#### NV-3: Packaging, the license file and the test dependencies <a id="nv-3"></a>
+#### NV-3: Packaging, the license file and the test dependencies (PARTLY APPLIED) <a id="nv-3"></a>
 
 - **Location**: `pyproject.toml:10`, `:24-31`, `containers/dandi-validation/Dockerfile:33`.
 - **Observation**: The metadata and the image label declare `Apache-2.0`.
@@ -694,8 +714,15 @@ Eleven further items are listed under Needs verification.
 - **Why it is not a quality change**: Adding a license file is a legal statement, and moving the test dependencies between an extra and a group changes the published metadata.
 - **What a maintainer would need to decide**: Whether to add `LICENSE` with `license-files`.
   Whether tests install from the extra or from the group, so that the other can go.
+- **Status**: Partly applied on 2026-12-09 at 55aa7d2, at the maintainer's decision: MIT, with REUSE compliance.
+  `LICENSE` holds the MIT text with the copyright notice, `pyproject.toml` declares `license = "MIT"` and ships the file, and the image label follows.
+  A built wheel reports `License-Expression: MIT` and `License-File: LICENSE`.
+  `REUSE.toml`, `LICENSES/` and the `reuse` hook were set up with the con/skills `setup-reuse-compliance` skill, and `reuse lint` reports 106 of 106 files.
+  Three blocks keep MIT from being claimed for what comes from elsewhere: the DANDI logo (CC-BY-3.0, 2018 Kitware, as the `COPYRIGHT` file of dandi/artwork states), this project's logo that contains it, and the metadata of Dandiset 000006 in the tests (CC-BY-4.0, as its `dandiset.yaml` states).
+  The copyright holder is taken from the `authors` field, and both it and the three blocks are for the maintainer to confirm.
+  Still open: `pytest >= 8` is declared in both the `test` extra and the `dev` group, and nothing refers to the group.
 
-#### NV-4: Which names are public API <a id="nv-4"></a>
+#### NV-4: Which names are public API (APPLIED) <a id="nv-4"></a>
 
 - **Location**: `src/dandi_validations/__init__.py:58-105`, `src/dandi_validations/_manifest.py:20`, `:47`, `:132`, `src/dandi_validations/_version_code.py:127`, `src/dandi_validations/_capsule.py:262`, `src/dandi_validations/_capsule_table.py:171`.
 - **Observation**: `__all__` exports 46 names, and the documented interface is the command line.
@@ -709,8 +736,20 @@ Eleven further items are listed under Needs verification.
 - **Why it is not a quality change**: Each fix adds to, removes from or changes what `from dandi_validations import *` and outside callers get.
 - **What a maintainer would need to decide**: Whether the Python names are an interface for others, as dandi-validations-records might use them, or support for this repository's tests and scripts.
   The answers to the five points follow from that.
+- **Status**: Decided by the maintainer (minimize, with scopes controlled through `__all__`) and applied on 2026-12-09 at 55aa7d2.
+  The package exports 38 names, down from 46.
+  `list_capsules` and `read_capsule_table` are removed with their uses in the tests.
+  The locations of package data, the names of the two environment variables, `VALIDATOR_CODES`, `CAPSULE_TABLE_COLUMNS` and `semantic_version` are no longer exported, and the tests reach what they need without them.
+  `list_dandisets` and `ManifestNotFoundError` are exported, and the two manifest functions document the error.
+  `source_digest` takes its input by position.
+  The arguments that no caller set are gone, `workers` among them, which "Not changed" below had left alone.
+  `is_capsule_tag` stays unexported.
+  Every module has an `__all__`, 23 names used by their own module alone start with an underscore, and `tests/test_scopes.py` keeps it so.
+  Still open: nothing catches `ManifestNotFoundError`, so a job for a Dandiset without a public manifest still ends in a traceback.
+  Most of the 38 names are public because a test calls them, and `AGENTS.md` lets tests import public names only.
+  Whether another repository imports the package could not be checked from here.
 
-#### NV-5: One name for several concepts <a id="nv-5"></a>
+#### NV-5: One name for several concepts (PARTLY APPLIED) <a id="nv-5"></a>
 
 - **Location**: `src/dandi_validations/_cli.py:74`, `:83`, `:137`, `src/dandi_validations/_capsule.py:554`, `:657-658`, `src/dandi_validations/_capsule_table.py:20`, `:22`, `src/dandi_validations/_manifest.py:59`, `src/dandi_validations/_pipeline.py:48`, `:55`, `src/dandi_validations/_branches.py:459`, `src/dandi_validations/_run.py:99`.
 - **Observation**:
@@ -721,6 +760,14 @@ Eleven further items are listed under Needs verification.
   - **tag** is the image's tag in several docstrings, and the capsule's tag in `Pipeline.tag` and `Capsule.tag` (CL-2).
 - **Why it is not a quality change**: These names are command-line flags, keys in every capsule's `dataset_description.json`, table columns and keyword arguments of exported functions.
 - **What a maintainer would need to decide**: Which renames are worth a break, and whether new names should at least stop adding to the overlap, for example `version_code` for the image and `dandiset_version` everywhere for the Dandiset.
+- **Status**: Partly applied on 2026-12-09 at 55aa7d2, at the maintainer's decision: clear, distinct names, with the Python interface matched to the command line.
+  The command line is unchanged, because every Dandiset repository holds a Validate workflow that calls it.
+  In Python, `Pipeline.container_version` is `version_code`, `Pipeline.pipeline` is `name`, `Pipeline.tag` is `capsule_tag` and `Capsule.pipeline` is `pipeline_name`.
+  `run_job` takes `main_branch` and `claim_only`, `ensure_repositories` takes `existing_only`, `collect` is `collect_capsules` with `by_capsule_tag`, and the manifest functions take `dandiset_version`.
+  Each flag's `dest` is the keyword argument it sets.
+  The help of every command was compared with `main`'s, and the regenerated expected output is byte for byte the same.
+  Not renamed: the keys of the provenance (`version`, `pipeline`, `branch`, `codebase`, `codebase_version`), the columns of `capsules.tsv` and the keys of `pipeline.json`.
+  Capsules of every earlier version hold the old keys, and dandi-validations-records reads the columns, so that part still waits for a decision.
 
 #### NV-6: Sibling readers treat a damaged file differently <a id="nv-6"></a>
 
@@ -731,6 +778,7 @@ Eleven further items are listed under Needs verification.
   No comment says why the logs are tolerated and the rest is not.
 - **Why it is not a quality change**: Either direction changes what `collect` writes or whether it fails.
 - **What a maintainer would need to decide**: Whether one unreadable capsule should stop the collection of all records, or be reported in its row.
+- **Status**: Left for the next round, at the maintainer's request on 2026-12-09.
 
 #### NV-7: Half of `e2e_local.sh` is run by nothing <a id="nv-7"></a>
 
@@ -742,7 +790,7 @@ Eleven further items are listed under Needs verification.
 - **What a maintainer would need to decide**: Whether that path stays.
   If it does, its assertions could become a test marked `container` and `network`, where the linters and the fixtures reach them.
 
-#### NV-8: `run.sh` holds five Python programs <a id="nv-8"></a>
+#### NV-8: `run.sh` holds five Python programs (APPLIED) <a id="nv-8"></a>
 
 - **Location**: `src/dandi_validations/capsule_code/run.sh:43`, `:67-70`, `:74-90`, `:99`, `:107-108`.
 - **Observation**: The script reads its parameters, prints the image's versions, builds the `addurls` records, counts the manifest and downloads `dandiset.yaml` through `python -c` or a heredoc.
@@ -751,8 +799,17 @@ Eleven further items are listed under Needs verification.
 - **Why it is not a quality change**: `run.sh` is copied into every capsule as the exact code that ran, and `datalad rerun` executes the recorded command.
   A rewrite changes what new capsules hold.
 - **What a maintainer would need to decide**: Whether the Python moves into one script beside `run.sh`, which the unit tests could then call without the image.
+- **Status**: Decided by the maintainer and applied on 2026-12-09 at 55aa7d2.
+  The five programs are functions of `src/dandi_validations/capsule_code/run_steps.py`, which `run.sh` calls step by step.
+  It is copied into each capsule's `code/`, and `submit.sh` lists it as an input of the run.
+  The linters read it, for the image's Python, and `tests/test_run_steps.py` runs each step as `run.sh` does.
+  A failing step now says why in one line, and the download has a time limit.
+  Old and new `run.sh` were run in a sandbox with the real DataLad and git-annex and a stand-in for `dandi`, for a complete run, an asset that cannot be streamed and a failing validation.
+  Exit codes, output, the calls to `dandi`, the files, the registered URLs and what is staged are the same, and only the wording of failures differs.
+  Not run here: the image itself, which the EndToEnd job of CI runs.
+  The run command in the expected `logs/duct_info.json` was edited by hand, and the four logs that only show one run still show the run before this change.
 
-#### NV-9: A smoke check in the Dockerfile cannot fail <a id="nv-9"></a>
+#### NV-9: A smoke check in the Dockerfile cannot fail (APPLIED) <a id="nv-9"></a>
 
 - **Location**: `containers/dandi-validation/Dockerfile:48`.
 - **Observation**: `git annex version | head -n 1` runs under `/bin/sh -c` without `pipefail`, so the step takes the exit status of `head`.
@@ -760,8 +817,11 @@ Eleven further items are listed under Needs verification.
   The versions script does not catch it either, since it records `None` for a command that fails (`containers/dandi-validation/dandi-validation-versions:15-20`).
 - **Why it is not a quality change**: Making the check effective can fail a build that passes today.
 - **What a maintainer would need to decide**: Whether to drop the pipe, for example with `git annex version --raw`.
+- **Status**: Decided by the maintainer and applied on 2026-12-09 at 55aa7d2, with `git annex version --raw`.
+  With a stand-in for a git without annex, the old line goes on and the new one stops.
+  It takes effect at the next image build.
 
-#### NV-10: The recorded commit can belong to another repository <a id="nv-10"></a>
+#### NV-10: The recorded commit can belong to another repository (APPLIED) <a id="nv-10"></a>
 
 - **Location**: `src/dandi_validations/_capsule.py:316-328`.
 - **Observation**: Without `DANDI_VALIDATIONS_CODEBASE_COMMIT`, which only the setup action sets, `_codebase_version` runs `git rev-parse HEAD` in the directory of the installed package.
@@ -770,6 +830,9 @@ Eleven further items are listed under Needs verification.
   Installed outside any work tree, it recorded `v0.6.2+unknown`.
 - **Why it is not a quality change**: The fix changes what a local run writes into `dataset_description.json`.
 - **What a maintainer would need to decide**: Whether to accept a commit only when the work tree is this codebase's, or to record `unknown` whenever the variable is not set.
+- **Status**: Decided by the maintainer and applied on 2026-12-09 at 55aa7d2, by the first option.
+  The commit is taken only from a work tree that tracks the package at `src/dandi_validations/`, and anything else records `unknown`.
+  A test runs a copy of the package from four places, and two of them fail on the old code.
 
 #### NV-11: An empty `--dandisets` selects every Dandiset <a id="nv-11"></a>
 
@@ -821,6 +884,14 @@ The three are now in group 3.
    Against 1350ece the baseline is 89 passed, 1 skipped, with the same test IDs, and the same comparison again shows only the two template lines.
 
 Not scheduled: the eleven items under Needs verification, each of which waits for a decision.
+
+4. **What the maintainer decided under Needs verification, in one release.**
+   NV-9, NV-2 with the rest of DC-4, NV-10, NV-1, NV-3, NV-8, NV-5 and NV-4, one commit each, in that order.
+   Applied on 2026-12-09 at 55aa7d2 as version 0.9.0.
+   The baseline there was 89 passed, 1 skipped, on Python 3.13 and on 3.14.6.
+   Afterwards it is 125 passed, 1 skipped, on Python 3.14.6, the added tests being those of the items, and the 19 hooks pass.
+   NV-6 is left for the next round.
+   NV-7, NV-11 and the open part of CL-4 were explained to the maintainer and wait for a decision.
 
 Since the review, `main` has moved to 23a5b1c, which changed `src/`.
 The line numbers in this report are those of d78cd9f, so what is still open needs a fresh look at its location before it is applied.

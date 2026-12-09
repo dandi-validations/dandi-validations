@@ -30,7 +30,7 @@ FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce
 
 LABEL org.opencontainers.image.source="https://github.com/dandi-validations/dandi-validations"
 LABEL org.opencontainers.image.description="dandi validate, streaming (dandi/dandi-cli#1956), with DataLad, datalad-container and con-duct; tagged by validator version code (dandi/dandi-archive#2987)."
-LABEL org.opencontainers.image.licenses="Apache-2.0"
+LABEL org.opencontainers.image.licenses="MIT"
 
 COPY --from=build /opt/dandi-validation/.pixi/envs/default /opt/dandi-validation/.pixi/envs/default
 COPY --from=build /opt/dandi-validation/pixi.toml /opt/dandi-validation/pixi.lock /opt/dandi-validation/activate.sh /opt/dandi-validation/
@@ -45,7 +45,8 @@ ENV CONDA_PREFIX=/opt/dandi-validation/.pixi/envs/default \
 RUN chmod 0755 /usr/local/bin/dandi-validation-versions \
     && dandi-validation-versions > /opt/dandi-validation/versions.json \
     && cat /opt/dandi-validation/versions.json \
-    && git annex version | head -n 1 \
+    && git annex version --raw \
+    && echo \
     && datalad containers-list --help > /dev/null \
     && duct --version \
     && dandi --version
