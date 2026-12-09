@@ -524,7 +524,7 @@ def test_capsules_and_latest_at_mains_root_move_into_derivatives(
     "directory",
     [
         pytest.param("", id="the first repositories, at main's root"),
-        pytest.param("derivatives", id="versions 0.8.0 to 0.9.1, directly in derivatives/"),
+        pytest.param("derivatives", id="versions 0.8.0 to 0.9.2, directly in derivatives/"),
     ],
 )
 def test_submodules_of_earlier_layouts_move_into_derivatives_capsules(

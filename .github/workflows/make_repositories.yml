@@ -20,9 +20,9 @@ on:
         type: string
         default: all
       limit:
-        description: At most this many Dandisets, a number (default, no limit)
-        type: string
-        default: ""
+        description: At most this many Dandisets (blank for no limit)
+        type: number
+        required: false
       branch_or_commit:
         description: Branch name or commit hash
         type: string

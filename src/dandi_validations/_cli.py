@@ -72,6 +72,18 @@ def _dandiset_id_or_all(text: str, /) -> str:
     return text if text == ALL_DANDISETS else _dandiset_id(text)
 
 
+def _limit(text: str, /) -> int:
+    # 0 would select nothing, and a negative number would drop Dandisets from the end.
+    message = f"{text!r} is not a whole number of at least 1"
+    try:
+        limit = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(message) from None
+    if limit < 1:
+        raise argparse.ArgumentTypeError(message)
+    return limit
+
+
 def _dandiset_ids(*, arguments: argparse.Namespace, from_organization: bool = False) -> list[str]:
     requested = arguments.dandiset_ids
     source = getattr(arguments, "source", "api")
@@ -104,7 +116,7 @@ def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool, r
         default=None,
         help=selection_help if required else f"{selection_help} Every Dandiset when not given.",
     )
-    parser.add_argument("--limit", type=int, default=None, help="At most this many Dandisets.")
+    parser.add_argument("--limit", type=_limit, default=None, help="At most this many Dandisets, at least 1.")
     parser.add_argument("--organization", default=ORGANIZATION)
     if source:
         parser.add_argument(

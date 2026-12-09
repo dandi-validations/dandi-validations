@@ -39,7 +39,7 @@ https://github.com/{{ organization }}/{{ dandiset_id }}/   (main)
 
 The [BIDS validator](https://github.com/bids-standard/bids-validator) accepts this repository, and each capsule in `derivatives/capsules/` too, on its own (`bids-validator-deno derivatives/capsules/{{ capsule_pattern }}`).
 A capsule registers its image in `envs/`, which BIDS does not name, so its `.bidsignore` names it.
-Capsules formed by versions 0.8.0 to 0.9.1 of DANDI Validations register their image in `code/envs/` instead.
+Capsules formed by versions 0.8.0 to 0.9.2 of DANDI Validations register their image in `code/envs/` instead.
 Those formed before version 0.8.0 register it in `envs/` without a `.bidsignore`.
 
 A capsule keeps its path in `derivatives/capsules/` for good, so links to it stay valid when newer capsules arrive.
