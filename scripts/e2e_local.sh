@@ -24,16 +24,11 @@ DANDISET_ID="${1:-000006}"
 WORK_DIRECTORY="$(realpath -m "${2:-$(mktemp -d -t dandi-validations-e2e-XXXXXX)}")"
 REPOSITORY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTAINER_DIRECTORY="${REPOSITORY_ROOT}/containers/dandi-validation"
-PINS="${REPOSITORY_ROOT}/src/dandi_validations/pipeline.json"
 
-read_pin() {
-    python -c 'import functools, json, sys; print(functools.reduce(dict.get, sys.argv[2].split("."), json.load(open(sys.argv[1]))))' "$PINS" "$1"
-}
-IMAGE="$(read_pin container.image)"
-CODE="$(read_pin container.version)"
-NAME="$(read_pin container.name)"
-# The capsule's branch: the version code, then the version of dandi-validations.
-TAG="$(python -c 'from dandi_validations import load_pipeline; print(load_pipeline().tag)')"
+# The pins as the installed package reads them, then the capsule's branch: the version code
+# followed by the version of dandi-validations.
+pins="$(python -c 'from dandi_validations import load_pipeline; p = load_pipeline(); print(p.container_image, p.container_version, p.container_name, p.tag)')"
+read -r IMAGE CODE NAME TAG <<< "$pins"
 
 LOCKED_CODE="$(dandi-validations version-code --lock "${CONTAINER_DIRECTORY}/pixi.lock")"
 if [ "$LOCKED_CODE" != "$CODE" ]; then

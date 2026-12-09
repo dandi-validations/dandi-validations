@@ -298,7 +298,7 @@ Eleven further items are listed under Needs verification.
   The texts stay the same, including the ones `tests/test_repositories.py:116-117` matches.
 - **Verification**: `python -m pytest -q tests/test_repositories.py tests/test_cli.py`.
 
-#### ARC-6: Three readers of `pipeline.json` <a id="arc-6"></a>
+#### ARC-6: Three readers of `pipeline.json` (APPLIED) <a id="arc-6"></a>
 
 - **Location**: `src/dandi_validations/_pipeline.py:164-176` (`load_pipeline`, which lowercases the image at `:168`), `.github/workflows/build_container.yml:60-62` (three `jq` calls, lowercasing with `tr`), `scripts/e2e_local.sh:29-34` (`read_pin`, three `python -c` calls, no lowercasing).
 - **Issue**: The file's shape and the lowercasing of the image are known in three places, and one of them has already drifted.
@@ -319,6 +319,11 @@ Eleven further items are listed under Needs verification.
   ```
 
   For the script, `bash scripts/e2e_local.sh 000006`, which the EndToEnd job runs.
+- **Status**: Applied on 2026-12-09 at 55904e0.
+  Both callers assign the output of one `python -c` call to a variable and split it with `read`, not through a process substitution as first proposed, so that `set -e` stops them when the call fails.
+  The script reads the tag in the same call.
+  The workflow step was run locally before and after with a scratch `GITHUB_OUTPUT`: it writes the same three outputs, and it stops with status 1 when the package cannot be imported.
+  The workflow itself runs only on `main`, so its first run after the merge is still to be watched.
 
 ### Dead code
 
@@ -563,7 +568,7 @@ Eleven further items are listed under Needs verification.
   With `"write_records"` then deleted from `__all__`, ruff fails with `unused-import` at `__init__.py:28`.
 - **Verification**: `pre-commit run ruff-check --all-files` must pass.
 
-#### CL-4: Shell in workflows is not linted, and splits `$FORCE` unmarked <a id="cl-4"></a>
+#### CL-4: Shell in workflows is not linted, and splits `$FORCE` unmarked (PARTLY APPLIED) <a id="cl-4"></a>
 
 - **Location**:
   - `.github/workflows/dispatch_validation.yml:54`, `.github/workflows/dispatch_validations.yml:56`, `src/dandi_validations/repository_template/dot-github/workflows/validate.yml:58` (unquoted `$FORCE`)
@@ -582,6 +587,12 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **Medium**.
   No project command reveals this, since the workflows run only on GitHub.
 - **Verification**: The first check in the Appendix compares both spellings for both values, and `tests/expected_output/main/.github/workflows/validate.yml` must be regenerated.
+- **Status**: Partly applied on 2026-12-09 at 55904e0.
+  The two central workflows, `dispatch_validation.yml` and `dispatch_validations.yml`, now write `${FORCE:+"$FORCE"}`.
+  Each step was run before and after with a stand-in for the command, for both values of `FORCE` and with and without a limit, and passes the same arguments.
+  The same shellcheck no longer reports `SC2086` for them.
+  Still open: the template's line, which is under `src/` and waits for group 3.
+  Also open: the two expressions to pass through `env` and the actionlint hook, which the order of changes had not assigned to a group.
 
 #### CL-5: `PLR0913` is suppressed wherever it fires <a id="cl-5"></a>
 
@@ -744,6 +755,9 @@ The three are now in group 3.
 2. **Workflows and scripts, no version bump.**
    ARC-6 and the two central workflows of CL-4.
    Verify with the commands under ARC-6 and the first check in the Appendix, then watch one run of each workflow.
+   Applied on 2026-12-09 at 55904e0, with the baseline unchanged at 85 passed, 1 skipped.
+   The runs are still to be watched: Build and publish container starts when the change reaches `main`, and the two Dispatch workflows start only by hand.
+   The rest of CL-4 that needs no version bump, its two `env` changes and the actionlint hook, belongs here too and is still open.
 3. **Everything under `src/` and in `pyproject.toml`, in one release.**
    DC-1, DC-2, DC-3, then CON-1, CON-2, DUP-1, DUP-3 and DUP-4, then ARC-1, ARC-2, ARC-3 and ARC-5, then DUP-2 and CL-2, with the template's line of CL-4.
    With them DC-4, CL-3 and CL-5, whose `noqa` comments are removed in the same change.
