@@ -24,7 +24,7 @@ https://github.com/{{ organization }}/{{ dandiset_id }}/   (main)
     │   └── {{ capsule_pattern }}/  ← submodule: the newest successful capsule, at the commit of that run
     └── {{ capsule_pattern }}/  ← submodule: branch {tag} of this repository
         ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-        ├── code/  ← the exact code: submit.sh, run.sh and the parameters
+        ├── code/  ← the exact code: submit.sh, run.sh with run_steps.py, and the parameters
         │   └── envs/dandi-validation/image  ← the image's registration (annexed, on GHCR and in a release of {{ codebase_url }})
         ├── logs/  ← all runtime records for success or failure: duct's usage and
         │            output, the image's versions, the GitHub Actions run

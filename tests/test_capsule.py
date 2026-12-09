@@ -124,6 +124,7 @@ def test_capsule_keeps_the_manifest_it_validates_as_sourcedata(
     assert sorted(path.name for path in capsule.code_directory.iterdir() if not path.name.startswith("submitted_")) == [
         "name-default.json",
         "run.sh",
+        "run_steps.py",
         "submit.sh",
     ]
     # A manifest that was not downloaded from S3 has no URL.
@@ -204,6 +205,7 @@ def test_reruns_keep_the_image_registered_in_code(
         "envs",
         "name-default.json",
         "run.sh",
+        "run_steps.py",
         "submit.sh",
         "submitted_date-2026+11+06_time-20+31+05",
     ]

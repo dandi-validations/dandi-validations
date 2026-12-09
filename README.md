@@ -24,7 +24,7 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
     │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule: the newest successful capsule, at the commit of that run
     └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
         ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-        ├── code/  ← name-default.json, run.sh, submit.sh,
+        ├── code/  ← name-default.json, run.sh, run_steps.py, submit.sh,
         │   │        submitted_date-... (claim marker)
         │   └── envs/dandi-validation/image  ← the image's registration (annexed, with its content on GHCR and in a release here)
         ├── logs/  ← duct_info.json, duct_usage.jsonl, duct_stdout, duct_stderr,
@@ -104,7 +104,7 @@ datalad rerun "$(git log --format=%H --grep='DATALAD RUNCMD' -1)"  # downloads t
 
 On the runner of `https://github.com/dandi-validations/{dandiset_id}` (its **Validate** workflow), `dandi-validations run`, from a checkout of `main`:
 
-1. **Forms the capsule.** It reads the Dandiset's manifest from the archive's S3 bucket (`dandisets/{id}/draft/assets.jsonld`), noting its S3 version, and notes the S3 version of the `dandiset.yaml` beside it. It checks the capsule's branch (the pinned image's tag and this code's version) out at the capsule's path as a worktree, or starts it as a new DataLad dataset. Unless the capsule's latest run already succeeded on the same inputs, it writes the capsule's `code/`: the parameters, `run.sh` and `submit.sh`. It writes the manifest to `sourcedata/` as it was downloaded, and annexes it. It also resolves the image's digest on GHCR and writes the capsule's `dataset_description.json` with its provenance. The inputs are the Dandiset version, the image's version code, the parameters and a digest of each asset's path, size and SHA-256.
+1. **Forms the capsule.** It reads the Dandiset's manifest from the archive's S3 bucket (`dandisets/{id}/draft/assets.jsonld`), noting its S3 version, and notes the S3 version of the `dandiset.yaml` beside it. It checks the capsule's branch (the pinned image's tag and this code's version) out at the capsule's path as a worktree, or starts it as a new DataLad dataset. Unless the capsule's latest run already succeeded on the same inputs, it writes the capsule's `code/`: the parameters, `run.sh` with its Python steps in `run_steps.py`, and `submit.sh`. It writes the manifest to `sourcedata/` as it was downloaded, and annexes it. It also resolves the image's digest on GHCR and writes the capsule's `dataset_description.json` with its provenance. The inputs are the Dandiset version, the image's version code, the parameters and a digest of each asset's path, size and SHA-256.
 2. **Claims it.** It commits the capsule to its branch and pushes the branch, then pins `main`'s submodule to it and pushes `main`. A run that never reports back therefore reads as *stalled*.
    The `git-annex` branch, which records where the manifest downloads from, is pushed too.
 3. **Runs `code/submit.sh`** inside the capsule's dataset. The script:
@@ -121,7 +121,7 @@ On the runner of `https://github.com/dandi-validations/{dandiset_id}` (its **Val
            "bash './code/run.sh' ..."
    ```
 
-   Inside the container, `run.sh` follows the recipe at the top of [dandi/dandi-cli#1956](https://github.com/dandi/dandi-cli/pull/1956). It reads the manifest and mints a DataLad dataset of the Dandiset in the capsule's `sourcedata/{dandiset_id}/` with `datalad addurls --key 'et:SHA256-s{size}--{sha256}'`, so every asset gets its git-annex key and S3 URL and nothing is fetched. It refuses to go on unless every asset got its URL. It downloads the Dandiset's `dandiset.yaml` into the dataset, which `dandi validate` needs to find the Dandiset's root. It then runs `dandi validate --missing-file-content=stream -J 8 --format json_lines`, and writes its results and a summary to `derivatives/`.
+   Inside the container, `run.sh` (with `run_steps.py`, its steps that are written in Python) follows the recipe at the top of [dandi/dandi-cli#1956](https://github.com/dandi/dandi-cli/pull/1956). It reads the manifest and mints a DataLad dataset of the Dandiset in the capsule's `sourcedata/{dandiset_id}/` with `datalad addurls --key 'et:SHA256-s{size}--{sha256}'`, so every asset gets its git-annex key and S3 URL and nothing is fetched. It refuses to go on unless every asset got its URL. It downloads the Dandiset's `dandiset.yaml` into the dataset, which `dandi validate` needs to find the Dandiset's root. It then runs `dandi validate --missing-file-content=stream -J 8 --format json_lines`, and writes its results and a summary to `derivatives/`.
 4. **Records it.** duct's records, the image's versions, the GitHub Actions run and the output of `submit.sh` go to `logs/`. They are committed to the branch, and `main`'s submodule is pinned again. If the run succeeded, the capsule's submodule in `main`'s `derivatives/latest/` is pinned to it too, unless that holds a newer capsule. Both are pushed.
    The `git-annex` branch, which now also records the URLs of the files the run minted and of the image's release, is pushed too.
 

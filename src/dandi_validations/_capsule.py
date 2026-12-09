@@ -82,6 +82,7 @@ CAPSULE_CONTENTS = (CODE, LOGS, DERIVATIVES, INTERMEDIATE, SOURCEDATA)
 ENVIRONMENTS = "envs"
 # What a job writes into code/ and logs/.
 RUN_SCRIPT = "run.sh"
+RUN_STEPS_SCRIPT = "run_steps.py"
 SUBMIT_SCRIPT = "submit.sh"
 RUN_RECORD = "run.json"
 SUBMITTED_MARKER_PREFIX = "submitted_date-"
@@ -853,7 +854,8 @@ def _write_code(
 
     params_file_path = code_directory / parameters.file_path.name
     shutil.copyfile(parameters.file_path, params_file_path)
-    shutil.copyfile(CAPSULE_CODE_DIRECTORY / RUN_SCRIPT, code_directory / RUN_SCRIPT)
+    for name in (RUN_SCRIPT, RUN_STEPS_SCRIPT):
+        shutil.copyfile(CAPSULE_CODE_DIRECTORY / name, code_directory / name)
 
     submit_script = render_template(
         template=(TEMPLATES_DIRECTORY / SUBMIT_SCRIPT).read_text(),

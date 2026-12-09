@@ -6,6 +6,7 @@ import tomllib
 import pytest
 
 from dandi_validations import (
+    CAPSULE_CODE_DIRECTORY,
     CODEBASE_VERSION_OVERRIDE_VARIABLE,
     DIGEST_OVERRIDE_VARIABLE,
     PIPELINE_FILE_PATH,
@@ -22,7 +23,7 @@ from dandi_validations import (
 
 CONTAINER_DIRECTORY = pathlib.Path(__file__).parents[1] / "containers" / "dandi-validation"
 # What runs on the Python of the image, which is not the host's (see pixi.toml).
-IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions"]
+IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions", CAPSULE_CODE_DIRECTORY / "run_steps.py"]
 
 VERSIONS = {
     "dandi": "0.75.0",

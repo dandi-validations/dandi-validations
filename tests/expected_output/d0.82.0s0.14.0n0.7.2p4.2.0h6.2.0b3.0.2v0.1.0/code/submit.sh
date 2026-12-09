@@ -10,7 +10,7 @@
 #              in the capsule's DataLad dataset: branch d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0
 #
 # Run from anywhere inside the capsule's dataset. This registers the container with
-# datalad-container and executes code/run.sh in it through Apptainer with
+# datalad-container and executes code/run.sh, with code/run_steps.py, in it through Apptainer with
 # `datalad containers-run`, wrapped in duct to record resource usage. The run commit records the
 # command, its inputs (the code, and the Dandiset's manifest in sourcedata/) and its outputs (the
 # dataset it mints from the manifest in sourcedata/000006/, with the dandiset.yaml it
@@ -116,6 +116,7 @@ duct --output-prefix "${CAPSULE}/logs/duct_" --fail-time 0 --message "pipeline-d
         --explicit \
         --message "pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0: dandi validate (streaming) of Dandiset ${DANDISET_ID} (draft)" \
         --input "${CAPSULE}/code/run.sh" \
+        --input "${CAPSULE}/code/run_steps.py" \
         --input "${CAPSULE}/code/name-default.json" \
         --input "${CAPSULE}/sourcedata/assets.jsonld" \
         --output "${CAPSULE}/sourcedata/${DANDISET_ID}" \
