@@ -1,4 +1,4 @@
-[INFO] Copying local file <image cache>/dandi-validation_d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2.sif to <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/envs/dandi-validation/image 
+[INFO] Copying local file <image cache>/dandi-validation_d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2.sif to <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/envs/dandi-validation/image 
 add(ok): envs/dandi-validation/image (file)
 add(ok): .datalad/config (file)
 save(ok): . (dataset)
@@ -8,13 +8,13 @@ action summary:
 add(ok): envs/dandi-validation/image (file)
 add(ok): .datalad/config (file)
 save(ok): . (dataset)
-containers_add(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/envs/dandi-validation/image (file)
+containers_add(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/envs/dandi-validation/image (file)
 action summary:
   add (ok: 2)
   containers_add (ok: 1)
   save (ok: 1)
 2026-11-13T02:42:07+0000 [INFO    ] con-duct: No .env files found
-2026-11-13T02:42:07+0000 [INFO    ] con-duct: duct 0.23.0 is executing "datalad containers-run --container-name dandi-validation --explicit --message pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1: dandi validate (streaming) of Dandiset 000006 (draft) --input ./code/run.sh --input ./code/name-default.json --input ./sourcedata/assets.jsonld --output ./sourcedata/000006 --output ./derivatives bash './code/run.sh' '.' '000006' './code/name-default.json' 'file://<tmp>/example/dandiset.yaml'"...
+2026-11-13T02:42:07+0000 [INFO    ] con-duct: duct 0.23.0 is executing "datalad containers-run --container-name dandi-validation --explicit --message pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0: dandi validate (streaming) of Dandiset 000006 (draft) --input ./code/run.sh --input ./code/name-default.json --input ./sourcedata/assets.jsonld --output ./sourcedata/000006 --output ./derivatives bash './code/run.sh' '.' '000006' './code/name-default.json' 'file://<tmp>/example/dandiset.yaml'"...
 2026-11-13T02:42:07+0000 [INFO    ] con-duct: Log files will be written to ./logs/duct_
 [INFO] Making sure inputs are available (this may take some time) 
 [INFO] == Command start (output follows) ===== 
@@ -40,12 +40,12 @@ action summary:
   "git_annex": "10.20260717-g0c917920c80ab1e8cc3d8f5886537708949e1659"
 }
 === Minting the DataLad dataset of Dandiset 000006 from its S3 manifest ===
-fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/sourcedata/000006/sub-anm369962/sub-anm369962_ses-20170309.nwb (file) [registered URL]
-fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/sourcedata/000006/sub-anm369962/sub-anm369962_ses-20170310.nwb (file) [registered URL]
-fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/sourcedata/000006/sub-anm369962/sub-anm369962_ses-20170313.nwb (file) [registered URL]
-fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/sourcedata/000006/sub-anm369963/sub-anm369963_ses-20170227.nwb (file) [registered URL]
-fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/sourcedata/000006/sub-anm369963/sub-anm369963_ses-20170226.nwb (file) [registered URL]
-fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/sourcedata/000006/sub-anm369963/sub-anm369963_ses-20170228.nwb (file) [registered URL]
+fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/sourcedata/000006/sub-anm369962/sub-anm369962_ses-20170309.nwb (file) [registered URL]
+fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/sourcedata/000006/sub-anm369962/sub-anm369962_ses-20170310.nwb (file) [registered URL]
+fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/sourcedata/000006/sub-anm369962/sub-anm369962_ses-20170313.nwb (file) [registered URL]
+fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/sourcedata/000006/sub-anm369963/sub-anm369963_ses-20170227.nwb (file) [registered URL]
+fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/sourcedata/000006/sub-anm369963/sub-anm369963_ses-20170226.nwb (file) [registered URL]
+fromkey(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/sourcedata/000006/sub-anm369963/sub-anm369963_ses-20170228.nwb (file) [registered URL]
 action summary:
   fromkey (ok: 6)
 Registered 6 of 6 files with their S3 URLs (none downloaded).
@@ -97,7 +97,7 @@ dandi validate exited with 1
 2026-11-13 02:42:24,705 [    INFO] Logs saved in /root/.local/state/dandi-cli/log/2026.11.13-02.42.24Z-24012.log
 === Writing results ===
 [INFO] == Command exit (modification check follows) ===== 
-run(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1 (dataset) [apptainer exec --cleanenv envs/dandi-val...]
+run(ok): <tmp>/runner/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0 (dataset) [apptainer exec --cleanenv envs/dandi-val...]
 add(ok): derivatives/validation.jsonl (file)
 add(ok): derivatives/validation_summary.txt (file)
 add(ok): sourcedata/000006/dandiset.yaml (file)
@@ -109,7 +109,7 @@ action summary:
   save (ok: 1)
 2026-11-13T02:42:25+0000 [INFO    ] con-duct: Summary:
 Exit Code: 0
-Command: datalad containers-run --container-name dandi-validation --explicit --message pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1: dandi validate (streaming) of Dandiset 000006 (draft) --input ./code/run.sh --input ./code/name-default.json --input ./sourcedata/assets.jsonld --output ./sourcedata/000006 --output ./derivatives bash './code/run.sh' '.' '000006' './code/name-default.json' 'file://<tmp>/example/dandiset.yaml'
+Command: datalad containers-run --container-name dandi-validation --explicit --message pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0: dandi validate (streaming) of Dandiset 000006 (draft) --input ./code/run.sh --input ./code/name-default.json --input ./sourcedata/assets.jsonld --output ./sourcedata/000006 --output ./derivatives bash './code/run.sh' '.' '000006' './code/name-default.json' 'file://<tmp>/example/dandiset.yaml'
 Log files location: ./logs/duct_
 Wall Clock Time: 18.219 sec
 Memory Peak Usage (RSS): 1.5 GB

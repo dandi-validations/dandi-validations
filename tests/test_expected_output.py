@@ -58,6 +58,8 @@ ENVIRONMENT = {
     "ImageOS": "ubuntu24",
     "ImageVersion": "20261101.1",
     "DANDI_VALIDATIONS_CODEBASE_COMMIT": "0" * 40,
+    # The first release, so that the capsule's tag, branch and directory don't change with every release.
+    "DANDI_VALIDATIONS_CODEBASE_VERSION": "0.1.0",
     "DANDI_VALIDATIONS_IMAGE_DIGEST": "sha256:" + "0" * 64,
 }
 

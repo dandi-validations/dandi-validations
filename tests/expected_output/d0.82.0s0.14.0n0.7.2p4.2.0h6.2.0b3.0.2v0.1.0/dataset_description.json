@@ -23,7 +23,7 @@
     {
       "Name": "DANDI Validations: Code",
       "Description": "Orchestration of validation jobs on GitHub Actions.",
-      "Version": "v0.6.1+0000000000000000000000000000000000000000",
+      "Version": "v0.1.0+0000000000000000000000000000000000000000",
       "CodeURL": "https://github.com/dandi-validations/dandi-validations"
     }
   ],
@@ -49,7 +49,7 @@
     },
     "image": "ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2",
     "image_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-    "branch": "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1",
+    "branch": "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0",
     "sourcedata": {
       "path": "sourcedata",
       "manifest": "sourcedata/assets.jsonld",
@@ -66,8 +66,8 @@
       "code_url": "https://github.com/dandi/dandi-cli/tree/bec91fa43fb3a58d8bb9fa8cb51e6e70199e754e",
       "reference": "https://github.com/dandi/dandi-cli/pull/1956"
     },
-    "codebase": "v0.6.1",
-    "codebase_version": "v0.6.1+0000000000000000000000000000000000000000",
+    "codebase": "v0.1.0",
+    "codebase_version": "v0.1.0+0000000000000000000000000000000000000000",
     "created_at": "2026-11-05T20:31:05+00:00"
   }
 }

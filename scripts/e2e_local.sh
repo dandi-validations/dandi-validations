@@ -63,7 +63,9 @@ if [ -d "${REPOSITORY_ROOT}/tests/example_dandiset/${DANDISET_ID}" ]; then
     status=0
     DANDI_VALIDATIONS_ACTUAL_OUTPUT="$ACTUAL" python -m pytest -m container -v -rs tests/test_expected_output.py \
         | tee "${WORK_DIRECTORY}/pytest.log" || status=$?
-    for log in "${ACTUAL}/${TAG}/logs/"*; do
+    # The test pins the version of dandi-validations, so the capsule's branch is not ${TAG} here.
+    for log in "${ACTUAL}"/*/logs/*; do
+        [ -f "$log" ] || continue
         echo "::group::logs/$(basename "$log")"
         cat "$log"
         echo "::endgroup::"

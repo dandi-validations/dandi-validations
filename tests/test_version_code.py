@@ -5,6 +5,7 @@ import tomllib
 import pytest
 
 from dandi_validations import (
+    CODEBASE_VERSION_OVERRIDE_VARIABLE,
     DIGEST_OVERRIDE_VARIABLE,
     PIPELINE_FILE_PATH,
     VALIDATOR_CODES,
@@ -98,6 +99,13 @@ def test_pipeline_tag_names_this_codebase_version() -> None:
     pipeline = load_pipeline()
     project = tomllib.loads((pathlib.Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
     assert pipeline.tag == f"{pipeline.container_version}v{project['version']}"
+
+
+@pytest.mark.ai_generated
+def test_codebase_version_can_be_pinned(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(CODEBASE_VERSION_OVERRIDE_VARIABLE, "0.1.0")
+    pipeline = load_pipeline()
+    assert pipeline.tag == f"{pipeline.container_version}v0.1.0"
 
 
 @pytest.mark.ai_generated

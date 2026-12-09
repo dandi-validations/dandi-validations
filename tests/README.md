@@ -13,7 +13,7 @@ Jobs read it instead of S3 (`dandi-validations run --manifest ...`), from a copy
 It has one directory per branch:
 
 - [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `capsules/`, and `latest`, which links to it.
-- [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.1) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
+- [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
   - `code/` holds the capsule's code and inputs.
   - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`) and the output of `submit.sh` (`submit.log`).
   - `derivatives/` holds every result in `validation.jsonl`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).
@@ -50,13 +50,14 @@ Only their presence is checked.
 The rest is fixed in [`test_expected_output.py`](test_expected_output.py):
 - the clock, 2026-11-05T20:31:05Z
 - the GitHub Actions run, run 1, attempt 1, of `dandi-validations/000006`
-- the image digest (`sha256:000...`) and the dandi-validations commit (`000...`).
+- the image digest (`sha256:000...`) and the dandi-validations commit (`000...`)
+- the version of dandi-validations, its first release 0.1.0, so that a release doesn't rename the capsule's branch and directory here.
 
 The keys in `sourcedata/` are the frozen example's, so they are shown as they are.
 The example's manifest is a copy that no S3 version serves, so no URL is recorded for it.
 
 To regenerate the expected output after an intended change, run the following and review the diff before committing it.
-A version bump renames the capsule's branch, so first rename its directory here and `main/capsules/`'s submodule file with `git mv`, and update the target in `main/latest`.
+A new image renames the capsule's branch, so first rename its directory here and `main/capsules/`'s submodule file with `git mv`, and update the target in `main/latest`.
 Without the image, the first command updates everything but the run's outputs.
 
 ```bash
