@@ -1,0 +1,45 @@
+# Who holds the copyright of each file of this repository, and under which license it is offered,
+# following the REUSE specification (https://reuse.software). `reuse lint` checks it.
+# The last block that matches a file is the one that applies.
+version = 1
+
+# This project's own work.
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Cody Baker"
+SPDX-License-Identifier = "MIT"
+
+# The DANDI logo, split into its pieces and otherwise unchanged. The COPYRIGHT file of
+# https://github.com/dandi/artwork states its copyright holder and license.
+[[annotations]]
+path = [
+    "branding/dandi-logo-layered.svg",
+    "branding/dandi-mark.svg",
+    "branding/dandi-wordmark.svg",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2018 Kitware"
+SPDX-License-Identifier = "CC-BY-3.0"
+
+# This project's logo, which shows the DANDI logo under this project's magnifying lens and badge.
+[[annotations]]
+path = [
+    "branding/dandi-validations-logo.png",
+    "branding/dandi-validations-logo.svg",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["2018 Kitware", "2026 Cody Baker"]
+SPDX-License-Identifier = "CC-BY-3.0 AND MIT"
+
+# The metadata of Dandiset 000006 as the DANDI Archive publishes it, which the tests use as their
+# example. Its dandiset.yaml names its contributors and its license. tests/README.md says how the
+# copy of its manifest was cut down.
+[[annotations]]
+path = [
+    "tests/example_dandiset/000006/**",
+    "tests/expected_output/*/sourcedata/000006/dandiset.yaml",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Michael N. Economo and Karel Svoboda"
+SPDX-License-Identifier = "CC-BY-4.0"

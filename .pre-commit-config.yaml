@@ -7,8 +7,9 @@ default_install_hook_types:
 default_language_version:
   python: python3.14
 
-# The golden example's inputs and expected output must stay byte for byte as they are.
-exclude: ^tests/(example_dandiset|expected_output)/
+# The golden example's inputs and expected output must stay byte for byte as they are, and so must
+# the license texts.
+exclude: ^(LICENSES/|tests/(example_dandiset|expected_output)/)
 
 repos:
 - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -88,3 +89,9 @@ repos:
   rev: v1.7.12
   hooks:
     - id: actionlint
+
+# Checks that REUSE.toml gives every file a copyright holder and a license whose text is in LICENSES/.
+- repo: https://github.com/fsfe/reuse-tool
+  rev: v6.3.0
+  hooks:
+    - id: reuse

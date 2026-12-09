@@ -7,7 +7,8 @@ name = "dandi-validations"
 version = "0.8.1"
 description = "Run streaming DANDI validation per Dandiset on GitHub Actions and record each run as a job capsule."
 readme = "README.md"
-license = "Apache-2.0"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.14"
 authors = [{ name = "Cody Baker", email = "cody.c.baker.phd@gmail.com" }]
 dependencies = [
@@ -72,7 +73,7 @@ extend-exclude = [
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
-    # Copyright headers are not added yet
+    # REUSE.toml declares the license and its holder for every file, so none needs a header
     "CPY001",
     # Docstring style: prefer the D213 / D211 conventions
     "D203",

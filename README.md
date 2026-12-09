@@ -176,3 +176,17 @@ Its `main` holds only the workflow.
 ## Setting up, the command line and development
 
 See [`docs/README.md`](docs/README.md).
+
+## License
+
+dandi-validations is offered under the MIT license, whose text with its copyright notice is in [`LICENSE`](LICENSE).
+
+The repository follows the [REUSE specification](https://reuse.software/), so that the license of every file can be read by a program.
+[`REUSE.toml`](REUSE.toml) names the copyright holder and the license of each file, and [`LICENSES/`](LICENSES) holds the text of each license.
+Everything is this project's own and under MIT, except two things.
+The DANDI logo in [`branding/`](branding) comes from [dandi/artwork](https://github.com/dandi/artwork) under CC BY 3.0.
+The metadata of Dandiset 000006 that the tests use as their example comes from the DANDI Archive under CC BY 4.0.
+
+A new file needs no header, since the first block of `REUSE.toml` covers it.
+A file that comes from somewhere else gets a block of its own there.
+`pre-commit run reuse --all-files` checks all of it.
