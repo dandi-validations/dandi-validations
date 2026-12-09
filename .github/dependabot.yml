@@ -1,0 +1,24 @@
+# Dependabot opens a pull request when a pinned action or base image has a newer release, and
+# the Tests workflow runs on it. pre-commit.ci keeps the hooks of .pre-commit-config.yaml current.
+#
+# Not covered, since Dependabot reads neither: the `uses:` lines of the repository template
+# (src/dandi_validations/repository_template), and the Apptainer version in
+# scripts/setup_apptainer.sh.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  # A new base image reaches jobs with the next version code: an image is built once per code.
+  - package-ecosystem: docker
+    directory: /containers/dandi-validation
+    schedule:
+      interval: weekly

@@ -187,7 +187,7 @@ jobs:
 
       - name: Set up ORAS
         if: steps.existing.outputs.exists == 'false'
-        uses: oras-project/setup-oras@v1
+        uses: oras-project/setup-oras@v2
 
       - name: Attach the lock to the image
         if: steps.existing.outputs.exists == 'false'
