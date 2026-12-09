@@ -595,7 +595,7 @@ def test_the_repository_and_its_capsules_are_valid_bids_datasets(world: World, t
     # As anyone gets the repository from GitHub, with every capsule and without annexed content.
     reader = tmp_path / "reader"
     subprocess.run(["git", "clone", "--quiet", "--recurse-submodules", REPOSITORY_URL, str(reader)], check=True)
-    assert (reader / capsule.submodule_path / "code" / "envs").is_dir()
+    assert (reader / capsule.submodule_path / "envs").is_dir()
 
     # The validator also validates each dataset directly under derivatives/, which are the capsules.
     # It finds none in derivatives/latest/, which holds a capsule a level deeper.

@@ -13,16 +13,20 @@ a validation::
         │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule, the newest successful capsule at that run's commit
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
             ├── dataset_description.json  ← a study dataset with the provenance of its latest run
-            ├── code/  ← the exact code and inputs of its latest run, and in envs/ the image's registration
+            ├── .bidsignore  ← names envs/, which BIDS does not
+            ├── envs/  ← the image's registration, which stays from run to run
+            ├── code/  ← the exact code and inputs of its latest run
             ├── logs/  ← all runtime records of that run, for success or failure
             ├── derivatives/  ← the validation results (only for a completed run)
             └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3 (the run's input), and
                                in {dandiset_id}/ the dataset the run mints from it and validates,
                                with the dandiset.yaml it downloads (its output)
 
-Both datasets hold only directories that BIDS names, so the BIDS validator accepts each of them.
-It reads the datasets directly under ``derivatives/`` as derivatives of main's, and validates each
-capsule there with ``--recursive``. It does not look into ``code/``, ``logs/`` or ``sourcedata/``.
+The BIDS validator accepts both datasets. It reads the datasets directly under ``derivatives/`` as
+derivatives of main's. It does not look into ``code/``, ``logs/`` or ``sourcedata/``, and a
+capsule's ``.bidsignore`` keeps it out of ``envs/``. The validator reads only the ``.bidsignore``
+at the root of the dataset it is given, so a capsule is validated on its own, not through
+``--recursive`` from main.
 
 A capsule's path never changes, so links to it stay valid when newer capsules arrive.
 
@@ -110,7 +114,8 @@ LOGS = "logs"
 DERIVATIVES = "derivatives"
 INTERMEDIATE = "intermediate"
 _CAPSULE_CONTENTS = (CODE, LOGS, DERIVATIVES, INTERMEDIATE, SOURCEDATA)
-# The image is registered under code/, which BIDS does not look into. It is the capsule's, not one run's.
+# Where the image is registered, which is the capsule's, not one run's. BIDS does not name it, so
+# each capsule's .bidsignore does.
 ENVIRONMENTS = "envs"
 # What a job writes into code/ and logs/.
 _RUN_SCRIPT = "run.sh"
@@ -246,10 +251,10 @@ class Capsule:
         Returns
         -------
         pathlib.Path
-            The directory, ``code/envs``.
+            The directory, ``envs`` at the capsule's root.
 
         """
-        return self.code_directory / ENVIRONMENTS
+        return self.path / ENVIRONMENTS
 
     @property
     def logs_directory(self) -> pathlib.Path:
@@ -700,7 +705,7 @@ def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) ->
     Replace a capsule's code, source data and results with the next run's, and record its provenance.
 
     Only what a run writes is replaced. The capsule's dataset and history stay, and so does the
-    registration of its image in ``code/envs/``.
+    registration of its image in ``envs/``.
     The Dandiset's manifest, the run's input, is written to ``sourcedata/`` as it was downloaded.
     Annexing it needs git-annex (see ``annex_manifest``). The run mints the dataset it validates
     from it in ``sourcedata/{dandiset_id}/``, and downloads the Dandiset's ``dandiset.yaml`` there.
@@ -723,16 +728,7 @@ def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) ->
         for path in target.rglob("*"):
             if path.is_dir():
                 path.chmod(0o755)
-        if target != capsule.code_directory:
-            shutil.rmtree(target)
-            continue
-        for path in target.iterdir():
-            if path == capsule.environments_directory:
-                continue
-            if path.is_dir() and not path.is_symlink():
-                shutil.rmtree(path)
-            else:
-                path.unlink()
+        shutil.rmtree(target)
 
     image_digest = resolve_digest(image=pipeline.container_image, tag=pipeline.version_code)
     sourcedata = _write_sourcedata(

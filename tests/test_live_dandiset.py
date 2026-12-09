@@ -59,7 +59,7 @@ def test_a_live_dandiset_validates_end_to_end(
     # registration and its run record.
     files = set(git("ls-tree", "-r", "--name-only", "-z", tag, cwd=world.repository).split("\0"))
     dataset = f"sourcedata/{dandiset_id}"
-    assert files >= {"code/envs/dandi-validation/image", "code/run.sh", "code/run_steps.py", "code/submit.sh"}
+    assert files >= {"envs/dandi-validation/image", "code/run.sh", "code/run_steps.py", "code/submit.sh"}
     assert files >= {"sourcedata/assets.jsonld", f"{dataset}/dandiset.yaml"}
     assert files >= {"derivatives/validation.jsonl", "derivatives/validation_summary.txt"}
     assert files >= {"logs/duct_info.json", "logs/container_versions.json", "logs/run.json", "logs/submit.log"}

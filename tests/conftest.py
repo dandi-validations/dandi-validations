@@ -82,7 +82,9 @@ def validate_bids(dataset: pathlib.Path, /) -> dict[str, list[str]]:
     """
     Run the BIDS validator on a dataset, and on each dataset directly under its ``derivatives/``.
 
-    The test is skipped without the validator, which the ``test`` extra installs.
+    ``--recursive`` finds the datasets under ``derivatives/``, but reads no ``.bidsignore`` of
+    theirs, so each of them is validated again on its own. The test is skipped without the
+    validator, which the ``test`` extra installs.
 
     Returns
     -------
@@ -93,17 +95,25 @@ def validate_bids(dataset: pathlib.Path, /) -> dict[str, list[str]]:
     """
     if shutil.which(BIDS_VALIDATOR) is None:
         pytest.skip(f"Needs {BIDS_VALIDATOR}, which the test extra installs.")
-    with tempfile.TemporaryDirectory() as directory:
-        report_file = pathlib.Path(directory) / "report.json"
-        command = [BIDS_VALIDATOR, str(dataset), "--recursive", "--format", "json", "--outfile", str(report_file)]
-        subprocess.run(command, check=False, capture_output=True)
-        report = json.loads(report_file.read_text())
-    reports = {"/": report, **report["derivativesSummary"]}
+    report = _bids_report(dataset=dataset, recursive=True)
+    reports = {"/": report}
+    for location in report.get("derivativesSummary", {}):
+        reports[location] = _bids_report(dataset=dataset / location.strip("/"), recursive=False)
     errors = {}
     for location, dataset_report in reports.items():
         issues = [issue for issue in dataset_report["issues"]["issues"] if issue["severity"] == "error"]
         errors[location] = sorted(f"{issue['code']} {issue.get('location')}" for issue in issues)
     return errors
+
+
+def _bids_report(*, dataset: pathlib.Path, recursive: bool) -> dict:
+    with tempfile.TemporaryDirectory() as directory:
+        report_file = pathlib.Path(directory) / "report.json"
+        command = [BIDS_VALIDATOR, str(dataset), "--format", "json", "--outfile", str(report_file)]
+        if recursive:
+            command.append("--recursive")
+        subprocess.run(command, check=False, capture_output=True)
+        return json.loads(report_file.read_text())
 
 
 def require_image() -> str:

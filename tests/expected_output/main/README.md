@@ -24,8 +24,9 @@ https://github.com/dandi-validations/000006/   (main)
     │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule: the newest successful capsule, at the commit of that run
     └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
         ├── dataset_description.json  ← a study dataset: the provenance of its latest run
+        ├── .bidsignore  ← names envs/, which BIDS does not
+        ├── envs/dandi-validation/image  ← the image's registration (annexed, on GHCR and in a release of https://github.com/dandi-validations/dandi-validations)
         ├── code/  ← the exact code: submit.sh, run.sh with run_steps.py, and the parameters
-        │   └── envs/dandi-validation/image  ← the image's registration (annexed, on GHCR and in a release of https://github.com/dandi-validations/dandi-validations)
         ├── logs/  ← all runtime records for success or failure: duct's usage and
         │            output, the image's versions, the GitHub Actions run
         ├── derivatives/  ← present only when the validation completed: validation.jsonl, all the
@@ -35,8 +36,11 @@ https://github.com/dandi-validations/000006/   (main)
                            validates, with the Dandiset's dandiset.yaml
 ```
 
-Every directory is one that BIDS names, so the [BIDS validator](https://github.com/bids-standard/bids-validator) accepts this repository, and with `--recursive` each capsule in `derivatives/` too.
-Capsules formed before version 0.8.0 of DANDI Validations are the exception: they register their image in `envs/` at their root, which BIDS does not name.
+The [BIDS validator](https://github.com/bids-standard/bids-validator) accepts this repository, and each capsule in `derivatives/` too.
+A capsule registers its image in `envs/`, which BIDS does not name, so its `.bidsignore` names it.
+The validator reads only the `.bidsignore` at the root of the dataset it is given, so validate a capsule on its own (`bids-validator-deno derivatives/pipeline-dandi+validate_tag-{tag}`) rather than with `--recursive` from `main`.
+Capsules formed by versions 0.8.0 to 0.9.1 of DANDI Validations register their image in `code/envs/` instead.
+Those formed before version 0.8.0 register it in `envs/` without a `.bidsignore`.
 
 A capsule keeps its path in `derivatives/` for good, so links to it stay valid when newer capsules arrive.
 `derivatives/latest/` moves only when a run succeeds, and never back to an older version of DANDI Validations.
