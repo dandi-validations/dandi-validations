@@ -553,11 +553,11 @@ def _dispatch_error(*, github: GitHub, dandiset_id: str, error: requests.HTTPErr
     if not github.repository_exists(dandiset_id):
         message = (
             f"error: there is no repository {repository} (or the token cannot see it). "
-            "Run Make repositories for it first."
+            "Run Make one repository for it first."
         )
     else:
         message = (
             f"error: {repository} has no {VALIDATE_WORKFLOW_FILE} on {DEFAULT_BRANCH} (or the token cannot run it). "
-            "Run Make repositories for it to sync its template."
+            "Run Make one repository for it to sync its template."
         )
     return message

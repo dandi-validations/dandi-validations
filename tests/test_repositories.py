@@ -122,5 +122,5 @@ def test_dispatch_explains_what_is_missing(existing: set[str], without_workflow:
     github = _FakeGitHub(existing, without_workflow=without_workflow)
     outcomes = dispatch_validations(dandiset_ids=["000005"], token=FAKE_CREDENTIAL, github=github)
     assert outcomes["000005"].startswith(expected)
-    assert "Run Make repositories" in outcomes["000005"]
+    assert "Run Make one repository for it" in outcomes["000005"]
     assert github.dispatched == []
