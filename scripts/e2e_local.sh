@@ -107,8 +107,11 @@ def git(*arguments):
 
 
 name = f"pipeline-dandi+validate_tag-{tag}"
-# main: the derivative dataset, and the capsule's submodule pinned to its branch.
-assert git("ls-tree", "main", name).split()[:3] == ["160000", "commit", git("rev-parse", tag).strip()]
+submodule_path = f"capsules/{name}"
+# main: the derivative dataset, the capsule's submodule pinned to its branch, and latest, which
+# links to the capsule once it succeeded.
+assert git("ls-tree", "main", submodule_path).split()[:3] == ["160000", "commit", git("rev-parse", tag).strip()]
+assert git("show", "main:latest") == submodule_path
 assert f"branch = {tag}" in git("show", "main:.gitmodules")
 assert json.loads(git("show", "main:dataset_description.json"))["DatasetType"] == "derivative"
 # The branch named by the capsule's tag: the capsule at its root (a study dataset), its image's
@@ -121,7 +124,7 @@ assert {"logs/duct_info.json", "logs/container_versions.json", "logs/run.json", 
 assert not any(path.startswith("pipeline-") for path in files), files
 assert json.loads(git("show", f"{tag}:dataset_description.json"))["DatasetType"] == "study"
 assert "[DATALAD RUNCMD]" in git("log", "--format=%s", tag)
-capsule = pathlib.Path.cwd() / name
+capsule = pathlib.Path.cwd() / submodule_path
 provenance = read_provenance(capsule)
 # sourcedata/ holds the run's input, the manifest, and the dataset the run minted from it, with a
 # link to the annexed key of every asset the manifest lists.
