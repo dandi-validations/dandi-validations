@@ -45,7 +45,8 @@ ENV CONDA_PREFIX=/opt/dandi-validation/.pixi/envs/default \
 RUN chmod 0755 /usr/local/bin/dandi-validation-versions \
     && dandi-validation-versions > /opt/dandi-validation/versions.json \
     && cat /opt/dandi-validation/versions.json \
-    && git annex version | head -n 1 \
+    && git annex version --raw \
+    && echo \
     && datalad containers-list --help > /dev/null \
     && duct --version \
     && dandi --version
