@@ -84,7 +84,7 @@ def test_write_records(tmp_path: pathlib.Path) -> None:
 
 
 @pytest.mark.ai_generated
-def test_write_records_by_tag(tmp_path: pathlib.Path) -> None:
+def test_write_records_by_capsule_tag(tmp_path: pathlib.Path) -> None:
     older = "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0"
     newer = "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.7.0"
     rows = [
