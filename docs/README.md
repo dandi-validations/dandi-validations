@@ -16,6 +16,9 @@ The overview is in the [README](../README.md).
    The workflow also publishes each SIF as a release of this repository, from which `datalad get` downloads a capsule's image.
    An image published before its release existed gets one the next time the workflow runs.
 3. [Optional] Manually run **Make one repository** (e.g., `dandiset_id: 000003`) with its dispatch option, or run **Dispatch one validation** afterwards.
+4. [Optional] Manually run **Make all repositories**, then **Dispatch all validations**, to make and validate the repository of every Dandiset.
+   Dispatch all validations only reaches repositories that exist, so it validates nothing for a Dandiset until its repository is made.
+   Each takes a `limit`, which keeps the first that many in order of Dandiset ID, so raising it over a few runs rolls out in stages.
 
 ## Command line
 
