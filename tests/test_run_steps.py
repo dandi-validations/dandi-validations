@@ -29,7 +29,7 @@ def _write_manifest(*, directory: pathlib.Path, assets: list[dict]) -> pathlib.P
 @pytest.mark.ai_generated
 @pytest.mark.parametrize(("name", "expected_output"), [("jobs", "8\n"), ("min_severity", "INFO\n")])
 def test_parameter_prints_a_value_of_the_parameter_set(tmp_path: pathlib.Path, name: str, expected_output: str) -> None:
-    parameters_file = tmp_path / "name-default.json"
+    parameters_file = tmp_path / "pipeline-dandi+validate_desc-default_parameters.json"
     parameters_file.write_text(json.dumps({"jobs": 8, "min_severity": "INFO"}))
     step = _run_step("parameter", str(parameters_file), name)
     assert step.returncode == 0

@@ -5,11 +5,11 @@ Each capsule is a DataLad dataset on its own branch of the Dandiset repository, 
 That is its image's tag (the validator version code), then ``v`` and the version of
 dandi-validations that formed it, e.g. ``d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0``.
 The branch holds ``code/``, ``logs/`` and ``derivatives/`` at its root. It also holds the
-registration of its image (``code/envs/dandi-validation/image``), ``sourcedata/`` (the Dandiset's
-S3 manifest and the dataset each run mints from it), and the ``datalad containers-run`` record of
-every run. Branches are never merged. Each is created when its image and version of
-dandi-validations first validate the Dandiset, and later runs add commits to it, so earlier pins
-remain valid.
+registration of its image (``envs/dandi-validation/image``), with a ``.bidsignore`` that names
+``envs/`` for the BIDS validator, ``sourcedata/`` (the Dandiset's S3 manifest and the dataset each
+run mints from it), and the ``datalad containers-run`` record of every run. Branches are never
+merged. Each is created when its image and version of dandi-validations first validate the
+Dandiset, and later runs add commits to it, so earlier pins remain valid.
 
 On a runner, every capsule branch is a ``git worktree`` of the one clone of the repository,
 checked out at the path of its submodule in main. They all share that clone's objects and its
@@ -20,16 +20,18 @@ that same git-annex as it mints the dataset. ``datalad get`` and ``datalad rerun
 any clone. The capsules of a Dandiset share most of its files, and each file's URL is recorded
 once for all of them.
 
-``main`` holds one git submodule ``derivatives/pipeline-dandi+validate_tag-<tag>`` per capsule
-branch. Each points at the same repository and branch, pinned to the branch's latest commit. A
-branch that is deleted loses its submodule. A capsule's path never changes. ``main`` also holds, in
-``derivatives/latest/``, a second submodule for the newest capsule that completed a validation,
-named as the capsule is, from which GitHub opens the capsule. It is pinned to the commit of that
-run, and only a successful run moves it.
+``main`` holds one git submodule ``derivatives/capsules/pipeline-dandi+validate_tag-<tag>`` per
+capsule branch. Each points at the same repository and branch, pinned to the branch's latest
+commit. A branch that is deleted loses its submodule. A capsule keeps its path from then on.
+``main`` also holds, in ``derivatives/latest/``, a second submodule for the newest capsule that
+completed a validation, named as the capsule is, from which GitHub opens the capsule. It is pinned
+to the commit of that run, and only a successful run moves it.
 
-Repositories formed before version 0.8.0 hold the capsules' submodules in ``capsules/`` (the first
-ones, at main's root) and the second one in ``latest/`` (the first ones, as a symbolic link). The
-BIDS validator knows neither directory, so the next run moves both under ``derivatives/``.
+Repositories formed before version 0.10.0 hold the capsules' submodules directly in
+``derivatives/``, and those formed before version 0.8.0 in ``capsules/`` (the first ones, at main's
+root). The next run moves them into ``derivatives/capsules/``. Repositories formed before version
+0.8.0 also hold the second submodule in ``latest/`` (the first ones, as a symbolic link), which the
+BIDS validator does not know, so the next run moves it into ``derivatives/latest/``.
 """
 
 import logging
@@ -41,7 +43,6 @@ import uuid
 from ._capsule import (
     CAPSULE_NAME_RE,
     CAPSULES_DIRECTORY,
-    CODE,
     DANDISET_YAML,
     DERIVATIVES,
     ENVIRONMENTS,
@@ -83,7 +84,7 @@ _CAPSULE_GITATTRIBUTES = (
     "* annex.backend=SHA256E\n"
     "* annex.largefiles=nothing\n"
     "# The image is annexed: only its key is recorded; its content is published on GHCR.\n"
-    f"{CODE}/{ENVIRONMENTS}/** annex.largefiles=anything\n"
+    f"{ENVIRONMENTS}/** annex.largefiles=anything\n"
     "# The Dandiset's manifest and files are annexed: only their keys are recorded; their content is on S3.\n"
     f"{SOURCEDATA}/** annex.largefiles=anything\n"
     f"{SOURCEDATA}/**/{DANDISET_YAML} annex.largefiles=nothing\n"
@@ -91,6 +92,7 @@ _CAPSULE_GITATTRIBUTES = (
     f"{DERIVATIVES}/validation_summary.txt linguist-generated=true\n"
 )
 _CAPSULE_GITIGNORE = f"{INTERMEDIATE}/\n"
+_CAPSULE_BIDSIGNORE = f"# The image's registration, which BIDS does not name.\n/{ENVIRONMENTS}\n"
 
 _SHA256_KEY_RE = re.compile(r"SHA256E?-s\d+--(?P<sha256>[0-9a-f]{64})(\..*)?")
 
@@ -225,7 +227,12 @@ def create_capsule(*, main_root: pathlib.Path, capsule: Capsule) -> None:
         command=["git", "worktree", "add", "--quiet", "--orphan", "-b", capsule.tag, str(capsule.path)],
         cwd=main_root,
     )
-    files = {**datalad_dataset_files(), ".gitattributes": _CAPSULE_GITATTRIBUTES, ".gitignore": _CAPSULE_GITIGNORE}
+    files = {
+        **datalad_dataset_files(),
+        ".gitattributes": _CAPSULE_GITATTRIBUTES,
+        ".gitignore": _CAPSULE_GITIGNORE,
+        ".bidsignore": _CAPSULE_BIDSIGNORE,
+    }
     for relative, content in files.items():
         (capsule.path / relative).parent.mkdir(parents=True, exist_ok=True)
         (capsule.path / relative).write_text(content)
@@ -459,10 +466,11 @@ def _remove_empty_directories(*, main_root: pathlib.Path, path: str) -> None:
 
 def relocate_submodules(main_root: pathlib.Path, /) -> list[str]:
     """
-    Move main's capsule submodules into ``derivatives/``, where they now belong.
+    Move main's capsule submodules into ``derivatives/capsules/``, where they now belong.
 
-    Repositories formed before version 0.8.0 held each capsule's submodule in ``capsules/``, and
-    the first ones at their root. Each keeps its name, branch and pinned commit.
+    Repositories formed before version 0.10.0 held each capsule's submodule directly in
+    ``derivatives/``, those formed before version 0.8.0 in ``capsules/``, and the first ones at
+    their root. Each keeps its name, branch and pinned commit.
 
     Parameters
     ----------
@@ -576,7 +584,7 @@ def point_latest(*, main_root: pathlib.Path, capsule: Capsule, url: str, commit:
     Pin main's ``derivatives/latest/`` to a capsule's run that completed a validation, unless it holds a newer one.
 
     ``derivatives/latest/`` holds a second submodule for the capsule, named as the capsule is,
-    which GitHub links to the capsule as it does those beside it in ``derivatives/``. Unlike
+    which GitHub links to the capsule as it does those in ``derivatives/capsules/``. Unlike
     theirs, its commit moves only when a run succeeds, so a pending or failed run never hides the
     results before it. Capsules are ordered by the version of dandi-validations that formed them,
     which every new image also bumps, so an older version's run never takes it back.

@@ -78,32 +78,27 @@ def make_asset(
     }
 
 
-def validate_bids(dataset: pathlib.Path, /) -> dict[str, list[str]]:
+def validate_bids(dataset: pathlib.Path, /) -> list[str]:
     """
-    Run the BIDS validator on a dataset, and on each dataset directly under its ``derivatives/``.
+    Run the BIDS validator on a dataset.
 
     The test is skipped without the validator, which the ``test`` extra installs.
 
     Returns
     -------
-    dict[str, list[str]]
-        The errors of each dataset validated, by its path in the dataset, which is ``/`` for the
-        dataset itself. Warnings are left out.
+    list[str]
+        The dataset's errors, each as its code and location. Warnings are left out.
 
     """
     if shutil.which(BIDS_VALIDATOR) is None:
         pytest.skip(f"Needs {BIDS_VALIDATOR}, which the test extra installs.")
     with tempfile.TemporaryDirectory() as directory:
         report_file = pathlib.Path(directory) / "report.json"
-        command = [BIDS_VALIDATOR, str(dataset), "--recursive", "--format", "json", "--outfile", str(report_file)]
+        command = [BIDS_VALIDATOR, str(dataset), "--format", "json", "--outfile", str(report_file)]
         subprocess.run(command, check=False, capture_output=True)
         report = json.loads(report_file.read_text())
-    reports = {"/": report, **report["derivativesSummary"]}
-    errors = {}
-    for location, dataset_report in reports.items():
-        issues = [issue for issue in dataset_report["issues"]["issues"] if issue["severity"] == "error"]
-        errors[location] = sorted(f"{issue['code']} {issue.get('location')}" for issue in issues)
-    return errors
+    issues = [issue for issue in report["issues"]["issues"] if issue["severity"] == "error"]
+    return sorted(f"{issue['code']} {issue.get('location')}" for issue in issues)
 
 
 def require_image() -> str:

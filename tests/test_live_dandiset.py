@@ -49,7 +49,7 @@ def test_a_live_dandiset_validates_end_to_end(
     # main: the derivative dataset, the capsule's submodule pinned to its branch, and a second one in
     # derivatives/latest/, pinned to the run that succeeded.
     pinned = ["160000", "commit", git("rev-parse", tag, cwd=world.repository).strip()]
-    assert git("ls-tree", "main", f"derivatives/{name}", cwd=world.repository).split()[:3] == pinned
+    assert git("ls-tree", "main", f"derivatives/capsules/{name}", cwd=world.repository).split()[:3] == pinned
     assert git("ls-tree", "main", f"derivatives/latest/{name}", cwd=world.repository).split()[:3] == pinned
     assert f"branch = {tag}" in git("show", "main:.gitmodules", cwd=world.repository)
     main_description = json.loads(git("show", "main:dataset_description.json", cwd=world.repository))
@@ -59,7 +59,7 @@ def test_a_live_dandiset_validates_end_to_end(
     # registration and its run record.
     files = set(git("ls-tree", "-r", "--name-only", "-z", tag, cwd=world.repository).split("\0"))
     dataset = f"sourcedata/{dandiset_id}"
-    assert files >= {"code/envs/dandi-validation/image", "code/run.sh", "code/run_steps.py", "code/submit.sh"}
+    assert files >= {"envs/dandi-validation/image", "code/run.sh", "code/run_steps.py", "code/submit.sh"}
     assert files >= {"sourcedata/assets.jsonld", f"{dataset}/dandiset.yaml"}
     assert files >= {"derivatives/validation.jsonl", "derivatives/validation_summary.txt"}
     assert files >= {"logs/duct_info.json", "logs/container_versions.json", "logs/run.json", "logs/submit.log"}
@@ -70,7 +70,7 @@ def test_a_live_dandiset_validates_end_to_end(
 
     # sourcedata/ holds the run's input, the manifest, and the dataset the run minted from it, with a
     # link to the annexed key of every asset the manifest lists.
-    capsule = world.runner / "derivatives" / name
+    capsule = world.runner / "derivatives" / "capsules" / name
     provenance = read_provenance(capsule)
     assert git("ls-tree", tag, "sourcedata/assets.jsonld", cwd=world.repository).startswith("120000 ")
     entries = git("ls-tree", "-r", "-z", tag, dataset, cwd=world.repository).split("\0")

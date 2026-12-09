@@ -2,27 +2,30 @@
 Form the capsules of a Dandiset repository, one per image and version of dandi-validations.
 
 Each Dandiset repository is a standalone (type 2) BIDS derivative dataset of its Dandiset. Its
-``main`` branch holds its ``dataset_description.json`` and, under ``derivatives/``, one submodule
-per capsule. ``derivatives/latest/`` holds a second submodule for the newest capsule that completed
-a validation::
+``main`` branch holds its ``dataset_description.json`` and, in ``derivatives/capsules/``, one
+submodule per capsule. ``derivatives/latest/`` holds a second submodule for the newest capsule that
+completed a validation::
 
     https://github.com/dandi-validations/{dandiset_id}/   (main)
     ├── dataset_description.json  ← the derivative dataset that collects the capsules
     └── derivatives/
         ├── latest/
         │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule, the newest successful capsule at that run's commit
-        └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
-            ├── dataset_description.json  ← a study dataset with the provenance of its latest run
-            ├── code/  ← the exact code and inputs of its latest run, and in envs/ the image's registration
-            ├── logs/  ← all runtime records of that run, for success or failure
-            ├── derivatives/  ← the validation results (only for a completed run)
-            └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3 (the run's input), and
-                               in {dandiset_id}/ the dataset the run mints from it and validates,
-                               with the dandiset.yaml it downloads (its output)
+        └── capsules/
+            └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
+                ├── dataset_description.json  ← a study dataset with the provenance of its latest run
+                ├── .bidsignore  ← names envs/, which BIDS does not
+                ├── envs/  ← the image's registration, which stays from run to run
+                ├── code/  ← the exact code and inputs of its latest run
+                ├── logs/  ← all runtime records of that run, for success or failure
+                ├── derivatives/  ← the validation results (only for a completed run)
+                └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3 (the run's input),
+                                   and in {dandiset_id}/ the dataset the run mints from it and
+                                   validates, with the dandiset.yaml it downloads (its output)
 
-Both datasets hold only directories that BIDS names, so the BIDS validator accepts each of them.
-It reads the datasets directly under ``derivatives/`` as derivatives of main's, and validates each
-capsule there with ``--recursive``. It does not look into ``code/``, ``logs/`` or ``sourcedata/``.
+The BIDS validator accepts both datasets, each validated on its own. It does not look into main's
+``derivatives/``, nor into a capsule's ``code/``, ``logs/`` or ``sourcedata/``, and a capsule's
+``.bidsignore`` keeps it out of ``envs/``.
 
 A capsule's path never changes, so links to it stay valid when newer capsules arrive.
 
@@ -110,7 +113,8 @@ LOGS = "logs"
 DERIVATIVES = "derivatives"
 INTERMEDIATE = "intermediate"
 _CAPSULE_CONTENTS = (CODE, LOGS, DERIVATIVES, INTERMEDIATE, SOURCEDATA)
-# The image is registered under code/, which BIDS does not look into. It is the capsule's, not one run's.
+# Where the image is registered, which is the capsule's, not one run's. BIDS does not name it, so
+# each capsule's .bidsignore does.
 ENVIRONMENTS = "envs"
 # What a job writes into code/ and logs/.
 _RUN_SCRIPT = "run.sh"
@@ -122,13 +126,12 @@ SUBMITTED_MARKER_PREFIX = "submitted_date-"
 _MANIFEST_PATH = "assets.jsonld"
 DANDISET_YAML = "dandiset.yaml"
 _DATASET_DESCRIPTION = "dataset_description.json"
-# Where main holds the capsules' submodules, which BIDS reads as derivatives of main's dataset, and
-# the second submodule of the newest successful capsule.
-CAPSULES_DIRECTORY = "derivatives"
-LATEST = f"{CAPSULES_DIRECTORY}/latest"
-# Where repositories formed before version 0.8.0 hold them, until their next run moves them. The
-# first ones held their capsules at main's root.
-LEGACY_CAPSULES_DIRECTORIES = ("", "capsules")
+# Where main holds the capsules' submodules, and the second submodule of the newest successful capsule.
+CAPSULES_DIRECTORY = f"{DERIVATIVES}/capsules"
+LATEST = f"{DERIVATIVES}/latest"
+# Where repositories formed before version 0.10.0 hold them, until their next run moves them: at
+# main's root (the first ones), in capsules/ (before version 0.8.0), and directly in derivatives/.
+LEGACY_CAPSULES_DIRECTORIES = ("", "capsules", DERIVATIVES)
 LEGACY_LATEST = "latest"
 CAPSULE_NAME_RE = re.compile(r"pipeline-(?P<pipeline_name>[A-Za-z0-9+]+)_tag-(?P<capsule_tag>[A-Za-z0-9_.+-]+)")
 
@@ -207,7 +210,7 @@ class Capsule:
         Returns
         -------
         str
-            The path, ``derivatives/{name}``.
+            The path, ``derivatives/capsules/{name}``.
 
         """
         return f"{CAPSULES_DIRECTORY}/{self.name}"
@@ -246,10 +249,10 @@ class Capsule:
         Returns
         -------
         pathlib.Path
-            The directory, ``code/envs``.
+            The directory, ``envs`` at the capsule's root.
 
         """
-        return self.code_directory / ENVIRONMENTS
+        return self.path / ENVIRONMENTS
 
     @property
     def logs_directory(self) -> pathlib.Path:
@@ -700,7 +703,7 @@ def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) ->
     Replace a capsule's code, source data and results with the next run's, and record its provenance.
 
     Only what a run writes is replaced. The capsule's dataset and history stay, and so does the
-    registration of its image in ``code/envs/``.
+    registration of its image in ``envs/``.
     The Dandiset's manifest, the run's input, is written to ``sourcedata/`` as it was downloaded.
     Annexing it needs git-annex (see ``annex_manifest``). The run mints the dataset it validates
     from it in ``sourcedata/{dandiset_id}/``, and downloads the Dandiset's ``dandiset.yaml`` there.
@@ -723,16 +726,7 @@ def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) ->
         for path in target.rglob("*"):
             if path.is_dir():
                 path.chmod(0o755)
-        if target != capsule.code_directory:
-            shutil.rmtree(target)
-            continue
-        for path in target.iterdir():
-            if path == capsule.environments_directory:
-                continue
-            if path.is_dir() and not path.is_symlink():
-                shutil.rmtree(path)
-            else:
-                path.unlink()
+        shutil.rmtree(target)
 
     image_digest = resolve_digest(image=pipeline.container_image, tag=pipeline.version_code)
     sourcedata = _write_sourcedata(
@@ -862,7 +856,8 @@ def _write_code(
     code_directory = capsule.code_directory
     code_directory.mkdir(parents=True, exist_ok=True)
 
-    params_file_path = code_directory / parameters.file_path.name
+    # Named as BIDS names a file: what it configures, which set it is, then what it is.
+    params_file_path = code_directory / f"pipeline-{pipeline.name}_desc-{parameters.key}_parameters.json"
     shutil.copyfile(parameters.file_path, params_file_path)
     for name in (_RUN_SCRIPT, _RUN_STEPS_SCRIPT):
         shutil.copyfile(CAPSULE_CODE_DIRECTORY / name, code_directory / name)

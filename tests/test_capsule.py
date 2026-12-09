@@ -88,7 +88,7 @@ def _formed(
 
 
 def _capsules(root: pathlib.Path, /) -> list[pathlib.Path]:
-    return sorted((root / "derivatives").iterdir())
+    return sorted((root / "derivatives" / "capsules").iterdir())
 
 
 def _complete(capsule: Capsule, /) -> None:
@@ -124,7 +124,7 @@ def test_capsule_keeps_the_manifest_it_validates_as_sourcedata(
     # Only the manifest, from which the run mints the dataset and downloads its dandiset.yaml.
     assert list(capsule.sourcedata_directory.iterdir()) == [capsule.manifest_path]
     assert sorted(path.name for path in capsule.code_directory.iterdir() if not path.name.startswith("submitted_")) == [
-        "name-default.json",
+        "pipeline-dandi+validate_desc-default_parameters.json",
         "run.sh",
         "run_steps.py",
         "submit.sh",
@@ -185,13 +185,13 @@ def test_reruns_replace_the_capsule_in_place(
 
 
 @pytest.mark.ai_generated
-def test_reruns_keep_the_image_registered_in_code(
+def test_reruns_keep_the_image_registered_in_envs(
     git_repository: pathlib.Path,
     assets_jsonld: bytes,
     dandiset_yaml_url: str,
 ) -> None:
     first = _formed(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
-    assert first.environments_directory == first.path / "code" / "envs"
+    assert first.environments_directory == first.path / "envs"
     # The run registers the image there, and may leave other files in code/.
     image = first.environments_directory / "dandi-validation" / "image"
     image.parent.mkdir(parents=True)
@@ -204,8 +204,7 @@ def test_reruns_keep_the_image_registered_in_code(
     assert retry.capsule is not None
     assert image.read_text() == "the image"
     assert sorted(path.name for path in first.code_directory.iterdir()) == [
-        "envs",
-        "name-default.json",
+        "pipeline-dandi+validate_desc-default_parameters.json",
         "run.sh",
         "run_steps.py",
         "submit.sh",

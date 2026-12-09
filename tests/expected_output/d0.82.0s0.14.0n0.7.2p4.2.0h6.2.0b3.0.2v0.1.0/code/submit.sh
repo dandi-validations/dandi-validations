@@ -29,9 +29,9 @@ CONTAINER_NAME="dandi-validation"
 VERSION_CODE="d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
 CONTAINER_DOCKER_URL="docker://ghcr.io/dandi-validations/dandi-validation@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 CONTAINER_SIF_URL="oras://ghcr.io/dandi-validations/dandi-validation:sif-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
-# The image goes under code/envs/, which the capsule annexes (see its .gitattributes), and which
-# the BIDS validator does not look into.
-CONTAINER_IMAGE_PATH="code/envs/${CONTAINER_NAME}/image"
+# The image goes under envs/, which the capsule annexes (see its .gitattributes), and which its
+# .bidsignore keeps the BIDS validator out of.
+CONTAINER_IMAGE_PATH="envs/${CONTAINER_NAME}/image"
 IMAGE_CACHE="${DANDI_VALIDATIONS_IMAGE_CACHE:-${HOME}/.cache/dandi-validations/images}"
 CACHED_SIF="${IMAGE_CACHE}/${CONTAINER_NAME}_${VERSION_CODE}.sif"
 
@@ -117,11 +117,11 @@ duct --output-prefix "${CAPSULE}/logs/duct_" --fail-time 0 --message "pipeline-d
         --message "pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0: dandi validate (streaming) of Dandiset ${DANDISET_ID} (draft)" \
         --input "${CAPSULE}/code/run.sh" \
         --input "${CAPSULE}/code/run_steps.py" \
-        --input "${CAPSULE}/code/name-default.json" \
+        --input "${CAPSULE}/code/pipeline-dandi+validate_desc-default_parameters.json" \
         --input "${CAPSULE}/sourcedata/assets.jsonld" \
         --output "${CAPSULE}/sourcedata/${DANDISET_ID}" \
         --output "${CAPSULE}/derivatives" \
-        "bash '${CAPSULE}/code/run.sh' '${CAPSULE}' '${DANDISET_ID}' '${CAPSULE}/code/name-default.json' 'file://<tmp>/example/dandiset.yaml'" &
+        "bash '${CAPSULE}/code/run.sh' '${CAPSULE}' '${DANDISET_ID}' '${CAPSULE}/code/pipeline-dandi+validate_desc-default_parameters.json' 'file://<tmp>/example/dandiset.yaml'" &
 DUCT_PID=$!
 trap stop_run TERM INT
 wait "$DUCT_PID" || run_status=$?

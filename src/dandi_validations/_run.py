@@ -264,8 +264,9 @@ def commit_and_publish(
     """
     Commit a capsule's branch, then pin main's submodule for it.
 
-    Submodules that main still holds in ``capsules/`` or at its root move into ``derivatives/``,
-    and a ``latest`` that main still holds at its root moves into ``derivatives/latest/``. When the
+    Submodules that main still holds directly in ``derivatives/``, in ``capsules/`` or at its root
+    move into ``derivatives/capsules/``, and a ``latest`` that main still holds at its root moves
+    into ``derivatives/latest/``. When the
     capsule's latest run succeeded, main's ``derivatives/latest/`` is pinned to it, unless it holds
     a newer capsule. With ``push_to``, the git-annex branch is pushed after both branches, once it
     records anything.

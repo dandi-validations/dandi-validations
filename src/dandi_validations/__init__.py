@@ -5,8 +5,8 @@ Each Dandiset gets a repository, ``dandi-validations/{dandiset_id}``, whose runn
 with streaming ``dandi validate`` in the ``dandi-validation`` image (dandi/dandi-cli#1956). Each
 run is recorded in a capsule on the branch named by the image's validator version code
 (dandi/dandi-archive#2987) and the version of dandi-validations. ``main`` holds a submodule for
-each capsule branch in ``derivatives/``, and a second one for the newest successful capsule in
-``derivatives/latest/``.
+each capsule branch in ``derivatives/capsules/``, and a second one for the newest successful
+capsule in ``derivatives/latest/``.
 
 The command line is the interface (``dandi-validations --help``). The names below are the
 functions behind its commands, with what this repository's workflows, scripts and tests use of
