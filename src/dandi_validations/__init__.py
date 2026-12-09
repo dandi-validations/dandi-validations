@@ -8,9 +8,14 @@ run is recorded in a capsule on the branch named by the image's validator versio
 each capsule branch in ``derivatives/``, and a second one for the newest successful capsule in
 ``derivatives/latest/``.
 
+The command line is the interface (``dandi-validations --help``). The names below are the
+functions behind its commands, with what this repository's workflows, scripts and tests use of
+them. Every other name is private to its module, whose ``__all__`` lists what it shares.
+
 - ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does.
 - ``prepare_capsule`` and ``capsule_status`` form and read capsules.
-- ``ensure_repositories``, ``dispatch_validations`` and ``collect_capsules`` manage the repositories.
+- ``list_dandisets``, ``ensure_repositories``, ``dispatch_validations`` and ``collect_capsules``
+  manage the repositories.
 - ``build_version_code`` and ``parse_version_code`` handle the images' tags, and
   ``build_capsule_tag`` the capsules' tags.
 """
@@ -20,53 +25,45 @@ from ._capsule import (
     Capsule,
     PrepareResult,
     capsule_status,
-    list_capsules,
     prepare_capsule,
     read_dataset_description,
     read_provenance,
 )
-from ._capsule_table import CAPSULE_TABLE_COLUMNS, capsule_row, read_capsule_table
+from ._capsule_table import capsule_row
 from ._collect import collect_capsules, write_records
-from ._manifest import ManifestFile, fetch_assets_jsonld, locate_dandiset_yaml, parse_assets_jsonld, source_digest
-from ._pipeline import (
-    CAPSULE_CODE_DIRECTORY,
-    CODEBASE_VERSION_OVERRIDE_VARIABLE,
-    PIPELINE_FILE_PATH,
-    TEMPLATES_DIRECTORY,
-    Pipeline,
-    load_pipeline,
+from ._manifest import (
+    ManifestFile,
+    ManifestNotFoundError,
+    fetch_assets_jsonld,
+    locate_dandiset_yaml,
+    parse_assets_jsonld,
+    source_digest,
 )
-from ._registry import DIGEST_OVERRIDE_VARIABLE, resolve_digest
+from ._pipeline import Pipeline, load_pipeline
+from ._registry import resolve_digest
 from ._repositories import (
     GitHub,
     dispatch_validations,
     ensure_repositories,
+    list_dandisets,
     render_repository_template,
     sync_repository,
 )
 from ._run import commit_and_publish, run_job
 from ._templates import render_template, template_placeholders
 from ._version_code import (
-    VALIDATOR_CODES,
     VersionCodeError,
     build_capsule_tag,
     build_version_code,
     parse_version_code,
-    semantic_version,
     versions_from_pixi_lock,
 )
 
 __all__ = [
-    "CAPSULE_CODE_DIRECTORY",
-    "CAPSULE_TABLE_COLUMNS",
-    "CODEBASE_VERSION_OVERRIDE_VARIABLE",
-    "DIGEST_OVERRIDE_VARIABLE",
-    "PIPELINE_FILE_PATH",
-    "TEMPLATES_DIRECTORY",
-    "VALIDATOR_CODES",
     "Capsule",
     "GitHub",
     "ManifestFile",
+    "ManifestNotFoundError",
     "Pipeline",
     "PrepareResult",
     "VersionCodeError",
@@ -81,14 +78,13 @@ __all__ = [
     "dispatch_validations",
     "ensure_repositories",
     "fetch_assets_jsonld",
-    "list_capsules",
+    "list_dandisets",
     "load_pipeline",
     "locate_dandiset_yaml",
     "parse_assets_jsonld",
     "parse_version_code",
     "prepare_capsule",
     "prune_submodules",
-    "read_capsule_table",
     "read_dataset_description",
     "read_provenance",
     "register_image_url",
@@ -97,7 +93,6 @@ __all__ = [
     "render_template",
     "resolve_digest",
     "run_job",
-    "semantic_version",
     "source_digest",
     "sync_repository",
     "template_placeholders",

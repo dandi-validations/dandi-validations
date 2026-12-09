@@ -22,6 +22,12 @@ from ._capsule import (
     read_provenance,
 )
 
+__all__ = [
+    "capsule_row",
+    "capsule_table_bytes",
+    "capsule_table_sidecar_bytes",
+]
+
 _STATUS_LEVELS: dict[CapsuleStatus, str] = {
     "pending": "A code directory exists, but the capsule has not been submitted.",
     "stalled": "A submitted marker exists, but nothing has been logged since.",
@@ -31,7 +37,7 @@ _STATUS_LEVELS: dict[CapsuleStatus, str] = {
 }
 _STATUS_LIST = f"{', '.join(CAPSULE_STATUSES[:-1])} or {CAPSULE_STATUSES[-1]}"
 
-CAPSULE_TABLE_COLUMNS = {
+_CAPSULE_TABLE_COLUMNS = {
     "dandiset_id": "The six-digit Dandiset that was validated.",
     "capsule": "The capsule's directory: `pipeline-{pipeline}_tag-{image tag}v{codebase version}`.",
     "status": f"Lifecycle status of the capsule's latest run: {_STATUS_LIST}.",
@@ -127,8 +133,8 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
     duct_summary = _read_json(capsule_directory / LOGS / "duct_info.json").get("execution_summary", {})
     run = _read_json(capsule_directory / LOGS / RUN_RECORD)
 
-    row: dict[str, object] = dict.fromkeys(CAPSULE_TABLE_COLUMNS, "")
-    row.update({key: provenance[key] for key in CAPSULE_TABLE_COLUMNS if key in provenance})
+    row: dict[str, object] = dict.fromkeys(_CAPSULE_TABLE_COLUMNS, "")
+    row.update({key: provenance[key] for key in _CAPSULE_TABLE_COLUMNS if key in provenance})
     row["capsule"] = capsule_directory.name
     row["status"] = capsule_status(capsule_directory)
     row["claimed_by"] = _claimed_by(capsule_directory)
@@ -160,8 +166,8 @@ def capsule_table_bytes(rows: list[dict], /) -> bytes:
         The TSV, with a header, and ``n/a`` for empty values.
 
     """
-    lines = ["\t".join(CAPSULE_TABLE_COLUMNS)]
-    lines.extend("\t".join(_format(row.get(column)) for column in CAPSULE_TABLE_COLUMNS) for row in rows)
+    lines = ["\t".join(_CAPSULE_TABLE_COLUMNS)]
+    lines.extend("\t".join(_format(row.get(column)) for column in _CAPSULE_TABLE_COLUMNS) for row in rows)
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
@@ -176,29 +182,7 @@ def capsule_table_sidecar_bytes() -> bytes:
 
     """
     sidecar: dict[str, dict] = {
-        column: {"Description": description} for column, description in CAPSULE_TABLE_COLUMNS.items()
+        column: {"Description": description} for column, description in _CAPSULE_TABLE_COLUMNS.items()
     }
     sidecar["status"]["Levels"] = {status: _STATUS_LEVELS[status] for status in CAPSULE_STATUSES}
     return (json.dumps(sidecar, indent=2) + "\n").encode("utf-8")
-
-
-def read_capsule_table(content: bytes, /) -> list[dict]:
-    """
-    Read a capsule table.
-
-    Parameters
-    ----------
-    content : bytes
-        The TSV.
-
-    Returns
-    -------
-    list[dict]
-        Its rows, by column, with values as text.
-
-    """
-    lines = content.decode("utf-8").splitlines()
-    if not lines:
-        return []
-    header = lines[0].split("\t")
-    return [dict(zip(header, line.split("\t"), strict=True)) for line in lines[1:] if line]

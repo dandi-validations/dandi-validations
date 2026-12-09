@@ -71,25 +71,57 @@ from ._registry import resolve_digest
 from ._templates import render_template
 from ._version_code import parse_version_code
 
+__all__ = [
+    "CAPSULES_DIRECTORY",
+    "CAPSULE_NAME_RE",
+    "CAPSULE_STATUSES",
+    "CODE",
+    "DANDISET_YAML",
+    "DERIVATIVES",
+    "ENVIRONMENTS",
+    "INTERMEDIATE",
+    "LATEST",
+    "LEGACY_CAPSULES_DIRECTORIES",
+    "LEGACY_LATEST",
+    "LOGS",
+    "RUN_RECORD",
+    "SOURCEDATA",
+    "SUBMITTED_MARKER_PREFIX",
+    "Capsule",
+    "CapsulePlan",
+    "CapsuleStatus",
+    "PrepareResult",
+    "capsule_name",
+    "capsule_status",
+    "github_run_url",
+    "is_up_to_date",
+    "plan_capsule",
+    "prepare_capsule",
+    "read_dataset_description",
+    "read_provenance",
+    "up_to_date_reason",
+    "write_capsule",
+]
+
 # What a capsule holds at its root.
 SOURCEDATA = "sourcedata"
 CODE = "code"
 LOGS = "logs"
 DERIVATIVES = "derivatives"
 INTERMEDIATE = "intermediate"
-CAPSULE_CONTENTS = (CODE, LOGS, DERIVATIVES, INTERMEDIATE, SOURCEDATA)
+_CAPSULE_CONTENTS = (CODE, LOGS, DERIVATIVES, INTERMEDIATE, SOURCEDATA)
 # The image is registered under code/, which BIDS does not look into. It is the capsule's, not one run's.
 ENVIRONMENTS = "envs"
 # What a job writes into code/ and logs/.
-RUN_SCRIPT = "run.sh"
-RUN_STEPS_SCRIPT = "run_steps.py"
-SUBMIT_SCRIPT = "submit.sh"
+_RUN_SCRIPT = "run.sh"
+_RUN_STEPS_SCRIPT = "run_steps.py"
+_SUBMIT_SCRIPT = "submit.sh"
 RUN_RECORD = "run.json"
 SUBMITTED_MARKER_PREFIX = "submitted_date-"
 # As the archive names it on S3, in dandisets/{dandiset_id}/{version}/.
-MANIFEST_PATH = "assets.jsonld"
+_MANIFEST_PATH = "assets.jsonld"
 DANDISET_YAML = "dandiset.yaml"
-DATASET_DESCRIPTION = "dataset_description.json"
+_DATASET_DESCRIPTION = "dataset_description.json"
 # Where main holds the capsules' submodules, which BIDS reads as derivatives of main's dataset, and
 # the second submodule of the newest successful capsule.
 CAPSULES_DIRECTORY = "derivatives"
@@ -105,7 +137,7 @@ CapsuleStatus = typing.Literal["pending", "stalled", "failed", "successful", "un
 CAPSULE_STATUSES: tuple[CapsuleStatus, ...] = typing.get_args(CapsuleStatus)
 
 # Stands in for the commit of dandi-validations, which the setup action resolves on a runner.
-CODEBASE_COMMIT_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_COMMIT"
+_CODEBASE_COMMIT_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_COMMIT"
 _TRACKED_PATH_IN_CODEBASE = f"src/{pathlib.Path(__file__).parent.name}/{pathlib.Path(__file__).name}"
 _UNKNOWN_COMMIT = "unknown"
 
@@ -269,7 +301,7 @@ class Capsule:
             The manifest.
 
         """
-        return self.sourcedata_directory / MANIFEST_PATH
+        return self.sourcedata_directory / _MANIFEST_PATH
 
     @property
     def source_dataset_directory(self) -> pathlib.Path:
@@ -308,30 +340,7 @@ class Capsule:
             The script.
 
         """
-        return self.code_directory / SUBMIT_SCRIPT
-
-
-def list_capsules(repository_root: pathlib.Path, /) -> list[pathlib.Path]:
-    """
-    List the capsule directories of a clone, in its ``derivatives/``.
-
-    Parameters
-    ----------
-    repository_root : pathlib.Path
-        The root of the clone.
-
-    Returns
-    -------
-    list[pathlib.Path]
-        The capsule directories, sorted.
-
-    """
-    capsules_directory = repository_root / CAPSULES_DIRECTORY
-    if not capsules_directory.is_dir():
-        return []
-    return sorted(
-        path for path in capsules_directory.iterdir() if path.is_dir() and CAPSULE_NAME_RE.fullmatch(path.name)
-    )
+        return self.code_directory / _SUBMIT_SCRIPT
 
 
 def _has_files(directory: pathlib.Path, /) -> bool:
@@ -366,7 +375,7 @@ def capsule_status(capsule_directory: pathlib.Path, /) -> CapsuleStatus:
 
 
 def _codebase_commit() -> str:
-    commit = os.environ.get(CODEBASE_COMMIT_OVERRIDE_VARIABLE)
+    commit = os.environ.get(_CODEBASE_COMMIT_OVERRIDE_VARIABLE)
     if commit:
         return commit
     module = pathlib.Path(__file__)
@@ -427,7 +436,7 @@ def read_dataset_description(directory: pathlib.Path, /) -> dict:
         Its content, or an empty dictionary when it has none.
 
     """
-    file_path = directory / DATASET_DESCRIPTION
+    file_path = directory / _DATASET_DESCRIPTION
     return json.loads(file_path.read_text()) if file_path.exists() else {}
 
 
@@ -449,7 +458,7 @@ def read_provenance(capsule_directory: pathlib.Path, /) -> dict:
     return read_dataset_description(capsule_directory).get(PROVENANCE_KEY, {})
 
 
-def capsule_dataset_description(*, capsule: Capsule, pipeline: Pipeline, provenance: dict) -> dict:
+def _capsule_dataset_description(*, capsule: Capsule, pipeline: Pipeline, provenance: dict) -> dict:
     """
     Describe a capsule as a BIDS study dataset of its latest run.
 
@@ -628,7 +637,7 @@ def plan_capsule(
         "dandiset_version": dandiset_version,
         "version": pipeline.version_code,
         "params": parameters.identifier,
-        "source_digest": source_digest(assets=assets),
+        "source_digest": source_digest(assets),
     }
     capsule = Capsule(
         repository_root=repository_root,
@@ -706,7 +715,7 @@ def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) ->
     """
     now = now if now is not None else datetime.datetime.now(tz=datetime.UTC)
     capsule, pipeline = plan.capsule, plan.pipeline
-    for name in CAPSULE_CONTENTS:
+    for name in _CAPSULE_CONTENTS:
         target = capsule.path / name
         if not target.exists():
             continue
@@ -762,8 +771,8 @@ def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) ->
         "codebase_version": codebase_revision,
         "created_at": now.replace(microsecond=0).isoformat(),
     }
-    description = capsule_dataset_description(capsule=capsule, pipeline=pipeline, provenance=provenance)
-    (capsule.path / DATASET_DESCRIPTION).write_text(json.dumps(description, indent=2) + "\n")
+    description = _capsule_dataset_description(capsule=capsule, pipeline=pipeline, provenance=provenance)
+    (capsule.path / _DATASET_DESCRIPTION).write_text(json.dumps(description, indent=2) + "\n")
 
 
 def prepare_capsule(
@@ -855,11 +864,11 @@ def _write_code(
 
     params_file_path = code_directory / parameters.file_path.name
     shutil.copyfile(parameters.file_path, params_file_path)
-    for name in (RUN_SCRIPT, RUN_STEPS_SCRIPT):
+    for name in (_RUN_SCRIPT, _RUN_STEPS_SCRIPT):
         shutil.copyfile(CAPSULE_CODE_DIRECTORY / name, code_directory / name)
 
     submit_script = render_template(
-        template=(TEMPLATES_DIRECTORY / SUBMIT_SCRIPT).read_text(),
+        template=(TEMPLATES_DIRECTORY / _SUBMIT_SCRIPT).read_text(),
         capsule_name=capsule.name,
         capsule_tag=capsule.tag,
         dandiset_id=capsule.dandiset_id,
@@ -876,7 +885,7 @@ def _write_code(
         dandiset_yaml_url=dandiset_yaml_url,
     )
     capsule.submit_script_path.write_text(submit_script)
-    for name in (SUBMIT_SCRIPT, RUN_SCRIPT):
+    for name in (_SUBMIT_SCRIPT, _RUN_SCRIPT):
         (code_directory / name).chmod(0o755)
 
     marker_name = f"{SUBMITTED_MARKER_PREFIX}{now:%Y+%m+%d}_time-{now:%H+%M+%S}"

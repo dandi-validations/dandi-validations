@@ -7,7 +7,6 @@ test_expected_output.py).
 
 import dataclasses
 import datetime
-import importlib.resources
 import os
 import pathlib
 import shutil
@@ -21,14 +20,13 @@ from dandi_validations import (
     Pipeline,
     PrepareResult,
     capsule_status,
-    list_capsules,
     load_pipeline,
     prepare_capsule,
     read_dataset_description,
     read_provenance,
 )
 
-from .conftest import DANDISET_YAML_URL, NOW, git
+from .conftest import DANDISET_YAML_URL, NOW, PACKAGE_DIRECTORY, git
 
 CLAIM_MARKER = "code/submitted_date-2026+11+05_time-00+00+00"
 
@@ -87,6 +85,10 @@ def _formed(
     ).capsule
     assert capsule is not None
     return capsule
+
+
+def _capsules(root: pathlib.Path, /) -> list[pathlib.Path]:
+    return sorted((root / "derivatives").iterdir())
 
 
 def _complete(capsule: Capsule, /) -> None:
@@ -179,7 +181,7 @@ def test_reruns_replace_the_capsule_in_place(
     assert changed.path == first.path
     assert capsule_status(changed.path) == "stalled"
     assert read_provenance(changed.path)["source_digest"] != before
-    assert list_capsules(git_repository) == [first.path]
+    assert _capsules(git_repository) == [first.path]
 
 
 @pytest.mark.ai_generated
@@ -228,7 +230,7 @@ def test_each_image_has_its_own_capsule(
         pipeline=newer,
     )
     assert first.path != second.path
-    assert list_capsules(git_repository) == sorted([first.path, second.path])
+    assert _capsules(git_repository) == sorted([first.path, second.path])
     assert read_provenance(first.path)["version"] == pipeline.version_code
     assert read_provenance(second.path)["version"] == newer_code
     assert read_dataset_description(second.path)["GeneratedBy"][1]["Container"]["Tag"] == newer_code
@@ -278,8 +280,7 @@ def test_only_a_commit_of_the_codebase_is_recorded(
 ) -> None:
     root = tmp_path / "surroundings"
     package_directory = root / package_path
-    installed = pathlib.Path(str(importlib.resources.files("dandi_validations")))
-    shutil.copytree(installed, package_directory, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(PACKAGE_DIRECTORY, package_directory, ignore=shutil.ignore_patterns("__pycache__"))
     expected_commit = "unknown"
     if surroundings != "no repository":
         git("init", "--quiet", "-b", "main", str(root), cwd=tmp_path)

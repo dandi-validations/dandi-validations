@@ -11,11 +11,9 @@ import sys
 
 import pytest
 
-from dandi_validations import CAPSULE_CODE_DIRECTORY
+from .conftest import PACKAGE_DIRECTORY, make_asset
 
-from .conftest import make_asset
-
-RUN_STEPS = CAPSULE_CODE_DIRECTORY / "run_steps.py"
+RUN_STEPS = PACKAGE_DIRECTORY / "capsule_code" / "run_steps.py"
 
 
 def _run_step(*arguments: str) -> subprocess.CompletedProcess:

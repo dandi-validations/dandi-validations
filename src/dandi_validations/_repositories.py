@@ -36,18 +36,29 @@ from ._globals import (
 from ._pipeline import REPOSITORY_TEMPLATE_DIRECTORY, load_pipeline
 from ._templates import render_template, template_placeholders
 
+__all__ = [
+    "DEFAULT_REMOTE_URL_TEMPLATE",
+    "GitHub",
+    "dispatch_validations",
+    "ensure_repositories",
+    "is_error",
+    "list_dandisets",
+    "render_repository_template",
+    "sync_repository",
+]
+
 _log = logging.getLogger(__name__)
 
 # How the outcome of a Dandiset that failed begins.
-ERROR_OUTCOME_PREFIX = "error: "
-GITHUB_API_URL = f"https://api.{GITHUB_HOST}"
+_ERROR_OUTCOME_PREFIX = "error: "
+_GITHUB_API_URL = f"https://api.{GITHUB_HOST}"
 DEFAULT_REMOTE_URL_TEMPLATE = "https://x-access-token:{token}@" + GITHUB_HOST + "/{organization}/{repository}.git"
 
 _RENDERED_SUFFIXES = {".md", ".json", ".yml", ".yaml"}
 _S3_NAMESPACE = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
 
 
-def list_dandisets_from_api() -> list[str]:
+def _list_dandisets_from_api() -> list[str]:
     """
     List the non-empty, non-embargoed Dandisets, from the DANDI API.
 
@@ -77,7 +88,7 @@ def list_dandisets_from_api() -> list[str]:
     return sorted(set(identifiers))
 
 
-def list_dandisets_from_s3() -> list[str]:
+def _list_dandisets_from_s3() -> list[str]:
     """
     List every Dandiset with a public manifest prefix in the archive's bucket, empty ones included.
 
@@ -123,12 +134,12 @@ def list_dandisets(source: str = "api", /) -> list[str]:
 
     """
     if source == "s3":
-        return list_dandisets_from_s3()
+        return _list_dandisets_from_s3()
     try:
-        identifiers = list_dandisets_from_api()
+        identifiers = _list_dandisets_from_api()
     except requests.RequestException as error:
         _log.warning("Listing Dandisets from the DANDI API failed (%s); falling back to S3.", error)
-        identifiers = list_dandisets_from_s3()
+        identifiers = _list_dandisets_from_s3()
     return identifiers
 
 
@@ -147,7 +158,7 @@ class GitHub:
 
     """
 
-    def __init__(self, *, token: str, organization: str = ORGANIZATION, api_url: str = GITHUB_API_URL) -> None:
+    def __init__(self, *, token: str, organization: str = ORGANIZATION, api_url: str = _GITHUB_API_URL) -> None:
         self.organization = organization
         self.api_url = api_url
         self.session = requests.Session()
@@ -358,7 +369,6 @@ def sync_repository(
     remote_url: str,
     codebase_ref: str,
     work_directory: pathlib.Path,
-    branch: str = DEFAULT_BRANCH,
 ) -> bool:
     """
     Write the managed files into a Dandiset repository, initializing it when empty, and push.
@@ -376,8 +386,6 @@ def sync_repository(
         The ref of this repository that the repository's workflow uses.
     work_directory : pathlib.Path
         Where to clone the repository.
-    branch : str, default="main"
-        The branch to write to.
 
     Returns
     -------
@@ -391,7 +399,7 @@ def sync_repository(
     _git(arguments=["clone", "--quiet", "--depth", "1", remote_url, str(clone)], cwd=work_directory)
     is_empty = _git(arguments=["rev-parse", "--verify", "--quiet", "HEAD"], cwd=clone, check=False).returncode != 0
     if is_empty:
-        _git(arguments=["checkout", "--quiet", "-b", branch], cwd=clone)
+        _git(arguments=["checkout", "--quiet", "-b", DEFAULT_BRANCH], cwd=clone)
 
     files = render_repository_template(dandiset_id=dandiset_id, codebase_ref=codebase_ref)
     if not (clone / ".datalad" / "config").exists():
@@ -418,7 +426,7 @@ def sync_repository(
         ],
         cwd=clone,
     )
-    _git(arguments=["push", "--quiet", "origin", f"HEAD:refs/heads/{branch}"], cwd=clone)
+    _git(arguments=["push", "--quiet", "origin", f"HEAD:refs/heads/{DEFAULT_BRANCH}"], cwd=clone)
     return True
 
 
@@ -482,7 +490,7 @@ def ensure_repositories(
                 outcomes[dandiset_id] = "created" if created else ("updated" if changed else "unchanged")
             # One broken repository must not stop the sweep.
             except Exception as error:  # noqa: BLE001
-                outcomes[dandiset_id] = f"{ERROR_OUTCOME_PREFIX}{str(error).replace(token, '***')}"
+                outcomes[dandiset_id] = f"{_ERROR_OUTCOME_PREFIX}{str(error).replace(token, '***')}"
             _log.info("%s: %s", dandiset_id, outcomes[dandiset_id])
     return outcomes
 
@@ -554,14 +562,14 @@ def is_error(outcome: str, /) -> bool:
         Whether it is an error.
 
     """
-    return outcome.startswith(ERROR_OUTCOME_PREFIX)
+    return outcome.startswith(_ERROR_OUTCOME_PREFIX)
 
 
 def _dispatch_error(*, github: GitHub, dandiset_id: str, error: requests.HTTPError) -> str:
     response = error.response
     if response is None or response.status_code != 404:
         status = "" if response is None else f"{response.status_code} {response.text[:200]}"
-        return f"{ERROR_OUTCOME_PREFIX}{status or error}"
+        return f"{_ERROR_OUTCOME_PREFIX}{status or error}"
     repository = f"{github.organization}/{dandiset_id}"
     if not github.repository_exists(dandiset_id):
         message = (
@@ -573,4 +581,4 @@ def _dispatch_error(*, github: GitHub, dandiset_id: str, error: requests.HTTPErr
             f"{repository} has no {VALIDATE_WORKFLOW_FILE} on {DEFAULT_BRANCH} (or the token cannot run it). "
             "Run Make one repository for it to sync its template."
         )
-    return f"{ERROR_OUTCOME_PREFIX}{message}"
+    return f"{_ERROR_OUTCOME_PREFIX}{message}"

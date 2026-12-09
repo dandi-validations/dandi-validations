@@ -23,7 +23,16 @@ still recognized as capsules.
 import collections.abc
 import re
 
-VALIDATOR_CODES = {
+__all__ = [
+    "VersionCodeError",
+    "build_capsule_tag",
+    "build_version_code",
+    "is_capsule_tag",
+    "parse_version_code",
+    "versions_from_pixi_lock",
+]
+
+_VALIDATOR_CODES = {
     "dandi": "d",
     "dandischema": "s",
     "nwbinspector": "n",
@@ -33,8 +42,8 @@ VALIDATOR_CODES = {
 }
 
 _PLAIN_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
-_VERSION_CODE_RE = re.compile("".join(rf"{code}(\d+\.\d+\.\d+)" for code in VALIDATOR_CODES.values()))
-_CAPSULE_TAG_ENTRIES = [rf"{code}\d+\.\d+\.\d+" for code in (*VALIDATOR_CODES.values(), "v")]
+_VERSION_CODE_RE = re.compile("".join(rf"{code}(\d+\.\d+\.\d+)" for code in _VALIDATOR_CODES.values()))
+_CAPSULE_TAG_ENTRIES = [rf"{code}\d+\.\d+\.\d+" for code in (*_VALIDATOR_CODES.values(), "v")]
 # Capsules formed before version 0.6.0 joined the entries of their tags with "-".
 _CAPSULE_TAG_RE = re.compile(f"{''.join(_CAPSULE_TAG_ENTRIES)}|{'-'.join(_CAPSULE_TAG_ENTRIES)}")
 
@@ -43,7 +52,7 @@ class VersionCodeError(ValueError):
     """Signal a version, or a version code, that does not follow the convention."""
 
 
-def semantic_version(version: str, /) -> str:
+def _semantic_version(version: str, /) -> str:
     """
     Drop the local segment of a version, as in ``0.82.0+28.gbec91fa4`` to ``0.82.0``.
 
@@ -81,13 +90,13 @@ def build_version_code(versions: collections.abc.Mapping[str, str], /) -> str:
         If a package is missing, or its version is not a plain release.
 
     """
-    missing = [name for name in VALIDATOR_CODES if name not in versions]
+    missing = [name for name in _VALIDATOR_CODES if name not in versions]
     if missing:
         message = f"No version given for {', '.join(missing)}."
         raise VersionCodeError(message)
     entries = []
-    for name, code in VALIDATOR_CODES.items():
-        version = semantic_version(versions[name])
+    for name, code in _VALIDATOR_CODES.items():
+        version = _semantic_version(versions[name])
         if not _PLAIN_VERSION_RE.fullmatch(version):
             message = f"{name} {versions[name]} is not a plain MAJOR.MINOR.PATCH release."
             raise VersionCodeError(message)
@@ -164,10 +173,10 @@ def parse_version_code(version_code: str, /) -> dict[str, str]:
     """
     match = _VERSION_CODE_RE.fullmatch(version_code)
     if match is None:
-        expected = "".join(f"{code}<MAJOR.MINOR.PATCH>" for code in VALIDATOR_CODES.values())
+        expected = "".join(f"{code}<MAJOR.MINOR.PATCH>" for code in _VALIDATOR_CODES.values())
         message = f"{version_code!r} is not a version code of the form {expected}."
         raise VersionCodeError(message)
-    return dict(zip(VALIDATOR_CODES, match.groups(), strict=True))
+    return dict(zip(_VALIDATOR_CODES, match.groups(), strict=True))
 
 
 def versions_from_pixi_lock(content: str, /) -> dict[str, str]:

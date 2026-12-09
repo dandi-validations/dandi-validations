@@ -10,13 +10,23 @@ import pathlib
 from ._globals import CODEBASE_URL
 from ._version_code import build_capsule_tag
 
-PACKAGE_DIRECTORY = pathlib.Path(__file__).parent
-PIPELINE_FILE_PATH = PACKAGE_DIRECTORY / "pipeline.json"
-PARAMS_DIRECTORY = PACKAGE_DIRECTORY / "params"
-TEMPLATES_DIRECTORY = PACKAGE_DIRECTORY / "templates"
-CAPSULE_CODE_DIRECTORY = PACKAGE_DIRECTORY / "capsule_code"
-REPOSITORY_TEMPLATE_DIRECTORY = PACKAGE_DIRECTORY / "repository_template"
-CODEBASE_VERSION_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_VERSION"
+__all__ = [
+    "CAPSULE_CODE_DIRECTORY",
+    "REPOSITORY_TEMPLATE_DIRECTORY",
+    "TEMPLATES_DIRECTORY",
+    "ParameterSet",
+    "Pipeline",
+    "load_parameters",
+    "load_pipeline",
+]
+
+_PACKAGE_DIRECTORY = pathlib.Path(__file__).parent
+_PIPELINE_FILE_PATH = _PACKAGE_DIRECTORY / "pipeline.json"
+_PARAMS_DIRECTORY = _PACKAGE_DIRECTORY / "params"
+TEMPLATES_DIRECTORY = _PACKAGE_DIRECTORY / "templates"
+CAPSULE_CODE_DIRECTORY = _PACKAGE_DIRECTORY / "capsule_code"
+REPOSITORY_TEMPLATE_DIRECTORY = _PACKAGE_DIRECTORY / "repository_template"
+_CODEBASE_VERSION_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_VERSION"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -143,17 +153,12 @@ class Pipeline:
         return f"docker://{self.image_reference}"
 
 
-def load_pipeline(file_path: pathlib.Path = PIPELINE_FILE_PATH, /) -> Pipeline:
+def load_pipeline() -> Pipeline:
     """
     Read the pinned pipeline, run by the installed version of dandi-validations.
 
     The ``DANDI_VALIDATIONS_CODEBASE_VERSION`` environment variable stands in for the installed
     version, e.g. so that the tests' expected output does not change with every release.
-
-    Parameters
-    ----------
-    file_path : pathlib.Path, default=PIPELINE_FILE_PATH
-        The pipeline's JSON file.
 
     Returns
     -------
@@ -161,7 +166,7 @@ def load_pipeline(file_path: pathlib.Path = PIPELINE_FILE_PATH, /) -> Pipeline:
         The pipeline.
 
     """
-    content = json.loads(file_path.read_text())
+    content = json.loads(_PIPELINE_FILE_PATH.read_text())
     return Pipeline(
         name=content["pipeline"],
         container_name=content["container"]["name"],
@@ -171,7 +176,7 @@ def load_pipeline(file_path: pathlib.Path = PIPELINE_FILE_PATH, /) -> Pipeline:
         dandi_cli_commit=content["dandi_cli"]["commit"],
         dandi_cli_reference=content["dandi_cli"].get("reference", ""),
         codebase_version=(
-            os.environ.get(CODEBASE_VERSION_OVERRIDE_VARIABLE) or importlib.metadata.version("dandi-validations")
+            os.environ.get(_CODEBASE_VERSION_OVERRIDE_VARIABLE) or importlib.metadata.version("dandi-validations")
         ),
     )
 
@@ -230,9 +235,9 @@ def load_parameters(key: str, /) -> ParameterSet:
         If no parameter set of that name is registered.
 
     """
-    file_path = PARAMS_DIRECTORY / f"name-{key}.json"
+    file_path = _PARAMS_DIRECTORY / f"name-{key}.json"
     if not file_path.exists():
-        registered = sorted(path.stem.removeprefix("name-") for path in PARAMS_DIRECTORY.glob("name-*.json"))
+        registered = sorted(path.stem.removeprefix("name-") for path in _PARAMS_DIRECTORY.glob("name-*.json"))
         message = f"Parameter set {key!r} is not registered. Registered parameter sets: {registered}."
         raise ValueError(message)
     return ParameterSet(key=key, file_path=file_path, values=json.loads(file_path.read_text()))

@@ -16,9 +16,16 @@ from ._capsule import CAPSULE_NAME_RE, LATEST, LEGACY_LATEST
 from ._capsule_table import capsule_row, capsule_table_bytes, capsule_table_sidecar_bytes
 from ._globals import GITHUB_URL, ORGANIZATION
 
+__all__ = [
+    "collect_capsules",
+    "write_records",
+]
+
 _log = logging.getLogger(__name__)
 
-DEFAULT_CLONE_URL_TEMPLATE = GITHUB_URL + "/{organization}/{repository}"
+_CLONE_URL_TEMPLATE = GITHUB_URL + "/{organization}/{repository}"
+# How many repositories are read at once.
+_WORKERS = 8
 
 
 def _clone(*, url: str, destination: pathlib.Path, branch: str | None = None) -> bool:
@@ -36,13 +43,7 @@ def _submodule_branches(main: pathlib.Path, /) -> dict[str, str]:
     return {entry["path"]: entry["branch"] for entry in settings.values() if "path" in entry and "branch" in entry}
 
 
-def collect_repository(
-    *,
-    dandiset_id: str,
-    work_directory: pathlib.Path,
-    organization: str = ORGANIZATION,
-    clone_url_template: str = DEFAULT_CLONE_URL_TEMPLATE,
-) -> list[dict]:
+def _collect_repository(*, dandiset_id: str, work_directory: pathlib.Path, organization: str) -> list[dict]:
     """
     Tabulate the capsules of one Dandiset repository.
 
@@ -52,10 +53,8 @@ def collect_repository(
         The six-digit identifier of the Dandiset.
     work_directory : pathlib.Path
         Where to clone the repository.
-    organization : str, default="dandi-validations"
+    organization : str
         The organization that holds the repository.
-    clone_url_template : str, default="https://github.com/{organization}/{repository}"
-        The repository's URL, with ``{organization}`` and ``{repository}`` fields.
 
     Returns
     -------
@@ -64,7 +63,7 @@ def collect_repository(
 
     """
     main = work_directory / dandiset_id
-    url = clone_url_template.format(organization=organization, repository=dandiset_id)
+    url = _CLONE_URL_TEMPLATE.format(organization=organization, repository=dandiset_id)
     if not _clone(url=url, destination=main):
         return []
     capsules = []
@@ -138,8 +137,6 @@ def collect_capsules(
     dandiset_ids: list[str],
     output_directory: pathlib.Path,
     organization: str = ORGANIZATION,
-    clone_url_template: str = DEFAULT_CLONE_URL_TEMPLATE,
-    workers: int = 8,
     by_capsule_tag: bool = False,
 ) -> list[pathlib.Path]:
     """
@@ -153,10 +150,6 @@ def collect_capsules(
         Where to write ``capsules.tsv`` and ``capsules.json``.
     organization : str, default="dandi-validations"
         The organization that holds the repositories.
-    clone_url_template : str, default="https://github.com/{organization}/{repository}"
-        The repositories' URL, with ``{organization}`` and ``{repository}`` fields.
-    workers : int, default=8
-        How many repositories to read at once.
     by_capsule_tag : bool, default=False
         Whether to write one table per capsule tag, each in a directory of ``output_directory`` named
         by the tag.
@@ -169,14 +162,13 @@ def collect_capsules(
     """
     with tempfile.TemporaryDirectory(prefix="dandi-validations-collect-") as temporary_directory:
         work_directory = pathlib.Path(temporary_directory)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=_WORKERS) as executor:
             tables = list(
                 executor.map(
-                    lambda dandiset_id: collect_repository(
+                    lambda dandiset_id: _collect_repository(
                         dandiset_id=dandiset_id,
                         work_directory=work_directory,
                         organization=organization,
-                        clone_url_template=clone_url_template,
                     ),
                     dandiset_ids,
                 ),

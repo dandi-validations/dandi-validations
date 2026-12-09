@@ -1,17 +1,15 @@
+import csv
 import json
 import pathlib
 
 import pytest
 
-from dandi_validations import (
-    CAPSULE_TABLE_COLUMNS,
-    Capsule,
-    capsule_row,
-    load_pipeline,
-    prepare_capsule,
-    read_capsule_table,
-    write_records,
-)
+from dandi_validations import Capsule, capsule_row, load_pipeline, prepare_capsule, write_records
+
+
+def _read_table(table: pathlib.Path, /) -> list[dict[str, str]]:
+    with table.open(newline="") as stream:
+        return list(csv.DictReader(stream, delimiter="\t"))
 
 
 def _successful_capsule(*, root: pathlib.Path, assets_jsonld: bytes, dandiset_yaml_url: str) -> Capsule:
@@ -45,7 +43,9 @@ def _successful_capsule(*, root: pathlib.Path, assets_jsonld: bytes, dandiset_ya
 def test_capsule_row(git_repository: pathlib.Path, assets_jsonld: bytes, dandiset_yaml_url: str) -> None:
     capsule = _successful_capsule(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
     row = capsule_row(capsule.path)
-    assert list(row) == list(CAPSULE_TABLE_COLUMNS)
+    # A row has every column of the table, in the table's order, as its sidecar describes them.
+    table, sidecar = write_records(rows=[row], output_directory=git_repository.parent / "records")
+    assert list(row) == list(_read_table(table)[0]) == list(json.loads(sidecar.read_text()))
     expected = {
         "capsule": capsule.name,
         "status": "successful",
@@ -75,11 +75,11 @@ def test_write_records(tmp_path: pathlib.Path) -> None:
     ]
     written = write_records(rows=rows, output_directory=tmp_path / "records")
     assert sorted(path.name for path in written) == ["capsules.json", "capsules.tsv"]
-    table = read_capsule_table((tmp_path / "records" / "capsules.tsv").read_bytes())
+    table = _read_table(tmp_path / "records" / "capsules.tsv")
     assert [row["dandiset_id"] for row in table] == ["000003", "000006"]
     assert table[0]["error"] == "n/a"
     sidecar = json.loads((tmp_path / "records" / "capsules.json").read_text())
-    assert set(sidecar) == set(CAPSULE_TABLE_COLUMNS)
+    assert list(sidecar) == list(table[0])
     assert "Levels" in sidecar["status"]
 
 
@@ -96,7 +96,7 @@ def test_write_records_by_tag(tmp_path: pathlib.Path) -> None:
     assert sorted(str(path.relative_to(tmp_path / "records")) for path in written) == sorted(
         f"{tag}/{name}" for tag in (older, newer) for name in ("capsules.tsv", "capsules.json")
     )
-    older_table = read_capsule_table((tmp_path / "records" / older / "capsules.tsv").read_bytes())
+    older_table = _read_table(tmp_path / "records" / older / "capsules.tsv")
     assert [row["dandiset_id"] for row in older_table] == ["000003", "000006"]
-    newer_table = read_capsule_table((tmp_path / "records" / newer / "capsules.tsv").read_bytes())
+    newer_table = _read_table(tmp_path / "records" / newer / "capsules.tsv")
     assert [row["status"] for row in newer_table] == ["stalled"]

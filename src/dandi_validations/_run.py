@@ -39,6 +39,11 @@ from ._capsule import (
 from ._git import ensure_annex, pull, push, push_annex, repository_root, run
 from ._globals import DEFAULT_BRANCH, DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY
 
+__all__ = [
+    "commit_and_publish",
+    "run_job",
+]
+
 _log = logging.getLogger(__name__)
 
 _GITHUB_ENVIRONMENT = {

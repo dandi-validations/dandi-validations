@@ -6,24 +6,20 @@ import tomllib
 import pytest
 
 from dandi_validations import (
-    CAPSULE_CODE_DIRECTORY,
-    CODEBASE_VERSION_OVERRIDE_VARIABLE,
-    DIGEST_OVERRIDE_VARIABLE,
-    PIPELINE_FILE_PATH,
-    VALIDATOR_CODES,
     VersionCodeError,
     build_capsule_tag,
     build_version_code,
     load_pipeline,
     parse_version_code,
     resolve_digest,
-    semantic_version,
     versions_from_pixi_lock,
 )
 
+from .conftest import PACKAGE_DIRECTORY
+
 CONTAINER_DIRECTORY = pathlib.Path(__file__).parents[1] / "containers" / "dandi-validation"
 # What runs on the Python of the image, which is not the host's (see pixi.toml).
-IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions", CAPSULE_CODE_DIRECTORY / "run_steps.py"]
+IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions", PACKAGE_DIRECTORY / "capsule_code" / "run_steps.py"]
 
 VERSIONS = {
     "dandi": "0.75.0",
@@ -39,7 +35,6 @@ VERSIONS = {
 def test_build_and_parse_the_example_of_the_convention() -> None:
     assert build_version_code(VERSIONS) == "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0"
     assert parse_version_code("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0") == VERSIONS
-    assert list(VALIDATOR_CODES.values()) == ["d", "s", "n", "p", "h", "b"]
 
 
 @pytest.mark.ai_generated
@@ -49,7 +44,6 @@ def test_order_does_not_depend_on_the_mapping() -> None:
 
 @pytest.mark.ai_generated
 def test_local_segment_is_dropped() -> None:
-    assert semantic_version("0.82.0+28.gbec91fa4") == "0.82.0"
     code = build_version_code({**VERSIONS, "dandi": "0.82.0+28.gbec91fa4"})
     assert code.startswith("d0.82.0s0.12.0n")
 
@@ -107,7 +101,7 @@ def test_pipeline_tag_names_this_codebase_version() -> None:
 
 @pytest.mark.ai_generated
 def test_codebase_version_can_be_pinned(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv(CODEBASE_VERSION_OVERRIDE_VARIABLE, "0.1.0")
+    monkeypatch.setenv("DANDI_VALIDATIONS_CODEBASE_VERSION", "0.1.0")
     pipeline = load_pipeline()
     assert pipeline.capsule_tag == f"{pipeline.version_code}v0.1.0"
 
@@ -141,7 +135,8 @@ def test_pipeline_pins_match_the_locked_image() -> None:
     dandi = manifest["pypi-dependencies"]["dandi"]
     assert dandi["git"] == pipeline.dandi_cli_repository
     assert dandi["rev"] == pipeline.dandi_cli_commit
-    assert json.loads(PIPELINE_FILE_PATH.read_text())["container"]["image"].endswith("/dandi-validation")
+    pins = json.loads((PACKAGE_DIRECTORY / "pipeline.json").read_text())
+    assert pins["container"]["image"].endswith("/dandi-validation")
 
 
 @pytest.mark.ai_generated
@@ -153,7 +148,7 @@ def test_image_reports_the_validators_of_the_version_code() -> None:
         for node in script.body
         if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "VALIDATORS"
     )
-    assert validators == tuple(VALIDATOR_CODES)
+    assert validators == tuple(parse_version_code(load_pipeline().version_code))
 
 
 @pytest.mark.ai_generated
@@ -168,7 +163,7 @@ def test_code_that_runs_in_the_image_parses_on_its_python() -> None:
 @pytest.mark.ai_generated
 @pytest.mark.network
 def test_resolve_digest_from_ghcr(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv(DIGEST_OVERRIDE_VARIABLE, raising=False)
+    monkeypatch.delenv("DANDI_VALIDATIONS_IMAGE_DIGEST", raising=False)
     # The pixi base image of the Dockerfile, pinned there by this digest.
     dockerfile = (CONTAINER_DIRECTORY / "Dockerfile").read_text()
     reference = next(line.split()[1] for line in dockerfile.splitlines() if line.startswith("FROM ghcr.io/"))

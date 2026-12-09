@@ -8,9 +8,13 @@ import requests
 
 from ._globals import USER_AGENT
 
+__all__ = [
+    "resolve_digest",
+]
+
 _log = logging.getLogger(__name__)
 
-DIGEST_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_DIGEST"
+_DIGEST_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_DIGEST"
 
 _MANIFEST_TYPES = (
     "application/vnd.oci.image.index.v1+json, "
@@ -53,7 +57,7 @@ def resolve_digest(*, image: str, tag: str, timeout: float = 30.0) -> str | None
         The digest (``sha256:...``), or ``None`` when it cannot be resolved.
 
     """
-    override = os.environ.get(DIGEST_OVERRIDE_VARIABLE)
+    override = os.environ.get(_DIGEST_OVERRIDE_VARIABLE)
     if override:
         return override
 

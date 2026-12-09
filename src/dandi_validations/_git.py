@@ -7,9 +7,18 @@ import pathlib
 import subprocess
 import time
 
+__all__ = [
+    "ensure_annex",
+    "pull",
+    "push",
+    "push_annex",
+    "repository_root",
+    "run",
+]
+
 _log = logging.getLogger(__name__)
 
-ANNEX_BRANCH = "git-annex"
+_ANNEX_BRANCH = "git-annex"
 
 
 def run(
@@ -173,7 +182,13 @@ def push(*, root: pathlib.Path, remote: str = "origin", branch: str, attempts: i
 
 def _fetch_annex(*, root: pathlib.Path, remote: str, check: bool = True) -> None:
     run(
-        command=["git", "fetch", "--quiet", remote, f"+refs/heads/{ANNEX_BRANCH}:refs/remotes/{remote}/{ANNEX_BRANCH}"],
+        command=[
+            "git",
+            "fetch",
+            "--quiet",
+            remote,
+            f"+refs/heads/{_ANNEX_BRANCH}:refs/remotes/{remote}/{_ANNEX_BRANCH}",
+        ],
         cwd=root,
         check=check,
     )
@@ -206,13 +221,13 @@ def push_annex(*, root: pathlib.Path, remote: str = "origin", attempts: int = 4)
         Whether the branch was pushed.
 
     """
-    records = run(command=["git", "ls-tree", "--name-only", f"refs/heads/{ANNEX_BRANCH}"], cwd=root, check=False)
+    records = run(command=["git", "ls-tree", "--name-only", f"refs/heads/{_ANNEX_BRANCH}"], cwd=root, check=False)
     if records.returncode != 0 or not records.stdout.strip():
         return False
     _push(
         root=root,
         remote=remote,
-        refspec=f"refs/heads/{ANNEX_BRANCH}:refs/heads/{ANNEX_BRANCH}",
+        refspec=f"refs/heads/{_ANNEX_BRANCH}:refs/heads/{_ANNEX_BRANCH}",
         attempts=attempts,
         integrate=functools.partial(_merge_annex, root=root, remote=remote),
     )

@@ -23,6 +23,10 @@ from ._repositories import (
 from ._run import run_job
 from ._version_code import VersionCodeError, build_version_code, versions_from_pixi_lock
 
+__all__ = [
+    "main",
+]
+
 # Each flag is one word. Its `dest` is the keyword argument of the function it sets, so that a
 # command and the function behind it name the same things (see AGENTS.md).
 
