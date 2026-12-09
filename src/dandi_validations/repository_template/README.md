@@ -14,12 +14,13 @@ Each run happens on this repository's own GitHub Actions runner (the **Validate*
 The repository is a DataLad dataset laid out as a standalone [BIDS derivative dataset (type 2)](https://bids-specification.readthedocs.io/en/stable/common-principles.html#storage-of-derived-datasets) of the Dandiset, with one [BIDS Study](https://bids-specification.readthedocs.io/en/stable/common-principles.html#study-dataset) capsule per `dandi-validation` image and version of DANDI Validations.
 Each capsule is a DataLad dataset on its own branch, named by its `{tag}`.
 That is the image's tag (its validator version code), followed by `v` and the version of DANDI Validations that formed it.
-`main` holds a submodule for each of those branches in `capsules/`, and `latest`, a symbolic link to the newest capsule that completed a validation:
+`main` holds a submodule for each of those branches in `capsules/`, and a second one for the newest capsule that completed a validation in `latest/`:
 
 ```
 https://github.com/{{ organization }}/{{ dandiset_id }}/   (main)
 ├── dataset_description.json  ← the derivative dataset that collects the capsules
-├── latest  ← symbolic link to capsules/{{ capsule_pattern }}, the newest successful capsule
+├── latest/
+│   └── {{ capsule_pattern }}/  ← submodule: the newest successful capsule, at the commit of that run
 └── capsules/
     └── {{ capsule_pattern }}/  ← submodule: branch {tag} of this repository
         ├── dataset_description.json  ← a study dataset: the provenance of its latest run
@@ -35,8 +36,10 @@ https://github.com/{{ organization }}/{{ dandiset_id }}/   (main)
 ```
 
 A capsule keeps its path in `capsules/` for good, so links to it stay valid when newer capsules arrive.
-`latest` moves only when a run succeeds, and never back to an older version of DANDI Validations.
-So a newer version's pending or failed capsule does not hide the results before it.
+`latest/` moves only when a run succeeds, and never back to an older version of DANDI Validations.
+So a pending or failed run, of a newer version or of the same capsule, does not hide the results before it.
+git records a commit for a submodule, never a branch, so GitHub opens each one at the commit `main` pins.
+The one in `latest/` opens the newest results, and each one in `capsules/` opens its branch as of its last run.
 
 A capsule holds the latest validation of the Dandiset with its image and version of DANDI Validations.
 It is not run again while the Dandiset's files and metadata are unchanged.
@@ -46,8 +49,8 @@ To look at the latest results:
 ```bash
 git clone https://github.com/{{ organization }}/{{ dandiset_id }}
 cd {{ dandiset_id }}
-git submodule update --init "$(readlink latest)"  # the newest successful capsule, without the content of the Dandiset's files
-dandi validate --load latest/derivatives/validation.jsonl --summary
+git submodule update --init latest  # the newest successful capsule, without the content of the Dandiset's files
+dandi validate --load latest/*/derivatives/validation.jsonl --summary
 ```
 
 `git submodule update --init` without a path gets every capsule.
@@ -57,7 +60,7 @@ To rerun a capsule's latest validation, with DataLad, git-annex and Apptainer:
 ```bash
 datalad clone https://github.com/{{ organization }}/{{ dandiset_id }}
 cd {{ dandiset_id }}
-datalad get -n capsules/{{ capsule_pattern }}  # or "$(readlink latest)"
+datalad get -n capsules/{{ capsule_pattern }}
 cd capsules/{{ capsule_pattern }}
 datalad rerun "$(git log --format=%H --grep='DATALAD RUNCMD' -1)"  # downloads the image first
 ```

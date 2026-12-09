@@ -5,7 +5,7 @@ name: Validate
 # `datalad containers-run` and tracked by duct. Each run is recorded in the capsule of its image and
 # of the version of dandi-validations: the branch named by their tag, which main holds as the
 # submodule capsules/{{ capsule_pattern }}/.
-# A successful run also points main's latest at it.
+# A successful run also pins main's second submodule for the capsule, in latest/, to it.
 #
 # This file is managed by {{ codebase_url }}:
 # edits made here are overwritten whenever the repository template is synced.

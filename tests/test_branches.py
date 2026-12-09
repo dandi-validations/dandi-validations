@@ -113,13 +113,19 @@ def _fail(*, runner: pathlib.Path, capsule: Capsule) -> None:
     _record(runner, capsule)
 
 
-def _latest(repository: pathlib.Path, /) -> str | None:
-    """Read where main's latest points, if main holds it."""
-    entry = git("ls-tree", "main", "latest", cwd=repository).split()
-    if not entry:
-        return None
-    assert entry[0] == "120000"
-    return git("cat-file", "blob", entry[2], cwd=repository)
+def _latest(repository: pathlib.Path, /) -> dict[str, str]:
+    """Read the commit each submodule in main's latest/ pins, by the submodule's path."""
+    pinned = {}
+    for entry in git("ls-tree", "main", "latest/", cwd=repository).splitlines():
+        information, path = entry.split("\t")
+        mode, _, commit = information.split(" ")
+        assert mode == "160000"
+        pinned[path] = commit
+    return pinned
+
+
+def _head(*, world: World, capsule: Capsule) -> str:
+    return remote_heads(root=world.runner, remote="origin")[capsule.tag]
 
 
 def _serve_manifest(*, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ManifestFile, str]:
@@ -366,11 +372,10 @@ def test_deleted_branches_lose_their_submodule_and_latest(
         branches=capsule_branches(main_root=world.runner, remote="origin"),
         pipeline=capsule.pipeline,
     )
-    assert removed == [capsule.name]
+    assert removed == [capsule.name, f"latest/{capsule.name}"]
     assert not (world.runner / ".gitmodules").exists()
-    assert not (world.runner / "latest").is_symlink()
     staged = git("diff", "--cached", "--name-only", cwd=world.runner).split()
-    assert {".gitmodules", capsule.submodule_path, "latest"} <= set(staged)
+    assert {".gitmodules", capsule.submodule_path, f"latest/{capsule.name}"} <= set(staged)
 
 
 @pytest.mark.ai_generated
@@ -381,32 +386,96 @@ def test_latest_points_at_the_newest_successful_capsule(
     world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
     _claim(world.runner)
     older = _capsule(world.runner)
-    assert _latest(world.repository) is None
+    assert _latest(world.repository) == {}
 
     _succeed(runner=world.runner, capsule=older)
-    assert _latest(world.repository) == older.submodule_path
+    older_latest = {f"latest/{older.name}": _head(world=world, capsule=older)}
+    assert _latest(world.repository) == older_latest
 
-    # A newer version's capsule takes latest only once a run of it succeeds.
+    # A newer version's capsule takes latest/ only once a run of it succeeds.
     newer_pipeline = dataclasses.replace(load_pipeline(), codebase_version="99.0.0")
     monkeypatch.setattr("dandi_validations._capsule.load_pipeline", lambda: newer_pipeline)
     assert _claim(world.runner) == 0
     newer = dataclasses.replace(older, tag=newer_pipeline.tag)
-    assert _latest(world.repository) == older.submodule_path
+    assert _latest(world.repository) == older_latest
     _fail(runner=world.runner, capsule=newer)
-    assert _latest(world.repository) == older.submodule_path
+    assert _latest(world.repository) == older_latest
     assert _claim(world.runner) == 0
     _succeed(runner=world.runner, capsule=newer)
-    assert _latest(world.repository) == newer.submodule_path
+    newer_latest = {f"latest/{newer.name}": _head(world=world, capsule=newer)}
+    assert _latest(world.repository) == newer_latest
 
     # An older version's run never takes it back.
     _record(world.runner, older)
-    assert _latest(world.repository) == newer.submodule_path
+    assert _latest(world.repository) == newer_latest
 
-    # A reader gets the latest results from the capsule latest links to.
+    # Its submodule is named by its path and follows the capsule's branch, and the older one's is gone.
+    gitmodules = git("show", "main:.gitmodules", cwd=world.repository)
+    section = f'[submodule "latest/{newer.name}"]\n\tpath = latest/{newer.name}\n\turl = {REPOSITORY_URL}\n'
+    assert section + f"\tbranch = {newer.tag}\n" in gitmodules
+    assert f"latest/{older.name}" not in gitmodules
+
+    # A reader gets the latest results from latest/ alone, without cloning capsules/.
     reader = tmp_path / "reader"
     git("clone", "--quiet", REPOSITORY_URL, str(reader), cwd=tmp_path)
-    git("submodule", "update", "--quiet", "--init", (reader / "latest").readlink().as_posix(), cwd=reader)
-    assert (reader / "latest" / "derivatives" / "validation.jsonl").is_file()
+    git("submodule", "update", "--quiet", "--init", "latest", cwd=reader)
+    assert [path.name for path in (reader / "latest").iterdir()] == [newer.name]
+    assert (reader / "latest" / newer.name / "derivatives" / "validation.jsonl").is_file()
+    assert list((reader / newer.submodule_path).iterdir()) == []
+
+
+@pytest.mark.ai_generated
+def test_latest_stays_at_the_run_that_succeeded(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    _claim(world.runner)
+    capsule = _capsule(world.runner)
+    _succeed(runner=world.runner, capsule=capsule)
+    succeeded = {f"latest/{capsule.name}": _head(world=world, capsule=capsule)}
+
+    # The capsule's next run replaces its contents, and its own submodule follows it at once.
+    changed_manifest = _changed_manifest(tmp_path)
+    assert _claim(world.runner, manifest_directory=changed_manifest) == 0
+    claimed = _head(world=world, capsule=capsule)
+    assert git("ls-tree", "main", capsule.submodule_path, cwd=world.repository).split()[2] == claimed
+    assert _latest(world.repository) == succeeded
+    _fail(runner=world.runner, capsule=capsule)
+    assert _latest(world.repository) == succeeded
+
+    assert _claim(world.runner, manifest_directory=changed_manifest) == 0
+    _succeed(runner=world.runner, capsule=capsule)
+    assert _latest(world.repository) == {f"latest/{capsule.name}": _head(world=world, capsule=capsule)}
+    assert _latest(world.repository) != succeeded
+
+
+@pytest.mark.ai_generated
+def test_a_latest_that_is_a_symbolic_link_becomes_a_submodule(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
+    _claim(world.runner)
+    capsule = _capsule(world.runner)
+    _succeed(runner=world.runner, capsule=capsule)
+    pinned = _latest(world.repository)
+
+    # Lay main out as repositories formed before latest/ held a submodule, with latest a symbolic
+    # link to the capsule's path.
+    latest = f"latest/{capsule.name}"
+    git("config", "-f", ".gitmodules", "--remove-section", f"submodule.{latest}", cwd=world.runner)
+    git("update-index", "--force-remove", latest, cwd=world.runner)
+    shutil.rmtree(world.runner / "latest")
+    (world.runner / "latest").symlink_to(capsule.submodule_path)
+    git("add", ".gitmodules", "latest", cwd=world.runner)
+    git("commit", "--quiet", "-m", "Link latest to the capsule's path", cwd=world.runner)
+    git("push", "--quiet", "origin", "main", cwd=world.runner)
+    assert git("ls-tree", "main", "latest", cwd=world.repository).split()[0] == "120000"
+
+    # The next job turns it into the submodule, whether or not its own run succeeds.
+    other = _clone(world=world, name="other-runner")
+    assert _claim(other, manifest_directory=_changed_manifest(tmp_path)) == 0
+    assert _latest(world.repository) == pinned
+    assert f'[submodule "{latest}"]' in git("show", "main:.gitmodules", cwd=world.repository)
+    assert git("status", "--porcelain", "--untracked-files=no", cwd=other) == ""
 
 
 @pytest.mark.ai_generated
@@ -478,6 +547,12 @@ def test_collect_reads_capsules_through_mains_submodules(
     }
     assert json.loads((tmp_path / "records" / "capsules.json").read_text())["status"]["Levels"]
     assert [path.name for path in written] == ["capsules.tsv", "capsules.json"]
+
+    # The capsule's second submodule, in latest/, is not another capsule.
+    _succeed(runner=world.runner, capsule=capsule)
+    assert _latest(world.repository) != {}
+    collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "successful")
+    assert len((tmp_path / "successful" / "capsules.tsv").read_text().splitlines()) == 2
 
 
 @pytest.mark.ai_generated

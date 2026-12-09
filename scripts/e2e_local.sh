@@ -110,10 +110,11 @@ def git(*arguments):
 
 name = f"pipeline-dandi+validate_tag-{tag}"
 submodule_path = f"capsules/{name}"
-# main: the derivative dataset, the capsule's submodule pinned to its branch, and latest, which
-# links to the capsule once it succeeded.
-assert git("ls-tree", "main", submodule_path).split()[:3] == ["160000", "commit", git("rev-parse", tag).strip()]
-assert git("show", "main:latest") == submodule_path
+# main: the derivative dataset, the capsule's submodule pinned to its branch, and a second one in
+# latest/, pinned to the run that succeeded.
+pinned = ["160000", "commit", git("rev-parse", tag).strip()]
+assert git("ls-tree", "main", submodule_path).split()[:3] == pinned
+assert git("ls-tree", "main", f"latest/{name}").split()[:3] == pinned
 assert f"branch = {tag}" in git("show", "main:.gitmodules")
 assert json.loads(git("show", "main:dataset_description.json"))["DatasetType"] == "derivative"
 # The branch named by the capsule's tag: the capsule at its root (a study dataset), its image's

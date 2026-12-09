@@ -12,7 +12,7 @@ Jobs read it instead of S3 (`dandi-validations run --manifest ...`), from a copy
 **Expected output:** [`expected_output/`](expected_output) shows what the Dandiset's repository, `https://github.com/dandi-validations/000006`, holds after one validation.
 It has one directory per branch:
 
-- [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `capsules/`, and `latest`, which links to it.
+- [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `capsules/`, and its second one in `latest/`.
 - [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
   - `code/` holds the capsule's code and inputs.
   - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`) and the output of `submit.sh` (`submit.log`).
@@ -25,7 +25,7 @@ It has one directory per branch:
 Both run offline against local stand-ins for github.com.
 
 - `test_claimed_capsule_matches_expected_output` forms and claims the capsule without running it.
-  The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `envs/` and `sourcedata/000006/` in the capsule, and `latest` in `main`. The run itself registers the image in `.datalad/config`, so that file is only checked to be there.
+  The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `envs/` and `sourcedata/000006/` in the capsule, and `latest/` in `main`. The run itself registers the image in the capsule's `.datalad/config`, and the submodule of `latest/` in `main`'s `.gitmodules`, so those files are only checked to be there.
 - `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the image, so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which builds the image first.
 
 Files are shown as GitHub shows them:
@@ -38,7 +38,7 @@ Values that differ from run to run appear as placeholders:
 | Placeholder | Stands for |
 | --- | --- |
 | `<datalad dataset id>` | the random ID `datalad create` gives each dataset |
-| `<head of branch d0.82.0...>` | the capsule branch's latest commit, which main's submodule pins |
+| `<head of branch d0.82.0...>` | the capsule branch's latest commit, which main's submodules pin |
 | `<annex key of the image>` | where git-annex keeps the image, which depends on the image's build |
 | `<capsule>` | where the capsule was checked out on the runner, in result paths |
 | `<tmp>`, `<image cache>`, `<python>` | the test's directory, the image's cache and the host's Python |
@@ -57,7 +57,7 @@ The keys in `sourcedata/` are the frozen example's, so they are shown as they ar
 The example's manifest is a copy that no S3 version serves, so no URL is recorded for it.
 
 To regenerate the expected output after an intended change, run the following and review the diff before committing it.
-A new image renames the capsule's branch, so first rename its directory here and `main/capsules/`'s submodule file with `git mv`, and update the target in `main/latest`.
+A new image renames the capsule's branch, so first rename its directory here and its submodule files in `main/capsules/` and `main/latest/` with `git mv`, and update `main/.gitmodules`.
 Without the image, the first command updates everything but the run's outputs.
 
 ```bash
@@ -66,7 +66,7 @@ DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 bash scripts/e2e_local.sh 000006
 ```
 
 [`test_branches.py`](test_branches.py) checks, on the same example, how capsule branches and `main`'s submodules behave across jobs.
-It covers other runners, reruns, deleted branches, where `latest` points, moving submodules from `main`'s root into `capsules/`, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
+It covers other runners, reruns, deleted branches, what `latest/` holds, turning a `latest` symbolic link into it, moving submodules from `main`'s root into `capsules/`, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
 It also checks that capsules record the URL of a manifest they share once between them.
 
 ## Unit tests

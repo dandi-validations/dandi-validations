@@ -3,11 +3,13 @@ Form the capsules of a Dandiset repository, one per image tag.
 
 Each Dandiset repository is a standalone (type 2) BIDS derivative dataset of its Dandiset. Its
 ``main`` branch holds its ``dataset_description.json``, one submodule per capsule under
-``capsules/``, and ``latest``, a symbolic link to the newest capsule that completed a validation::
+``capsules/``, and in ``latest/`` a second submodule for the newest capsule that completed a
+validation::
 
     https://github.com/dandi-validations/{dandiset_id}/   (main)
     ├── dataset_description.json  ← the derivative dataset that collects the capsules
-    ├── latest  ← symbolic link to capsules/pipeline-dandi+validate_tag-{tag}, the newest successful one
+    ├── latest/
+    │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule, the newest successful capsule at that run's commit
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
             ├── dataset_description.json  ← a study dataset with the provenance of its latest run
@@ -63,7 +65,7 @@ SUBMITTED_MARKER_PREFIX = "submitted_date-"
 MANIFEST_PATH = "assets.jsonld"
 DANDISET_YAML = "dandiset.yaml"
 DATASET_DESCRIPTION = "dataset_description.json"
-# Where main holds the capsules' submodules, and its link to the newest successful capsule.
+# Where main holds the capsules' submodules, and the second submodule of the newest successful capsule.
 CAPSULES_DIRECTORY = "capsules"
 LATEST = "latest"
 CAPSULE_NAME_RE = re.compile(r"pipeline-(?P<pipeline>[A-Za-z0-9+]+)_tag-(?P<tag>[A-Za-z0-9_.+-]+)")
