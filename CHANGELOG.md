@@ -21,4 +21,4 @@
 
 ### 🏠 Internal
 
-- Applied the behavior-preserving changes of the code quality review to the package: one definition each for the capsule statuses, the capsule's directory and file names, the default Dandiset version, the GitHub URLs and the error outcomes, shared helpers in place of repeated code, and no dead parameters or entries. ruff now also checks `__init__.py`. Nothing that a job writes changes, except one sentence of each Dandiset repository's README and one line of its Validate workflow ([#26](https://github.com/dandi-validations/dandi-validations/pull/26))
+- Applied the behavior-preserving changes of the code quality review to the package: one definition each for the capsule statuses, the capsule's directory and file names, the default Dandiset version, the GitHub URLs and the error outcomes, shared helpers in place of repeated code, and no dead parameters or entries. ruff now also checks `__init__.py`. Nothing that a job writes changes, except one sentence of each Dandiset repository's README and one line of its Validate workflow ([#27](https://github.com/dandi-validations/dandi-validations/pull/27))
