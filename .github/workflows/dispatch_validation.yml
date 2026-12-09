@@ -51,4 +51,4 @@ jobs:
         run: python -m pip install .
 
       - name: Dispatch
-        run: dandi-validations dispatch --dandisets "$DANDISET_ID" --version "$DANDISET_VERSION" $FORCE
+        run: dandi-validations dispatch --dandisets "$DANDISET_ID" --version "$DANDISET_VERSION" ${FORCE:+"$FORCE"}

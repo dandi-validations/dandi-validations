@@ -57,9 +57,9 @@ jobs:
         run: |
           set -euo pipefail
           code="$(dandi-validations version-code --lock containers/dandi-validation/pixi.lock)"
-          pinned="$(jq -r '.container.version' src/dandi_validations/pipeline.json)"
-          image="$(jq -r '.container.image' src/dandi_validations/pipeline.json | tr '[:upper:]' '[:lower:]')"
-          name="$(jq -r '.container.name' src/dandi_validations/pipeline.json)"
+          # Read the pins as jobs do, through load_pipeline(), which also lowercases the image.
+          pins="$(python -c 'from dandi_validations import load_pipeline; p = load_pipeline(); print(p.container_image, p.container_version, p.container_name)')"
+          read -r image pinned name <<< "$pins"
           if [ "$code" != "$pinned" ]; then
             echo "::error::pixi.lock makes version code ${code}, but pipeline.json pins ${pinned}."
             exit 1
