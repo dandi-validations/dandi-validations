@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dandi-validations"
-version = "0.7.1"
+version = "0.8.1"
 description = "Run streaming DANDI validation per Dandiset on GitHub Actions and record each run as a job capsule."
 readme = "README.md"
 license = "Apache-2.0"
@@ -22,11 +22,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest >= 8"]
+test = [
+    "pytest >= 8",
+    # Checks that a Dandiset repository and its capsules are valid BIDS datasets.
+    "bids-validator-deno >= 3.0.2",
+]
 
 [dependency-groups]
 dev = [
     "pytest >= 8",
+    "bids-validator-deno >= 3.0.2",
     "pre-commit",
 ]
 

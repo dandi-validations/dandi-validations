@@ -12,9 +12,9 @@ import pathlib
 
 from ._capsule import (
     CAPSULE_STATUSES,
-    CODE_SUBDIRECTORY,
-    DERIVATIVES_SUBDIRECTORY,
-    LOGS_SUBDIRECTORY,
+    CODE,
+    DERIVATIVES,
+    LOGS,
     RUN_RECORD,
     SUBMITTED_MARKER_PREFIX,
     CapsuleStatus,
@@ -102,7 +102,7 @@ def _count_results(results_file: pathlib.Path, /) -> dict[str, int]:
 
 
 def _claimed_by(capsule_directory: pathlib.Path, /) -> str:
-    markers = sorted((capsule_directory / CODE_SUBDIRECTORY).glob(f"{SUBMITTED_MARKER_PREFIX}*"))
+    markers = sorted((capsule_directory / CODE).glob(f"{SUBMITTED_MARKER_PREFIX}*"))
     return markers[0].read_text().strip() if markers else ""
 
 
@@ -124,8 +124,8 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
 
     """
     provenance = read_provenance(capsule_directory)
-    duct_summary = _read_json(capsule_directory / LOGS_SUBDIRECTORY / "duct_info.json").get("execution_summary", {})
-    run = _read_json(capsule_directory / LOGS_SUBDIRECTORY / RUN_RECORD)
+    duct_summary = _read_json(capsule_directory / LOGS / "duct_info.json").get("execution_summary", {})
+    run = _read_json(capsule_directory / LOGS / RUN_RECORD)
 
     row: dict[str, object] = dict.fromkeys(CAPSULE_TABLE_COLUMNS, "")
     row.update({key: provenance[key] for key in CAPSULE_TABLE_COLUMNS if key in provenance})
@@ -136,7 +136,7 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
     if duct_summary.get("wall_clock_time") is not None:
         row["wall_clock_seconds"] = round(float(duct_summary["wall_clock_time"]), 1)
     row["peak_rss_bytes"] = duct_summary.get("peak_rss", "")
-    row.update(_count_results(capsule_directory / DERIVATIVES_SUBDIRECTORY / "validation.jsonl"))
+    row.update(_count_results(capsule_directory / DERIVATIVES / "validation.jsonl"))
     return row
 
 

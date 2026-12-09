@@ -1,0 +1,36 @@
+name: Daily tests
+
+# Runs the Tests workflow, Unit and EndToEnd, every day, and emails when it fails, as
+# CodyCBakerPhD/historia does. Between pull requests nothing else runs the tests, while what they
+# depend on keeps moving: the BIDS validator, whose next release may reject the layout of the
+# Dandiset repositories, the archive's S3 bucket, and the base images of the container.
+#
+# Needs the MAIL_USERNAME and MAIL_PASSWORD secrets, the login the email is sent with.
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+
+jobs:
+  DailyTests:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
+  NotifyOnFailure:
+    permissions: {}
+    runs-on: ubuntu-latest
+    needs: [DailyTests]
+    if: ${{ always() && needs.DailyTests.result == 'failure' }}
+    steps:
+      - uses: dawidd6/action-send-mail@v22
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "CI Failure: DANDI Validations Daily Tests"
+          to: cody.c.baker.phd@gmail.com
+          from: DANDI Validations <dandi-validations@users.noreply.github.com>
+          body: "The daily test workflow failed, please check status at https://github.com/dandi-validations/dandi-validations/actions/workflows/daily_tests.yml"

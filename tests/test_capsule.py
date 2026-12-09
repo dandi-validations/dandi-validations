@@ -160,6 +160,34 @@ def test_reruns_replace_the_capsule_in_place(
 
 
 @pytest.mark.ai_generated
+def test_reruns_keep_the_image_registered_in_code(
+    git_repository: pathlib.Path,
+    assets_jsonld: bytes,
+    dandiset_yaml_url: str,
+) -> None:
+    first = _formed(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
+    assert first.environments_directory == first.path / "code" / "envs"
+    # The run registers the image there, and may leave other files in code/.
+    image = first.environments_directory / "dandi-validation" / "image"
+    image.parent.mkdir(parents=True)
+    image.write_text("the image")
+    (first.code_directory / "left-behind").mkdir()
+    (first.code_directory / "left-behind" / "file.txt").write_text("from the run before")
+
+    later = NOW + datetime.timedelta(days=1)
+    retry = _prepare(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url, now=later)
+    assert retry.capsule is not None
+    assert image.read_text() == "the image"
+    assert sorted(path.name for path in first.code_directory.iterdir()) == [
+        "envs",
+        "name-default.json",
+        "run.sh",
+        "submit.sh",
+        "submitted_date-2026+11+06_time-20+31+05",
+    ]
+
+
+@pytest.mark.ai_generated
 def test_each_image_has_its_own_capsule(
     git_repository: pathlib.Path,
     assets_jsonld: bytes,

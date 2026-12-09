@@ -229,7 +229,8 @@ Eleven further items are listed under Needs verification.
 - **Verification**: `python -m pytest -q` must still report 82 passed, 1 skipped.
   `test_claimed_capsule_matches_expected_output` compares every path of a claimed capsule, and `test_capsule_status_levels` covers each status.
 - **Status**: Applied on 2026-12-09 at 0879f4e.
-  `SOURCEDATA` became `SOURCEDATA_SUBDIRECTORY`, so that the five directories share one suffix.
+  The directories are `CODE`, `LOGS`, `DERIVATIVES`, `INTERMEDIATE` and `SOURCEDATA`.
+  [#26](https://github.com/dandi-validations/dandi-validations/pull/26) named `CODE` and `ENVIRONMENTS` that way while this change was open, so the suffix first chosen here was dropped.
   The file names are `RUN_SCRIPT`, `SUBMIT_SCRIPT` and `RUN_RECORD`, without a suffix, as `DANDISET_YAML` and `DATASET_DESCRIPTION` are.
 
 #### ARC-3: Shared defaults and URLs live outside `_globals.py` (APPLIED) <a id="arc-3"></a>
@@ -806,6 +807,9 @@ The three are now in group 3.
    The baseline is unchanged at 85 passed, 1 skipped, on Python 3.13 and 3.12, and the hooks pass.
    Old and new code were compared on their constants, the statuses, the rendered template, the command line's help and defaults, and the Actions environment.
    They differ only in the two template lines, which are also the whole diff of the regenerated expected output.
+   Before it merged, `main` moved to 1350ece with [#26](https://github.com/dandi-validations/dandi-validations/pull/26), which changed the same modules.
+   The branch merged it, kept its code wherever the two overlapped, and became version 0.8.1.
+   Against 1350ece the baseline is 89 passed, 1 skipped, with the same test IDs, and the same comparison again shows only the two template lines.
 
 Not scheduled: the eleven items under Needs verification, each of which waits for a decision.
 

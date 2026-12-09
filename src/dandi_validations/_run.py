@@ -21,7 +21,7 @@ from ._branches import (
     publish_capsule,
     register_image_url,
     register_submodule,
-    relink_latest,
+    relocate_latest,
     relocate_submodules,
     remote_heads,
     remote_url,
@@ -117,7 +117,8 @@ def run_job(
 
     The capsule's branch is checked out (or started) as a worktree of this clone, and its run is
     committed to it. Main's submodule for it is pinned to the result, both when the run is claimed
-    and when it is recorded, and main's ``latest/`` is pinned to it once a run of it succeeds. The
+    and when it is recorded, and main's ``derivatives/latest/`` is pinned to it once a run of it
+    succeeds. The
     capsule's ``sourcedata/`` holds the Dandiset's manifest, the run's input, whose S3 URL is
     recorded in the git-annex branch when the run is claimed. The run mints the dataset it
     validates from it, as one of its outputs, and records each file's S3 URL there too. After the
@@ -259,10 +260,11 @@ def commit_and_publish(
     """
     Commit a capsule's branch, then pin main's submodule for it.
 
-    Submodules that main still holds at its root move into ``capsules/``, and a ``latest`` that is
-    still a symbolic link becomes a directory holding a submodule. When the capsule's latest run
-    succeeded, main's ``latest/`` is pinned to it, unless it holds a newer capsule. With
-    ``push_to``, the git-annex branch is pushed after both branches, once it records anything.
+    Submodules that main still holds in ``capsules/`` or at its root move into ``derivatives/``,
+    and a ``latest`` that main still holds at its root moves into ``derivatives/latest/``. When the
+    capsule's latest run succeeded, main's ``derivatives/latest/`` is pinned to it, unless it holds
+    a newer capsule. With ``push_to``, the git-annex branch is pushed after both branches, once it
+    records anything.
 
     Parameters
     ----------
@@ -282,7 +284,7 @@ def commit_and_publish(
     """
     commit_capsule(capsule=capsule, paths=paths, message=message)
     relocate_submodules(main_root)
-    relink_latest(main_root)
+    relocate_latest(main_root)
     if push_to:
         commit = publish_capsule(main_root=main_root, capsule=capsule, remote=push_to)
         url = remote_url(root=main_root, remote=push_to)
