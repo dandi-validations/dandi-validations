@@ -38,11 +38,15 @@ dandi-validations dispatch --dandisets all --limit 5                  # every Da
 dandi-validations collect --output records --tags                     # one table per capsule tag
 ```
 
-To run one job locally end to end (needs Docker and Apptainer, and `pip install ".[test]"`):
+To run jobs locally end to end (needs Docker and Apptainer, and `pip install ".[test]"`):
 
 ```bash
 bash scripts/e2e_local.sh 000006
 ```
+
+It builds the image and runs the two tests that need it.
+One validates the frozen example of `tests/` and compares the result with `tests/expected_output`.
+The other validates the Dandiset given, on the manifest the archive holds now, so any public Dandiset can be tried before a change is merged.
 
 ## Development
 
