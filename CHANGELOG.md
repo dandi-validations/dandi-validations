@@ -20,6 +20,7 @@
 
 ### 🐛 Bug Fix
 
+- Fixed `--limit` taking 0 and negative numbers. 0 selected no Dandiset, and a negative number dropped that many from the end of the selection. It now takes a whole number of at least 1 ([#37](https://github.com/dandi-validations/dandi-validations/pull/37))
 - Fixed reruns and queued runs of the Validate workflow failing to push `main` when the commit they checked out predates the capsule's submodule. A job now rebases its clone onto the remote's `main` before forming its capsule ([#6](https://github.com/dandi-validations/dandi-validations/pull/6))
 - Fixed a capsule's provenance recording the commit of an unrelated repository as the commit of dandi-validations, when the package was installed inside that repository's work tree (e.g., in a virtual environment in a clone of a Dandiset repository). Without `DANDI_VALIDATIONS_CODEBASE_COMMIT`, only a work tree that tracks the package records its commit, and anything else records `unknown`. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
 - Fixed the image build passing its git-annex check with a broken git-annex. The check ran `git annex version | head -n 1`, whose exit status was that of `head`. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
