@@ -3,6 +3,7 @@
 import re
 
 __all__ = [
+    "ALL_DANDISETS",
     "ASSETS_JSONLD_URL_TEMPLATE",
     "BIDS_VERSION",
     "CODEBASE_URL",
@@ -43,6 +44,8 @@ DANDISET_YAML_URL_TEMPLATE = S3_BASE_URL + "/dandisets/{dandiset_id}/{dandiset_v
 PROVENANCE_KEY = "DandiValidations"
 
 DANDISET_ID_RE = re.compile(r"^\d{6}$")
+# Stands for every Dandiset where a selection of them is given.
+ALL_DANDISETS = "all"
 
 DEFAULT_PARAMS_KEY = "default"
 DEFAULT_DANDISET_VERSION = "draft"

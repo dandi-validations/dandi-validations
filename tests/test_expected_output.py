@@ -32,11 +32,11 @@ from .conftest import (
     TESTS_DIRECTORY,
     World,
     git,
+    require_image,
     validate_bids,
 )
 
 EXPECTED_OUTPUT_DIRECTORY = TESTS_DIRECTORY / "expected_output"
-IMAGE_CACHE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_CACHE"
 # Where to leave a copy of the repository the run made, as compared, e.g. for CI to upload.
 ACTUAL_OUTPUT_VARIABLE = "DANDI_VALIDATIONS_ACTUAL_OUTPUT"
 
@@ -322,11 +322,7 @@ def test_validated_capsule_matches_expected_output(
     tmp_path: pathlib.Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    pipeline = load_pipeline()
-    image_cache = os.environ.get(IMAGE_CACHE_VARIABLE, "")
-    image = pathlib.Path(image_cache) / f"{pipeline.container_name}_{pipeline.version_code}.sif"
-    if not image_cache or not image.is_file() or shutil.which("apptainer") is None:
-        pytest.skip(f"Needs Apptainer and the image in ${IMAGE_CACHE_VARIABLE}, as scripts/e2e_local.sh provides.")
+    image_cache = require_image()
 
     def validate() -> int:
         return run_job(

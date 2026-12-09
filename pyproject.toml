@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dandi-validations"
-version = "0.9.0"
+version = "0.9.1"
 description = "Run streaming DANDI validation per Dandiset on GitHub Actions and record each run as a job capsule."
 readme = "README.md"
 license = "MIT"
@@ -27,12 +27,17 @@ test = [
     "pytest >= 8",
     # Checks that a Dandiset repository and its capsules are valid BIDS datasets.
     "bids-validator-deno >= 3.0.2",
+    # What scripts/lint_run_steps.py needs, whose tests run it.
+    "pyyaml",
+    "shellcheck-py",
 ]
 
 [dependency-groups]
 dev = [
     "pytest >= 8",
     "bids-validator-deno >= 3.0.2",
+    "pyyaml",
+    "shellcheck-py",
     "pre-commit",
 ]
 
@@ -50,7 +55,7 @@ testpaths = ["tests"]
 markers = [
     "ai_generated: mark test as AI-generated",
     "container: runs the dandi-validation image with Apptainer (see scripts/e2e_local.sh)",
-    "network: needs access to the DANDI Archive's S3 bucket",
+    "network: needs access to the DANDI Archive, its API or its S3 bucket",
 ]
 
 [tool.black]
@@ -114,6 +119,8 @@ ignore-one-line-docstrings = true
 # The Python steps of run.sh are a script that runs on its own inside the image. It prints its
 # results (T201), and it is not a module of the package (INP001)
 "src/dandi_validations/capsule_code/run_steps.py" = ["T201", "INP001"]
+# The linter of `run:` steps is a script too
+"scripts/lint_run_steps.py" = ["T201", "INP001"]
 # Tests rely on `assert` (S101), commonly access private members (SLF001),
 # and omit per-module, per-function and per-package docstrings (D100, D103, D104)
 "tests/**/*.py" = [

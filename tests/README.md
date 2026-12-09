@@ -31,6 +31,16 @@ The third checks the expected output itself.
   The validator must report no error for `main`, nor for the capsule in `derivatives/`.
   It needs the validator, which the `test` extra installs, and is skipped without it.
 
+## A live Dandiset
+
+[`test_live_dandiset.py`](test_live_dandiset.py) runs the same job on a Dandiset as the archive holds it now, which the expected output cannot show.
+It reads the Dandiset's current manifest from S3, streams every file it lists, and checks what a reader of the repository relies on: both submodules pinned to the capsule's branch, the capsule's files, the `datalad containers-run` record, a link and a recorded S3 URL for every asset, the URL of the manifest's S3 version, and a row of the capsule table that counts every file as streamed.
+A second run must skip.
+It is marked `container` and `network`, and is skipped without the image or without a Dandiset in `DANDI_VALIDATIONS_LIVE_DANDISET`.
+`scripts/e2e_local.sh DANDISET_ID` provides both, and the **EndToEnd** job runs it on Dandiset 000006.
+
+## How the expected output is shown
+
 Files are shown as GitHub shows them:
 - submodules as a file holding `Subproject commit <commit>`
 - symbolic links as a file holding `-> <target>`

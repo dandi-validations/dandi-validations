@@ -34,14 +34,19 @@ dandi-validations prepare --dandiset 000006 --path /path/to/dataset   # form a c
 dandi-validations run --dandiset 000006 --push origin                 # what the Validate workflow runs
 dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
+dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
 dandi-validations collect --output records --tags                     # one table per capsule tag
 ```
 
-To run one job locally end to end (needs Docker and Apptainer, and `pip install ".[test]"`):
+To run jobs locally end to end (needs Docker and Apptainer, and `pip install ".[test]"`):
 
 ```bash
 bash scripts/e2e_local.sh 000006
 ```
+
+It builds the image and runs the two tests that need it.
+One validates the frozen example of `tests/` and compares the result with `tests/expected_output`.
+The other validates the Dandiset given, on the manifest the archive holds now, so any public Dandiset can be tried before a change is merged.
 
 ## Development
 
@@ -54,7 +59,8 @@ The version also ends the name of each capsule's branch and directory (`vX.Y.Z`)
 The **Tests** workflow runs the unit tests, and one job end to end, on every pull request and on every push to `main`.
 **Daily tests** runs both every day at 12:00 UTC, and emails when either fails.
 Between pull requests, that is what notices a new release of the BIDS validator that rejects the layout of the Dandiset repositories, or a change on S3 that breaks a run.
-The [pre-commit](https://pre-commit.com) hooks run black, ruff, numpydoc validation, mypy, codespell, shellcheck, actionlint, sentence-lines and the workflow schema checks:
+The [pre-commit](https://pre-commit.com) hooks run black, ruff, numpydoc validation, mypy, codespell, shellcheck, actionlint, sentence-lines, the workflow schema checks and `reuse lint`.
+shellcheck reads the `.sh` files, and through [`scripts/lint_run_steps.py`](../scripts/lint_run_steps.py) every `run:` step of the workflows, of the composite actions and of the repository template's workflow:
 
 ```bash
 pip install pre-commit

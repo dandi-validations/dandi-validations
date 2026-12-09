@@ -605,7 +605,7 @@ Eleven further items are listed under Needs verification.
 - **Verification**: `pre-commit run ruff-check --all-files` must pass.
 - **Status**: Applied on 2026-12-09 at 0879f4e, as proposed.
 
-#### CL-4: Shell in workflows is not linted, and splits `$FORCE` unmarked (PARTLY APPLIED) <a id="cl-4"></a>
+#### CL-4: Shell in workflows is not linted, and splits `$FORCE` unmarked (APPLIED) <a id="cl-4"></a>
 
 - **Location**:
   - `.github/workflows/dispatch_validation.yml:54`, `.github/workflows/dispatch_validations.yml:56`, `src/dandi_validations/repository_template/dot-github/workflows/validate.yml:58` (unquoted `$FORCE`)
@@ -638,6 +638,11 @@ Eleven further items are listed under Needs verification.
   Still open: where no shellcheck is on the `PATH`, which is probably the case on pre-commit.ci, the hook runs only actionlint's own checks and does not say so.
   A Python-packaged hook that carries shellcheck with it exists, in a third-party repository, and was not tried.
   The hook does not read composite actions or the repository template's workflow.
+  The open part was closed on 2026-12-09 at 48fb308, at the maintainer's decision ("the best CI possible"), by a third way.
+  `scripts/lint_run_steps.py` gives every `run:` step to shellcheck: those of the workflows, of the two composite actions and of the repository template's workflow, which it renders first.
+  A local pre-commit hook runs it with the `shellcheck-py` package, so it needs no shellcheck on the machine and no hook from a third party.
+  All 33 steps pass, and with an unquoted variable planted in the setup action the new hook reports it while actionlint passes.
+  The linter has tests of its own.
 
 #### CL-5: `PLR0913` is suppressed wherever it fires (APPLIED) <a id="cl-5"></a>
 
@@ -748,6 +753,7 @@ Eleven further items are listed under Needs verification.
   Still open: nothing catches `ManifestNotFoundError`, so a job for a Dandiset without a public manifest still ends in a traceback.
   Most of the 38 names are public because a test calls them, and `AGENTS.md` lets tests import public names only.
   Whether another repository imports the package could not be checked from here.
+  The traceback is gone since 2026-12-09 at 48fb308: with NV-11, the command line says in one line that the archive has no public manifest.
 
 #### NV-5: One name for several concepts (PARTLY APPLIED) <a id="nv-5"></a>
 
@@ -780,7 +786,7 @@ Eleven further items are listed under Needs verification.
 - **What a maintainer would need to decide**: Whether one unreadable capsule should stop the collection of all records, or be reported in its row.
 - **Status**: Left for the next round, at the maintainer's request on 2026-12-09.
 
-#### NV-7: Half of `e2e_local.sh` is run by nothing <a id="nv-7"></a>
+#### NV-7: Half of `e2e_local.sh` is run by nothing (APPLIED) <a id="nv-7"></a>
 
 - **Location**: `scripts/e2e_local.sh:82-156`.
 - **Observation**: CI calls the script with `000006` (`.github/workflows/tests.yml:63`), which takes the branch that ends at line 79.
@@ -789,6 +795,11 @@ Eleven further items are listed under Needs verification.
 - **Why it is not a quality change**: Removing it removes a documented way to try a job on another Dandiset, and moving it changes how that is invoked.
 - **What a maintainer would need to decide**: Whether that path stays.
   If it does, its assertions could become a test marked `container` and `network`, where the linters and the fixtures reach them.
+- **Status**: Decided by the maintainer (convert, for as good a test suite as possible) and applied on 2026-12-09 at 48fb308.
+  The branch is now `tests/test_live_dandiset.py`, marked `container` and `network`, which takes the Dandiset from `DANDI_VALIDATIONS_LIVE_DANDISET`.
+  `scripts/e2e_local.sh` builds the image and runs both tests that need it, so the EndToEnd job runs the live path on Dandiset 000006 on every pull request and every day.
+  It was run here with stand-ins for Apptainer and `dandi`, and the real DataLad, git-annex, duct, scripts and S3 manifest of Dandiset 000006: it passes.
+  The image itself runs in CI.
 
 #### NV-8: `run.sh` holds five Python programs (APPLIED) <a id="nv-8"></a>
 
@@ -834,7 +845,7 @@ Eleven further items are listed under Needs verification.
   The commit is taken only from a work tree that tracks the package at `src/dandi_validations/`, and anything else records `unknown`.
   A test runs a copy of the package from four places, and two of them fail on the old code.
 
-#### NV-11: An empty `--dandisets` selects every Dandiset <a id="nv-11"></a>
+#### NV-11: An empty `--dandisets` selects every Dandiset (APPLIED) <a id="nv-11"></a>
 
 - **Location**: `src/dandi_validations/_cli.py:48`, `:60`, `:73`, `.github/workflows/make_repository.yml:44-49`.
 - **Observation**: `--dandisets` takes any number of values, and `_dandiset_ids` tests the list for truth.
@@ -845,6 +856,14 @@ Eleven further items are listed under Needs verification.
 - **Why it is not a quality change**: Both fixes make the command line reject input it accepts today.
 - **What a maintainer would need to decide**: Whether an explicit empty selection should select nothing or be an error.
   Whether the command line should validate IDs with `DANDISET_ID_RE`, so that the workflow's copy can go.
+- **Status**: Decided by the maintainer and applied on 2026-12-09 at 48fb308.
+  `--dandisets` takes at least one value, and `all`, given alone, selects every Dandiset.
+  `ensure-repos` and `dispatch` require it.
+  `collect` and `list-dandisets` still take every Dandiset without it, since the Collect records workflow of dandi-validations-records calls `collect --tags`.
+  Identifiers must have six digits, and those given to `--dandisets` must be ones the archive lists as public: existing, not embargoed and not empty.
+  `run` and `prepare` learn the same from the manifest they download.
+  The workflows that act on every Dandiset pass `--dandisets all`, and the bash check of Make one repository is gone.
+  Still open: `collect` could require the flag too, once the records workflow passes `--dandisets all`.
 
 ## Recommended order of changes
 
@@ -892,6 +911,12 @@ Not scheduled: the eleven items under Needs verification, each of which waits fo
    Afterwards it is 125 passed, 1 skipped, on Python 3.14.6, the added tests being those of the items, and the 19 hooks pass.
    NV-6 is left for the next round.
    NV-7, NV-11 and the open part of CL-4 were explained to the maintainer and wait for a decision.
+
+5. **NV-11, NV-7 and the rest of CL-4, as the maintainer then decided.**
+   One commit each, applied on 2026-12-09 at 48fb308 as version 0.9.1.
+   The baseline there was 125 passed, 1 skipped.
+   Afterwards it is 150 passed, 2 skipped, the second skip being the live test, and the 20 hooks pass.
+   NV-6 is still left for the next round.
 
 Since the review, `main` has moved to 23a5b1c, which changed `src/`.
 The line numbers in this report are those of d78cd9f, so what is still open needs a fresh look at its location before it is applied.

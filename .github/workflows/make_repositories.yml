@@ -58,4 +58,4 @@ jobs:
           set -euo pipefail
           selection=()
           if [ -n "$LIMIT" ]; then selection+=(--limit "$LIMIT"); fi
-          dandi-validations ensure-repos "${selection[@]}" --ref "$CODEBASE_REF"
+          dandi-validations ensure-repos --dandisets all "${selection[@]}" --ref "$CODEBASE_REF"

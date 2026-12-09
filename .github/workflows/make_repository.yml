@@ -41,13 +41,6 @@ jobs:
       DANDISET_ID: ${{ inputs.dandiset_id }}
       CODEBASE_REF: ${{ inputs.branch_or_commit || 'main' }}
     steps:
-      - name: Check the Dandiset ID
-        run: |
-          if [[ ! "$DANDISET_ID" =~ ^[0-9]{6}$ ]]; then
-            echo "::error::'${DANDISET_ID}' is not a six-digit Dandiset ID, so no repository is made for it."
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@v7
 

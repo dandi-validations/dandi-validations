@@ -2,6 +2,7 @@ import dataclasses
 import datetime
 import importlib.resources
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ import tempfile
 
 import pytest
 
-from dandi_validations import sync_repository
+from dandi_validations import load_pipeline, sync_repository
 
 DANDISET_YAML_URL = "https://dandiarchive.s3.amazonaws.com/dandisets/000123/draft/dandiset.yaml?versionId=v1"
 
@@ -21,6 +22,8 @@ EXAMPLE_DANDISET_ID = "000006"
 EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DANDISET_ID
 
 BIDS_VALIDATOR = "bids-validator-deno"
+# Where scripts/e2e_local.sh leaves the image it builds, for the tests that run it.
+IMAGE_CACHE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_CACHE"
 
 # Everything a job would read from its clock or its environment, fixed.
 NOW = datetime.datetime(2026, 11, 5, 20, 31, 5, tzinfo=datetime.UTC)
@@ -103,6 +106,24 @@ def validate_bids(dataset: pathlib.Path, /) -> dict[str, list[str]]:
     return errors
 
 
+def require_image() -> str:
+    """
+    Skip the test unless Apptainer and the pinned image are there, as ``scripts/e2e_local.sh`` provides them.
+
+    Returns
+    -------
+    str
+        The directory that holds the image.
+
+    """
+    pipeline = load_pipeline()
+    image_cache = os.environ.get(IMAGE_CACHE_VARIABLE, "")
+    image = pathlib.Path(image_cache) / f"{pipeline.container_name}_{pipeline.version_code}.sif"
+    if not image_cache or not image.is_file() or shutil.which("apptainer") is None:
+        pytest.skip(f"Needs Apptainer and the image in ${IMAGE_CACHE_VARIABLE}, as scripts/e2e_local.sh provides.")
+    return image_cache
+
+
 def git(*arguments: str, cwd: pathlib.Path) -> str:
     """
     Run git.
@@ -119,24 +140,27 @@ def git(*arguments: str, cwd: pathlib.Path) -> str:
 @dataclasses.dataclass(frozen=True)
 class World:
     """
-    Stand in for github.com locally, next to a runner's clone of the example's repository.
+    Stand in for github.com locally, next to a runner's clone of a Dandiset's repository.
 
     Attributes
     ----------
     github : pathlib.Path
         The directory that stands in for https://github.com/.
     runner : pathlib.Path
-        The runner's clone of the example's repository.
+        The runner's clone of the Dandiset's repository.
+    dandiset_id : str
+        The Dandiset, which is the example unless a test asks for another.
 
     """
 
     github: pathlib.Path
     runner: pathlib.Path
+    dandiset_id: str = EXAMPLE_DANDISET_ID
 
     @property
     def repository(self) -> pathlib.Path:
-        """Locate the example's repository, https://github.com/dandi-validations/000006."""
-        return self.github / "dandi-validations" / EXAMPLE_DANDISET_ID
+        """Locate the Dandiset's repository, such as https://github.com/dandi-validations/000006."""
+        return self.github / "dandi-validations" / self.dandiset_id
 
     @property
     def manifest_directory(self) -> pathlib.Path:
@@ -187,10 +211,9 @@ def git_repository(tmp_path: pathlib.Path) -> pathlib.Path:
     return root
 
 
-@pytest.fixture
-def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
+def build_world(*, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, dandiset_id: str) -> World:
     """
-    Stand in for github.com with local repositories, so jobs run offline and deterministically.
+    Stand in for github.com with local repositories, so jobs push nowhere real and are deterministic.
 
     git rewrites every https://github.com/ URL to a local directory, so the URLs the code records
     are the real ones.
@@ -198,7 +221,7 @@ def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
     Returns
     -------
     World
-        The stand-ins, with the example's repository synced from the template and cloned.
+        The stand-ins, with the Dandiset's repository synced from the template and cloned.
 
     """
     github = tmp_path / "github"
@@ -212,24 +235,30 @@ def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     for variable, value in ENVIRONMENT.items():
         monkeypatch.setenv(variable, value)
+    monkeypatch.setenv("GITHUB_REPOSITORY", f"dandi-validations/{dandiset_id}")
 
-    stand_ins = World(github=github, runner=tmp_path / "runner")
-    shutil.copytree(EXAMPLE_MANIFEST_DIRECTORY, stand_ins.manifest_directory)
+    stand_ins = World(github=github, runner=tmp_path / "runner", dandiset_id=dandiset_id)
     stand_ins.repository.parent.mkdir(parents=True)
     git("init", "--quiet", "--bare", "-b", "main", str(stand_ins.repository), cwd=tmp_path)
     sync_work = tmp_path / "sync"
     sync_work.mkdir()
-    sync_repository(
-        dandiset_id=EXAMPLE_DANDISET_ID,
-        remote_url=f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}",
-        codebase_ref="main",
-        work_directory=sync_work,
-    )
-    git(
-        "clone",
-        "--quiet",
-        f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}",
-        str(stand_ins.runner),
-        cwd=tmp_path,
-    )
+    url = f"https://github.com/dandi-validations/{dandiset_id}"
+    sync_repository(dandiset_id=dandiset_id, remote_url=url, codebase_ref="main", work_directory=sync_work)
+    git("clone", "--quiet", url, str(stand_ins.runner), cwd=tmp_path)
+    return stand_ins
+
+
+@pytest.fixture
+def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
+    """
+    Stand in for github.com for the example, with a copy of its frozen manifest, so jobs run offline.
+
+    Returns
+    -------
+    World
+        The stand-ins, with the example's repository synced from the template and cloned.
+
+    """
+    stand_ins = build_world(tmp_path=tmp_path, monkeypatch=monkeypatch, dandiset_id=EXAMPLE_DANDISET_ID)
+    shutil.copytree(EXAMPLE_MANIFEST_DIRECTORY, stand_ins.manifest_directory)
     return stand_ins

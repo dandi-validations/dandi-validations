@@ -39,6 +39,8 @@ from ._templates import render_template, template_placeholders
 __all__ = [
     "DEFAULT_REMOTE_URL_TEMPLATE",
     "GitHub",
+    "InvalidDandisetError",
+    "check_dandiset_ids",
     "dispatch_validations",
     "ensure_repositories",
     "is_error",
@@ -141,6 +143,49 @@ def list_dandisets(source: str = "api", /) -> list[str]:
         _log.warning("Listing Dandisets from the DANDI API failed (%s); falling back to S3.", error)
         identifiers = _list_dandisets_from_s3()
     return identifiers
+
+
+class InvalidDandisetError(ValueError):
+    """Signal Dandiset identifiers that are malformed, or that the archive does not list as public Dandisets."""
+
+
+def check_dandiset_ids(*, dandiset_ids: list[str], source: str = "api") -> list[str]:
+    """
+    Check that identifiers name public Dandisets of the archive.
+
+    Parameters
+    ----------
+    dandiset_ids : list[str]
+        The identifiers to check.
+    source : str, default="api"
+        Where to list the archive's Dandisets from, as for ``list_dandisets``. The DANDI API lists
+        only non-empty, open Dandisets, so an empty one is refused like an embargoed one.
+
+    Returns
+    -------
+    list[str]
+        The identifiers, sorted, each once.
+
+    Raises
+    ------
+    InvalidDandisetError
+        If an identifier is not six digits, or the archive lists no public Dandiset by it.
+
+    """
+    requested = sorted(set(dandiset_ids))
+    malformed = [identifier for identifier in requested if not DANDISET_ID_RE.match(identifier)]
+    if malformed:
+        message = f"Not a six-digit Dandiset identifier: {', '.join(malformed)}."
+        raise InvalidDandisetError(message)
+    listed = set(list_dandisets(source))
+    unlisted = [identifier for identifier in requested if identifier not in listed]
+    if unlisted:
+        message = (
+            f"The archive lists no public Dandiset {', '.join(unlisted)}. "
+            "A Dandiset that does not exist, is embargoed, or is empty cannot be selected."
+        )
+        raise InvalidDandisetError(message)
+    return requested
 
 
 class GitHub:
