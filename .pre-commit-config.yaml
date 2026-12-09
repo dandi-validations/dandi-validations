@@ -48,7 +48,7 @@ repos:
   - id: numpydoc-validation
     files: ^src/
 
-- repo: https://github.com/CodyCBakerPhD/sentence-lines-pre-commit
+- repo: https://github.com/con/sentence-lines-pre-commit
   rev: v1.1.0
   hooks:
     - id: sentence-lines
