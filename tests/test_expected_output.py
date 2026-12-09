@@ -58,6 +58,8 @@ ENVIRONMENT = {
     "ImageOS": "ubuntu24",
     "ImageVersion": "20261101.1",
     "DANDI_VALIDATIONS_CODEBASE_COMMIT": "0" * 40,
+    # The first release, so that the capsule's tag, branch and directory don't change with every release.
+    "DANDI_VALIDATIONS_CODEBASE_VERSION": "0.1.0",
     "DANDI_VALIDATIONS_IMAGE_DIGEST": "sha256:" + "0" * 64,
 }
 
@@ -410,7 +412,8 @@ def test_validated_capsule_matches_expected_output(
     if os.environ.get(ACTUAL_OUTPUT_VARIABLE):
         shutil.copytree(actual, os.environ[ACTUAL_OUTPUT_VARIABLE], dirs_exist_ok=True)
     assert_matches_expected(actual=actual, expected=EXPECTED_OUTPUT_DIRECTORY)
-    assert "[DATALAD RUNCMD]" in git("log", "--format=%s", pipeline.tag, cwd=world.repository)
+    # The world pins the version of dandi-validations, which names the capsule's branch.
+    assert "[DATALAD RUNCMD]" in git("log", "--format=%s", load_pipeline().tag, cwd=world.repository)
     # The run registered each file it minted in the clone's one git-annex, whose branch records
     # where each file downloads from for every clone.
     recorded = git("log", "--patch", "git-annex", cwd=world.repository)

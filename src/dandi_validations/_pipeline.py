@@ -4,6 +4,7 @@ import dataclasses
 import hashlib
 import importlib.metadata
 import json
+import os
 import pathlib
 
 from ._globals import CODEBASE_URL
@@ -15,6 +16,7 @@ PARAMS_DIRECTORY = PACKAGE_DIRECTORY / "params"
 TEMPLATES_DIRECTORY = PACKAGE_DIRECTORY / "templates"
 CAPSULE_CODE_DIRECTORY = PACKAGE_DIRECTORY / "capsule_code"
 REPOSITORY_TEMPLATE_DIRECTORY = PACKAGE_DIRECTORY / "repository_template"
+CODEBASE_VERSION_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_VERSION"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -145,6 +147,9 @@ def load_pipeline(file_path: pathlib.Path = PIPELINE_FILE_PATH, /) -> Pipeline:
     """
     Read the pinned pipeline, run by the installed version of dandi-validations.
 
+    The ``DANDI_VALIDATIONS_CODEBASE_VERSION`` environment variable stands in for the installed
+    version, e.g. so that the tests' expected output does not change with every release.
+
     Parameters
     ----------
     file_path : pathlib.Path, default=PIPELINE_FILE_PATH
@@ -165,7 +170,9 @@ def load_pipeline(file_path: pathlib.Path = PIPELINE_FILE_PATH, /) -> Pipeline:
         dandi_cli_repository=content["dandi_cli"]["repository"],
         dandi_cli_commit=content["dandi_cli"]["commit"],
         dandi_cli_reference=content["dandi_cli"].get("reference", ""),
-        codebase_version=importlib.metadata.version("dandi-validations"),
+        codebase_version=(
+            os.environ.get(CODEBASE_VERSION_OVERRIDE_VARIABLE) or importlib.metadata.version("dandi-validations")
+        ),
     )
 
 

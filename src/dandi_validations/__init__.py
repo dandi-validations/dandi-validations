@@ -27,7 +27,14 @@ from ._capsule import (
 from ._capsule_table import CAPSULE_TABLE_COLUMNS, capsule_row, read_capsule_table
 from ._collect import collect, write_records
 from ._manifest import ManifestFile, fetch_assets_jsonld, locate_dandiset_yaml, parse_assets_jsonld, source_digest
-from ._pipeline import CAPSULE_CODE_DIRECTORY, PIPELINE_FILE_PATH, TEMPLATES_DIRECTORY, Pipeline, load_pipeline
+from ._pipeline import (
+    CAPSULE_CODE_DIRECTORY,
+    CODEBASE_VERSION_OVERRIDE_VARIABLE,
+    PIPELINE_FILE_PATH,
+    TEMPLATES_DIRECTORY,
+    Pipeline,
+    load_pipeline,
+)
 from ._registry import DIGEST_OVERRIDE_VARIABLE, resolve_digest
 from ._repositories import (
     GitHub,
@@ -51,6 +58,7 @@ from ._version_code import (
 __all__ = [
     "CAPSULE_CODE_DIRECTORY",
     "CAPSULE_TABLE_COLUMNS",
+    "CODEBASE_VERSION_OVERRIDE_VARIABLE",
     "DIGEST_OVERRIDE_VARIABLE",
     "PIPELINE_FILE_PATH",
     "TEMPLATES_DIRECTORY",
