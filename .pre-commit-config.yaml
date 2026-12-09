@@ -75,6 +75,7 @@ repos:
   - id: mypy
     additional_dependencies:
     - jinja2
+    - types-PyYAML
     - types-requests
 
 # The same shellcheck as koalaman/shellcheck-precommit, packaged for Python rather than Docker,
@@ -89,6 +90,21 @@ repos:
   rev: v1.7.12
   hooks:
     - id: actionlint
+
+# shellcheck for every `run:` step. actionlint above checks those of the workflows only where it
+# finds shellcheck, and reads neither the composite actions nor the repository template's
+# workflow. The script is this repository's own, and its shellcheck is that of the hook above.
+- repo: local
+  hooks:
+    - id: shellcheck-run-steps
+      name: shellcheck (the run steps of workflows, actions and the repository template)
+      language: python
+      entry: python scripts/lint_run_steps.py
+      files: ^(\.github/(workflows|actions)/|src/dandi_validations/repository_template/dot-github/workflows/).*\.ya?ml$
+      additional_dependencies:
+        - jinja2
+        - pyyaml
+        - shellcheck-py==0.11.0.1
 
 # Checks that REUSE.toml gives every file a copyright holder and a license whose text is in LICENSES/.
 - repo: https://github.com/fsfe/reuse-tool
