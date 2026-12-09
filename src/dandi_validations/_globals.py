@@ -2,9 +2,12 @@
 
 import re
 
+GITHUB_HOST = "github.com"
+GITHUB_URL = f"https://{GITHUB_HOST}"
 ORGANIZATION = "dandi-validations"
 CODEBASE_REPOSITORY = f"{ORGANIZATION}/dandi-validations"
-CODEBASE_URL = f"https://github.com/{CODEBASE_REPOSITORY}"
+CODEBASE_URL = f"{GITHUB_URL}/{CODEBASE_REPOSITORY}"
+USER_AGENT = "dandi-validations"
 
 DEFAULT_BRANCH = "main"
 VALIDATE_WORKFLOW_FILE = "validate.yml"
@@ -23,3 +26,6 @@ PROVENANCE_KEY = "DandiValidations"
 DANDISET_ID_RE = re.compile(r"^\d{6}$")
 
 DEFAULT_PARAMS_KEY = "default"
+DEFAULT_DANDISET_VERSION = "draft"
+
+BIDS_VERSION = "1.10.1"

@@ -28,7 +28,7 @@ from .conftest import NOW
 CLAIM_MARKER = "code/submitted_date-2026+11+05_time-00+00+00"
 
 
-def _prepare(  # noqa: PLR0913
+def _prepare(
     *,
     root: pathlib.Path,
     assets_jsonld: bytes,

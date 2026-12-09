@@ -14,7 +14,7 @@ import urllib.parse
 
 import requests
 
-from ._globals import ASSETS_JSONLD_URL_TEMPLATE, DANDISET_YAML_URL_TEMPLATE
+from ._globals import ASSETS_JSONLD_URL_TEMPLATE, DANDISET_YAML_URL_TEMPLATE, DEFAULT_DANDISET_VERSION, USER_AGENT
 
 
 class ManifestNotFoundError(LookupError):
@@ -41,7 +41,7 @@ class ManifestFile:
 
 
 def _request(*, method: str, url: str, timeout: float = 120.0) -> requests.Response:
-    response = requests.request(method, url, headers={"User-Agent": "dandi-validations"}, timeout=timeout)
+    response = requests.request(method, url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
     if response.status_code in (403, 404):
         message = f"{url} is not available (HTTP {response.status_code})."
         raise ManifestNotFoundError(message)
@@ -56,7 +56,7 @@ def _version_url(*, url: str, response: requests.Response) -> str | None:
     return f"{url}?{urllib.parse.urlencode({'versionId': version_id})}" if version_id else None
 
 
-def fetch_assets_jsonld(*, dandiset_id: str, version: str = "draft") -> ManifestFile:
+def fetch_assets_jsonld(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VERSION) -> ManifestFile:
     """
     Download the ``assets.jsonld`` manifest of a Dandiset version.
 
@@ -78,7 +78,7 @@ def fetch_assets_jsonld(*, dandiset_id: str, version: str = "draft") -> Manifest
     return ManifestFile(content=response.content, url=_version_url(url=url, response=response))
 
 
-def locate_dandiset_yaml(*, dandiset_id: str, version: str = "draft") -> str:
+def locate_dandiset_yaml(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VERSION) -> str:
     """
     Locate the ``dandiset.yaml`` of a Dandiset version on S3, without downloading it.
 

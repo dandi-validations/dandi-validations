@@ -21,11 +21,14 @@ import requests
 from ._branches import datalad_dataset_files
 from ._capsule import capsule_name
 from ._globals import (
+    BIDS_VERSION,
     CODEBASE_URL,
     DANDI_API_URL,
     DANDI_ARCHIVE_URL,
     DANDISET_ID_RE,
     DEFAULT_BRANCH,
+    DEFAULT_DANDISET_VERSION,
+    GITHUB_HOST,
     ORGANIZATION,
     S3_BASE_URL,
     VALIDATE_WORKFLOW_FILE,
@@ -35,21 +38,18 @@ from ._templates import render_template, template_placeholders
 
 _log = logging.getLogger(__name__)
 
-GITHUB_API_URL = "https://api.github.com"
-DEFAULT_REMOTE_URL_TEMPLATE = "https://x-access-token:{token}@github.com/{organization}/{repository}.git"
+# How the outcome of a Dandiset that failed begins.
+ERROR_OUTCOME_PREFIX = "error: "
+GITHUB_API_URL = f"https://api.{GITHUB_HOST}"
+DEFAULT_REMOTE_URL_TEMPLATE = "https://x-access-token:{token}@" + GITHUB_HOST + "/{organization}/{repository}.git"
 
 _RENDERED_SUFFIXES = {".md", ".json", ".yml", ".yaml"}
 _S3_NAMESPACE = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
 
 
-def list_dandisets_from_api(session: requests.Session | None = None, /) -> list[str]:
+def list_dandisets_from_api() -> list[str]:
     """
     List the non-empty, non-embargoed Dandisets, from the DANDI API.
-
-    Parameters
-    ----------
-    session : requests.Session or None, default=None
-        The session to make the requests with.
 
     Returns
     -------
@@ -57,7 +57,7 @@ def list_dandisets_from_api(session: requests.Session | None = None, /) -> list[
         The identifiers of the Dandisets, sorted.
 
     """
-    session = session or requests.Session()
+    session = requests.Session()
     url = f"{DANDI_API_URL}/dandisets/"
     params: dict | None = {"page_size": 1000, "empty": "false", "embargoed": "false", "ordering": "id"}
     identifiers = []
@@ -77,14 +77,9 @@ def list_dandisets_from_api(session: requests.Session | None = None, /) -> list[
     return sorted(set(identifiers))
 
 
-def list_dandisets_from_s3(session: requests.Session | None = None, /) -> list[str]:
+def list_dandisets_from_s3() -> list[str]:
     """
     List every Dandiset with a public manifest prefix in the archive's bucket, empty ones included.
-
-    Parameters
-    ----------
-    session : requests.Session or None, default=None
-        The session to make the requests with.
 
     Returns
     -------
@@ -92,7 +87,7 @@ def list_dandisets_from_s3(session: requests.Session | None = None, /) -> list[s
         The identifiers of the Dandisets, sorted.
 
     """
-    session = session or requests.Session()
+    session = requests.Session()
     params = {"list-type": "2", "prefix": "dandisets/", "delimiter": "/"}
     identifiers = []
     while True:
@@ -332,6 +327,7 @@ def render_repository_template(*, dandiset_id: str, codebase_ref: str) -> dict[s
         "capsule_pattern": capsule_name(pipeline=pipeline.pipeline, tag="{tag}"),
         "image": pipeline.container_image,
         "branch": DEFAULT_BRANCH,
+        "bids_version": BIDS_VERSION,
     }
     files = {}
     for source in sorted(REPOSITORY_TEMPLATE_DIRECTORY.rglob("*")):
@@ -427,7 +423,7 @@ def sync_repository(
     return True
 
 
-def ensure_repositories(  # noqa: PLR0913
+def ensure_repositories(
     *,
     dandiset_ids: list[str],
     token: str,
@@ -487,18 +483,18 @@ def ensure_repositories(  # noqa: PLR0913
                 outcomes[dandiset_id] = "created" if created else ("updated" if changed else "unchanged")
             # One broken repository must not stop the sweep.
             except Exception as error:  # noqa: BLE001
-                outcomes[dandiset_id] = f"error: {str(error).replace(token, '***')}"
+                outcomes[dandiset_id] = f"{ERROR_OUTCOME_PREFIX}{str(error).replace(token, '***')}"
             _log.info("%s: %s", dandiset_id, outcomes[dandiset_id])
     return outcomes
 
 
-def dispatch_validations(  # noqa: PLR0913
+def dispatch_validations(
     *,
     dandiset_ids: list[str],
     token: str,
     organization: str = ORGANIZATION,
     force: bool = False,
-    dandiset_version: str = "draft",
+    dandiset_version: str = DEFAULT_DANDISET_VERSION,
     github: GitHub | None = None,
 ) -> dict[str, str]:
     """
@@ -544,20 +540,38 @@ def dispatch_validations(  # noqa: PLR0913
     return outcomes
 
 
+def is_error(outcome: str, /) -> bool:
+    """
+    Check whether the outcome of a Dandiset reports a failure.
+
+    Parameters
+    ----------
+    outcome : str
+        An outcome, as ``ensure_repositories`` and ``dispatch_validations`` return them.
+
+    Returns
+    -------
+    bool
+        Whether it is an error.
+
+    """
+    return outcome.startswith(ERROR_OUTCOME_PREFIX)
+
+
 def _dispatch_error(*, github: GitHub, dandiset_id: str, error: requests.HTTPError) -> str:
     response = error.response
     if response is None or response.status_code != 404:
         status = "" if response is None else f"{response.status_code} {response.text[:200]}"
-        return f"error: {status or error}"
+        return f"{ERROR_OUTCOME_PREFIX}{status or error}"
     repository = f"{github.organization}/{dandiset_id}"
     if not github.repository_exists(dandiset_id):
         message = (
-            f"error: there is no repository {repository} (or the token cannot see it). "
+            f"there is no repository {repository} (or the token cannot see it). "
             "Run Make one repository for it first."
         )
     else:
         message = (
-            f"error: {repository} has no {VALIDATE_WORKFLOW_FILE} on {DEFAULT_BRANCH} (or the token cannot run it). "
+            f"{repository} has no {VALIDATE_WORKFLOW_FILE} on {DEFAULT_BRANCH} (or the token cannot run it). "
             "Run Make one repository for it to sync its template."
         )
-    return message
+    return f"{ERROR_OUTCOME_PREFIX}{message}"

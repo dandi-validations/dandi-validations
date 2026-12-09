@@ -75,3 +75,9 @@ repos:
   rev: v0.11.0.1
   hooks:
     - id: shellcheck
+
+# Lints the workflows, and their `run:` steps with shellcheck where it finds one on PATH.
+- repo: https://github.com/rhysd/actionlint
+  rev: v1.7.12
+  hooks:
+    - id: actionlint

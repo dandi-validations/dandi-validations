@@ -55,4 +55,4 @@ jobs:
             --push origin \
             --branch {{ branch }} \
             --timeout 330 \
-            $FORCE
+            ${FORCE:+"$FORCE"}

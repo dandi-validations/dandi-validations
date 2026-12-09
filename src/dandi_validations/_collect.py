@@ -1,8 +1,8 @@
 """
-Collect the capsules of every Dandiset repository into this repository's ``records/``.
+Collect the capsules of every Dandiset repository into a capsule table.
 
 Each repository's main is cloned shallowly, then each capsule branch its submodules point at.
-Every capsule becomes one row of ``records/capsules.tsv``.
+Every capsule becomes one row of ``capsules.tsv``, which dandi-validations-records keeps.
 """
 
 import concurrent.futures
@@ -11,13 +11,14 @@ import pathlib
 import subprocess
 import tempfile
 
+from ._branches import registered_submodules
 from ._capsule import CAPSULE_NAME_RE, LATEST, LEGACY_LATEST
 from ._capsule_table import capsule_row, capsule_table_bytes, capsule_table_sidecar_bytes
-from ._globals import ORGANIZATION
+from ._globals import GITHUB_URL, ORGANIZATION
 
 _log = logging.getLogger(__name__)
 
-DEFAULT_CLONE_URL_TEMPLATE = "https://github.com/{organization}/{repository}"
+DEFAULT_CLONE_URL_TEMPLATE = GITHUB_URL + "/{organization}/{repository}"
 
 
 def _clone(*, url: str, destination: pathlib.Path, branch: str | None = None) -> bool:
@@ -31,18 +32,7 @@ def _clone(*, url: str, destination: pathlib.Path, branch: str | None = None) ->
 
 
 def _submodule_branches(main: pathlib.Path, /) -> dict[str, str]:
-    result = subprocess.run(
-        ["git", "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.(path|branch)$"],
-        cwd=main,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    settings: dict[str, dict[str, str]] = {}
-    for line in result.stdout.splitlines():
-        key, _, value = line.partition(" ")
-        name, _, setting = key.removeprefix("submodule.").rpartition(".")
-        settings.setdefault(name, {})[setting] = value
+    settings = registered_submodules(main)
     return {entry["path"]: entry["branch"] for entry in settings.values() if "path" in entry and "branch" in entry}
 
 
@@ -138,7 +128,7 @@ def write_records(*, rows: list[dict], output_directory: pathlib.Path, by_tag: b
     return written
 
 
-def collect(  # noqa: PLR0913
+def collect(
     *,
     dandiset_ids: list[str],
     output_directory: pathlib.Path,

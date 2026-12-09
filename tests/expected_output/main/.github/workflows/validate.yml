@@ -55,4 +55,4 @@ jobs:
             --push origin \
             --branch main \
             --timeout 330 \
-            $FORCE
+            ${FORCE:+"$FORCE"}
