@@ -18,9 +18,9 @@ on:
         type: string
         default: all
       limit:
-        description: At most this many repositories, a number (default, no limit)
-        type: string
-        default: ""
+        description: At most this many repositories (blank for no limit)
+        type: number
+        required: false
       force:
         description: Validate even if a job with the same inputs already succeeded
         type: boolean
