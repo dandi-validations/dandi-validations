@@ -8,7 +8,7 @@ run against local stand-ins for GitHub. See tests/README.md.
 
 To regenerate the expected output after an intended change, run these tests with
 ``DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1`` and review the diff. Only the test that runs
-the container writes ``logs/``, ``derivatives/`` and ``envs/``.
+the container writes ``logs/``, ``derivatives/`` and ``code/envs/``.
 """
 
 import difflib
@@ -36,8 +36,9 @@ REGENERATE = os.environ.get("DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT") == "
 
 # What the run writes into a claimed capsule, and main's second submodule for it once it succeeds.
 # Then what it changes: `datalad containers-add` registers the image in the capsule's DataLad
-# configuration, and main's .gitmodules names the submodule in latest/.
-RUN_OUTPUTS = ("logs/", "derivatives/", "envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/", "latest/")
+# configuration, and main's .gitmodules names the submodule in derivatives/latest/.
+CAPSULE_RUN_OUTPUTS = ("logs/", "derivatives/", "code/envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/")
+MAIN_RUN_OUTPUTS = ("derivatives/latest/",)
 CHANGED_BY_RUN = (".datalad/config", ".gitmodules")
 # These logs hold progress output and samples taken while the run goes. Their expected copies show
 # one run, and only their presence is checked.
@@ -73,7 +74,7 @@ _CAPSULE_PATH_RE = re.compile(rf'"[^"\s]*?/(intermediate/|sourcedata/(?={EXAMPLE
 _ANNEX_OBJECT_RE = re.compile(r"\.git/annex/objects/\S+")
 # Only the image's key depends on how it was built. The Dandiset's files and manifest have theirs
 # from the frozen example, so sourcedata/ shows them as they are.
-IMAGE_DIRECTORY = "envs/"
+IMAGE_DIRECTORY = "code/envs/"
 
 
 def labels(world: World, /) -> dict[str, str]:
@@ -172,6 +173,12 @@ def _branch_path(relative: pathlib.Path, /) -> str:
     return pathlib.PurePosixPath(*relative.parts[1:]).as_posix()
 
 
+def _is_run_output(relative: pathlib.Path, /) -> bool:
+    # main and the capsule each hold a derivatives/, for the capsules and for the results.
+    run_outputs = MAIN_RUN_OUTPUTS if relative.parts[0] == "main" else CAPSULE_RUN_OUTPUTS
+    return _branch_path(relative).startswith(run_outputs)
+
+
 def _regenerate(*, actual: pathlib.Path, expected: pathlib.Path, claimed: bool) -> None:
     if not claimed:
         if expected.exists():
@@ -221,7 +228,7 @@ def assert_matches_expected(*, actual: pathlib.Path, expected: pathlib.Path, cla
     actual_files = {path.relative_to(actual) for path in actual.rglob("*") if path.is_file()}
     expected_files = {path.relative_to(expected) for path in expected.rglob("*") if path.is_file()}
     if claimed:
-        expected_files = {path for path in expected_files if not _branch_path(path).startswith(RUN_OUTPUTS)}
+        expected_files = {path for path in expected_files if not _is_run_output(path)}
     assert actual_files == expected_files, (
         f"File trees differ.\nMissing: {sorted(map(str, expected_files - actual_files))}\n"
         f"Unexpected: {sorted(map(str, actual_files - expected_files))}"

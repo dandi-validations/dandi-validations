@@ -29,8 +29,9 @@ CONTAINER_NAME="{{ container_name }}"
 VERSION_CODE="{{ container_version }}"
 CONTAINER_DOCKER_URL="{{ docker_url }}"
 CONTAINER_SIF_URL="{{ sif_url }}"
-# The image goes under envs/, which the capsule annexes (see its .gitattributes).
-CONTAINER_IMAGE_PATH="envs/${CONTAINER_NAME}/image"
+# The image goes under code/envs/, which the capsule annexes (see its .gitattributes), and which
+# the BIDS validator does not look into.
+CONTAINER_IMAGE_PATH="code/envs/${CONTAINER_NAME}/image"
 IMAGE_CACHE="${DANDI_VALIDATIONS_IMAGE_CACHE:-${HOME}/.cache/dandi-validations/images}"
 CACHED_SIF="${IMAGE_CACHE}/${CONTAINER_NAME}_${VERSION_CODE}.sif"
 
