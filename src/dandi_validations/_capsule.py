@@ -856,7 +856,8 @@ def _write_code(
     code_directory = capsule.code_directory
     code_directory.mkdir(parents=True, exist_ok=True)
 
-    params_file_path = code_directory / parameters.file_path.name
+    # Named as BIDS names a file: what it configures, which set it is, then what it is.
+    params_file_path = code_directory / f"pipeline-{pipeline.name}_desc-{parameters.key}_parameters.json"
     shutil.copyfile(parameters.file_path, params_file_path)
     for name in (_RUN_SCRIPT, _RUN_STEPS_SCRIPT):
         shutil.copyfile(CAPSULE_CODE_DIRECTORY / name, code_directory / name)

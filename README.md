@@ -27,7 +27,8 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
             ├── .bidsignore  ← names envs/, which BIDS does not
             ├── envs/dandi-validation/image  ← the image's registration (annexed, with its content on GHCR and in a release here)
-            ├── code/  ← name-default.json, run.sh, run_steps.py, submit.sh,
+            ├── code/  ← pipeline-dandi+validate_desc-default_parameters.json, run.sh,
+            │            run_steps.py, submit.sh,
             │            submitted_date-... (claim marker)
             ├── logs/  ← duct_info.json, duct_usage.jsonl, duct_stdout, duct_stderr,
             │            container_versions.json, run.json, submit.log

@@ -124,7 +124,7 @@ def test_capsule_keeps_the_manifest_it_validates_as_sourcedata(
     # Only the manifest, from which the run mints the dataset and downloads its dandiset.yaml.
     assert list(capsule.sourcedata_directory.iterdir()) == [capsule.manifest_path]
     assert sorted(path.name for path in capsule.code_directory.iterdir() if not path.name.startswith("submitted_")) == [
-        "name-default.json",
+        "pipeline-dandi+validate_desc-default_parameters.json",
         "run.sh",
         "run_steps.py",
         "submit.sh",
@@ -204,7 +204,7 @@ def test_reruns_keep_the_image_registered_in_envs(
     assert retry.capsule is not None
     assert image.read_text() == "the image"
     assert sorted(path.name for path in first.code_directory.iterdir()) == [
-        "name-default.json",
+        "pipeline-dandi+validate_desc-default_parameters.json",
         "run.sh",
         "run_steps.py",
         "submit.sh",

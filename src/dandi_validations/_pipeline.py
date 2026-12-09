@@ -189,7 +189,7 @@ class ParameterSet:
     Attributes
     ----------
     key : str
-        The name of the set, as in its file ``params/name-{key}.json``.
+        The name of the set, as in its file ``params/{key}.json``.
     file_path : pathlib.Path
         The set's file.
     values : dict
@@ -235,9 +235,9 @@ def load_parameters(key: str, /) -> ParameterSet:
         If no parameter set of that name is registered.
 
     """
-    file_path = _PARAMS_DIRECTORY / f"name-{key}.json"
+    file_path = _PARAMS_DIRECTORY / f"{key}.json"
     if not file_path.exists():
-        registered = sorted(path.stem.removeprefix("name-") for path in _PARAMS_DIRECTORY.glob("name-*.json"))
+        registered = sorted(path.stem for path in _PARAMS_DIRECTORY.glob("*.json"))
         message = f"Parameter set {key!r} is not registered. Registered parameter sets: {registered}."
         raise ValueError(message)
     return ParameterSet(key=key, file_path=file_path, values=json.loads(file_path.read_text()))

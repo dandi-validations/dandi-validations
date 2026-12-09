@@ -70,7 +70,7 @@ def test_a_live_dandiset_validates_end_to_end(
 
     # sourcedata/ holds the run's input, the manifest, and the dataset the run minted from it, with a
     # link to the annexed key of every asset the manifest lists.
-    capsule = world.runner / "derivatives" / name
+    capsule = world.runner / "derivatives" / "capsules" / name
     provenance = read_provenance(capsule)
     assert git("ls-tree", tag, "sourcedata/assets.jsonld", cwd=world.repository).startswith("120000 ")
     entries = git("ls-tree", "-r", "-z", tag, dataset, cwd=world.repository).split("\0")
