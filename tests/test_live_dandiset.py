@@ -49,7 +49,7 @@ def test_a_live_dandiset_validates_end_to_end(
     # main: the derivative dataset, the capsule's submodule pinned to its branch, and a second one in
     # derivatives/latest/, pinned to the run that succeeded.
     pinned = ["160000", "commit", git("rev-parse", tag, cwd=world.repository).strip()]
-    assert git("ls-tree", "main", f"derivatives/{name}", cwd=world.repository).split()[:3] == pinned
+    assert git("ls-tree", "main", f"derivatives/capsules/{name}", cwd=world.repository).split()[:3] == pinned
     assert git("ls-tree", "main", f"derivatives/latest/{name}", cwd=world.repository).split()[:3] == pinned
     assert f"branch = {tag}" in git("show", "main:.gitmodules", cwd=world.repository)
     main_description = json.loads(git("show", "main:dataset_description.json", cwd=world.repository))

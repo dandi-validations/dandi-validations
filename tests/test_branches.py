@@ -520,26 +520,41 @@ def test_capsules_and_latest_at_mains_root_move_into_derivatives(
 
 
 @pytest.mark.ai_generated
-def test_submodules_at_mains_root_move_into_derivatives(world: World, tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize(
+    "directory",
+    [
+        pytest.param("", id="the first repositories, at main's root"),
+        pytest.param("derivatives", id="versions 0.8.0 to 0.9.1, directly in derivatives/"),
+    ],
+)
+def test_submodules_of_earlier_layouts_move_into_derivatives_capsules(
+    world: World,
+    tmp_path: pathlib.Path,
+    directory: str,
+) -> None:
     _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     older = dataclasses.replace(capsule, tag=LEGACY_TAG)
     git("push", "--quiet", "origin", f"{capsule.tag}:refs/heads/{older.tag}", cwd=world.runner)
+    _succeed(runner=world.runner, capsule=capsule)
+    pinned = _latest(world.repository)
 
-    # Lay main out as the first repositories were, with each submodule at its root.
-    _hold_capsules_in(world=world, capsules=[capsule, older], directory="")
-    git("commit", "--quiet", "-m", "Hold the capsules at main's root", cwd=world.runner)
+    _hold_capsules_in(world=world, capsules=[capsule, older], directory=directory)
+    git("commit", "--quiet", "-m", "Hold the capsules where earlier versions did", cwd=world.runner)
     git("push", "--quiet", "origin", "main", cwd=world.runner)
+    old_paths = {f"{directory}/{held.name}" if directory else held.name for held in (capsule, older)}
+    assert old_paths <= set(git("ls-tree", "-r", "--name-only", "main", cwd=world.repository).split())
 
-    # Until they move, collect still reads them through main's submodules.
+    # Until they move, collect still reads them through main's submodules, and latest is not another capsule.
     collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
     assert len((tmp_path / "records" / "capsules.tsv").read_text().splitlines()) == 3
 
     other = _clone(world=world, name="other-runner")
-    assert _claim(runner=other) == 0
+    assert _claim(runner=other, manifest_directory=_changed_manifest(tmp_path)) == 0
     tree = set(git("ls-tree", "-r", "--name-only", "main", cwd=world.repository).split())
     assert {capsule.submodule_path, older.submodule_path} <= tree
-    assert {capsule.name, older.name}.isdisjoint(tree)
+    assert old_paths.isdisjoint(tree)
+    assert _latest(world.repository) == pinned
     gitmodules = git("show", "main:.gitmodules", cwd=world.repository)
     assert f'[submodule "{older.name}"]' in gitmodules
     assert f"path = {older.submodule_path}" in gitmodules
@@ -597,9 +612,10 @@ def test_the_repository_and_its_capsules_are_valid_bids_datasets(world: World, t
     subprocess.run(["git", "clone", "--quiet", "--recurse-submodules", REPOSITORY_URL, str(reader)], check=True)
     assert (reader / capsule.submodule_path / "envs").is_dir()
 
-    # The validator also validates each dataset directly under derivatives/, which are the capsules.
-    # It finds none in derivatives/latest/, which holds a capsule a level deeper.
-    assert validate_bids(reader) == {"/": [], f"/{capsule.submodule_path}/": []}
+    # Each capsule is validated on its own, since the validator reads only the .bidsignore at the
+    # root of the dataset it is given.
+    assert validate_bids(reader) == []
+    assert validate_bids(reader / capsule.submodule_path) == []
 
 
 @pytest.mark.ai_generated

@@ -290,12 +290,13 @@ def test_expected_output_is_a_valid_bids_dataset(tmp_path: pathlib.Path) -> None
     clone = tmp_path / EXAMPLE_DANDISET_ID
     submodules = check_out(expected=EXPECTED_OUTPUT_DIRECTORY, destination=clone)
     (tag,) = (branch.name for branch in EXPECTED_OUTPUT_DIRECTORY.iterdir() if branch.name != "main")
-    capsule = f"derivatives/pipeline-dandi+validate_tag-{tag}"
-    assert submodules == [f"derivatives/latest/pipeline-dandi+validate_tag-{tag}", capsule]
+    capsule = f"derivatives/capsules/pipeline-dandi+validate_tag-{tag}"
+    assert submodules == [capsule, f"derivatives/latest/pipeline-dandi+validate_tag-{tag}"]
 
-    # main, and its capsule as a derivative of it. The capsule's second submodule, in
-    # derivatives/latest/, is a level too deep for the validator to take it for another dataset.
-    assert validate_bids(clone) == {"/": [], f"/{capsule}/": []}
+    # main, and its capsule on its own, since the validator reads only the .bidsignore at the root
+    # of the dataset it is given.
+    assert validate_bids(clone) == []
+    assert validate_bids(clone / capsule) == []
 
 
 @pytest.mark.ai_generated

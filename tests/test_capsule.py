@@ -88,7 +88,7 @@ def _formed(
 
 
 def _capsules(root: pathlib.Path, /) -> list[pathlib.Path]:
-    return sorted((root / "derivatives").iterdir())
+    return sorted((root / "derivatives" / "capsules").iterdir())
 
 
 def _complete(capsule: Capsule, /) -> None:

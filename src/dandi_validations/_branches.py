@@ -20,16 +20,18 @@ that same git-annex as it mints the dataset. ``datalad get`` and ``datalad rerun
 any clone. The capsules of a Dandiset share most of its files, and each file's URL is recorded
 once for all of them.
 
-``main`` holds one git submodule ``derivatives/pipeline-dandi+validate_tag-<tag>`` per capsule
-branch. Each points at the same repository and branch, pinned to the branch's latest commit. A
-branch that is deleted loses its submodule. A capsule's path never changes. ``main`` also holds, in
-``derivatives/latest/``, a second submodule for the newest capsule that completed a validation,
-named as the capsule is, from which GitHub opens the capsule. It is pinned to the commit of that
-run, and only a successful run moves it.
+``main`` holds one git submodule ``derivatives/capsules/pipeline-dandi+validate_tag-<tag>`` per
+capsule branch. Each points at the same repository and branch, pinned to the branch's latest
+commit. A branch that is deleted loses its submodule. A capsule keeps its path from then on.
+``main`` also holds, in ``derivatives/latest/``, a second submodule for the newest capsule that
+completed a validation, named as the capsule is, from which GitHub opens the capsule. It is pinned
+to the commit of that run, and only a successful run moves it.
 
-Repositories formed before version 0.8.0 hold the capsules' submodules in ``capsules/`` (the first
-ones, at main's root) and the second one in ``latest/`` (the first ones, as a symbolic link). The
-BIDS validator knows neither directory, so the next run moves both under ``derivatives/``.
+Repositories formed before version 0.10.0 hold the capsules' submodules directly in
+``derivatives/``, and those formed before version 0.8.0 in ``capsules/`` (the first ones, at main's
+root). The next run moves them into ``derivatives/capsules/``. Repositories formed before version
+0.8.0 also hold the second submodule in ``latest/`` (the first ones, as a symbolic link), which the
+BIDS validator does not know, so the next run moves it into ``derivatives/latest/``.
 """
 
 import logging
@@ -464,10 +466,11 @@ def _remove_empty_directories(*, main_root: pathlib.Path, path: str) -> None:
 
 def relocate_submodules(main_root: pathlib.Path, /) -> list[str]:
     """
-    Move main's capsule submodules into ``derivatives/``, where they now belong.
+    Move main's capsule submodules into ``derivatives/capsules/``, where they now belong.
 
-    Repositories formed before version 0.8.0 held each capsule's submodule in ``capsules/``, and
-    the first ones at their root. Each keeps its name, branch and pinned commit.
+    Repositories formed before version 0.10.0 held each capsule's submodule directly in
+    ``derivatives/``, those formed before version 0.8.0 in ``capsules/``, and the first ones at
+    their root. Each keeps its name, branch and pinned commit.
 
     Parameters
     ----------
@@ -581,7 +584,7 @@ def point_latest(*, main_root: pathlib.Path, capsule: Capsule, url: str, commit:
     Pin main's ``derivatives/latest/`` to a capsule's run that completed a validation, unless it holds a newer one.
 
     ``derivatives/latest/`` holds a second submodule for the capsule, named as the capsule is,
-    which GitHub links to the capsule as it does those beside it in ``derivatives/``. Unlike
+    which GitHub links to the capsule as it does those in ``derivatives/capsules/``. Unlike
     theirs, its commit moves only when a run succeeds, so a pending or failed run never hides the
     results before it. Capsules are ordered by the version of dandi-validations that formed them,
     which every new image also bumps, so an older version's run never takes it back.

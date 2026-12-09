@@ -2,31 +2,30 @@
 Form the capsules of a Dandiset repository, one per image and version of dandi-validations.
 
 Each Dandiset repository is a standalone (type 2) BIDS derivative dataset of its Dandiset. Its
-``main`` branch holds its ``dataset_description.json`` and, under ``derivatives/``, one submodule
-per capsule. ``derivatives/latest/`` holds a second submodule for the newest capsule that completed
-a validation::
+``main`` branch holds its ``dataset_description.json`` and, in ``derivatives/capsules/``, one
+submodule per capsule. ``derivatives/latest/`` holds a second submodule for the newest capsule that
+completed a validation::
 
     https://github.com/dandi-validations/{dandiset_id}/   (main)
     ├── dataset_description.json  ← the derivative dataset that collects the capsules
     └── derivatives/
         ├── latest/
         │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule, the newest successful capsule at that run's commit
-        └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
-            ├── dataset_description.json  ← a study dataset with the provenance of its latest run
-            ├── .bidsignore  ← names envs/, which BIDS does not
-            ├── envs/  ← the image's registration, which stays from run to run
-            ├── code/  ← the exact code and inputs of its latest run
-            ├── logs/  ← all runtime records of that run, for success or failure
-            ├── derivatives/  ← the validation results (only for a completed run)
-            └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3 (the run's input), and
-                               in {dandiset_id}/ the dataset the run mints from it and validates,
-                               with the dandiset.yaml it downloads (its output)
+        └── capsules/
+            └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
+                ├── dataset_description.json  ← a study dataset with the provenance of its latest run
+                ├── .bidsignore  ← names envs/, which BIDS does not
+                ├── envs/  ← the image's registration, which stays from run to run
+                ├── code/  ← the exact code and inputs of its latest run
+                ├── logs/  ← all runtime records of that run, for success or failure
+                ├── derivatives/  ← the validation results (only for a completed run)
+                └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3 (the run's input),
+                                   and in {dandiset_id}/ the dataset the run mints from it and
+                                   validates, with the dandiset.yaml it downloads (its output)
 
-The BIDS validator accepts both datasets. It reads the datasets directly under ``derivatives/`` as
-derivatives of main's. It does not look into ``code/``, ``logs/`` or ``sourcedata/``, and a
-capsule's ``.bidsignore`` keeps it out of ``envs/``. The validator reads only the ``.bidsignore``
-at the root of the dataset it is given, so a capsule is validated on its own, not through
-``--recursive`` from main.
+The BIDS validator accepts both datasets, each validated on its own. It does not look into main's
+``derivatives/``, nor into a capsule's ``code/``, ``logs/`` or ``sourcedata/``, and a capsule's
+``.bidsignore`` keeps it out of ``envs/``.
 
 A capsule's path never changes, so links to it stay valid when newer capsules arrive.
 
@@ -127,13 +126,12 @@ SUBMITTED_MARKER_PREFIX = "submitted_date-"
 _MANIFEST_PATH = "assets.jsonld"
 DANDISET_YAML = "dandiset.yaml"
 _DATASET_DESCRIPTION = "dataset_description.json"
-# Where main holds the capsules' submodules, which BIDS reads as derivatives of main's dataset, and
-# the second submodule of the newest successful capsule.
-CAPSULES_DIRECTORY = "derivatives"
-LATEST = f"{CAPSULES_DIRECTORY}/latest"
-# Where repositories formed before version 0.8.0 hold them, until their next run moves them. The
-# first ones held their capsules at main's root.
-LEGACY_CAPSULES_DIRECTORIES = ("", "capsules")
+# Where main holds the capsules' submodules, and the second submodule of the newest successful capsule.
+CAPSULES_DIRECTORY = f"{DERIVATIVES}/capsules"
+LATEST = f"{DERIVATIVES}/latest"
+# Where repositories formed before version 0.10.0 hold them, until their next run moves them: at
+# main's root (the first ones), in capsules/ (before version 0.8.0), and directly in derivatives/.
+LEGACY_CAPSULES_DIRECTORIES = ("", "capsules", DERIVATIVES)
 LEGACY_LATEST = "latest"
 CAPSULE_NAME_RE = re.compile(r"pipeline-(?P<pipeline_name>[A-Za-z0-9+]+)_tag-(?P<capsule_tag>[A-Za-z0-9_.+-]+)")
 
@@ -212,7 +210,7 @@ class Capsule:
         Returns
         -------
         str
-            The path, ``derivatives/{name}``.
+            The path, ``derivatives/capsules/{name}``.
 
         """
         return f"{CAPSULES_DIRECTORY}/{self.name}"

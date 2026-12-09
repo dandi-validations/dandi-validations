@@ -12,7 +12,7 @@ Jobs read it instead of S3 (`dandi-validations run --manifest ...`), from a copy
 **Expected output:** [`expected_output/`](expected_output) shows what the Dandiset's repository, `https://github.com/dandi-validations/000006`, holds after one validation.
 It has one directory per branch:
 
-- [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `derivatives/`, and its second one in `derivatives/latest/`.
+- [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `derivatives/capsules/`, and its second one in `derivatives/latest/`.
 - [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
   - `envs/` holds the registration of the image, which the capsule's `.bidsignore` keeps the BIDS validator out of.
   - `code/` holds the capsule's code and inputs.
@@ -28,9 +28,8 @@ The third checks the expected output itself.
 - `test_claimed_capsule_matches_expected_output` forms and claims the capsule without running it.
   The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `envs/` and `sourcedata/000006/` in the capsule, and `derivatives/latest/` in `main`. The run itself registers the image in the capsule's `.datalad/config`, and the submodule of `derivatives/latest/` in `main`'s `.gitmodules`, so those files are only checked to be there.
 - `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the image, so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which builds the image first.
-- `test_expected_output_is_a_valid_bids_dataset` lays the expected output out as a clone of `main` with its submodules checked out, and runs the BIDS validator on it (`bids-validator-deno --recursive`).
-  The validator reads no `.bidsignore` of a dataset it finds in `derivatives/`, so it then validates the capsule there on its own.
-  The validator must report no error for `main`, nor for the capsule.
+- `test_expected_output_is_a_valid_bids_dataset` lays the expected output out as a clone of `main` with its submodules checked out, and runs the BIDS validator (`bids-validator-deno`) on `main` and on the capsule in `derivatives/capsules/`, each on its own.
+  The validator must report no error for either.
   It needs the validator, which the `test` extra installs, and is skipped without it.
 
 ## A live Dandiset
@@ -72,7 +71,7 @@ The keys in `sourcedata/` are the frozen example's, so they are shown as they ar
 The example's manifest is a copy that no S3 version serves, so no URL is recorded for it.
 
 To regenerate the expected output after an intended change, run the following and review the diff before committing it.
-A new image renames the capsule's branch, so first rename its directory here and its submodule files in `main/derivatives/` and `main/derivatives/latest/` with `git mv`, and update `main/.gitmodules`.
+A new image renames the capsule's branch, so first rename its directory here and its submodule files in `main/derivatives/capsules/` and `main/derivatives/latest/` with `git mv`, and update `main/.gitmodules`.
 Without the image, the first command updates everything but the run's outputs.
 
 ```bash
@@ -81,7 +80,7 @@ DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 bash scripts/e2e_local.sh 000006
 ```
 
 [`test_branches.py`](test_branches.py) checks, on the same example, how capsule branches and `main`'s submodules behave across jobs.
-It covers other runners, reruns, deleted branches, what `derivatives/latest/` holds, moving submodules and `latest` from where earlier versions held them into `derivatives/`, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
+It covers other runners, reruns, deleted branches, what `derivatives/latest/` holds, moving submodules and `latest` from where earlier versions held them into `derivatives/capsules/` and `derivatives/latest/`, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
 It also runs the BIDS validator on a repository a job made, and on its capsule.
 It also checks that capsules record the URL of a manifest they share once between them.
 
