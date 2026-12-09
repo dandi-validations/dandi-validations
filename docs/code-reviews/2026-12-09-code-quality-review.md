@@ -627,7 +627,15 @@ Eleven further items are listed under Needs verification.
   Each step was run before and after with a stand-in for the command, for both values of `FORCE` and with and without a limit, and passes the same arguments.
   The same shellcheck no longer reports `SC2086` for them.
   The template's line followed on 2026-12-09 at 0879f4e, with group 3.
-  Still open: the two expressions to pass through `env` and the actionlint hook, which the order of changes had not assigned to a group.
+  The two expressions followed on 2026-12-09 at 1350ece, each now passed through `env`.
+  Both steps were run before and after with stand-ins for their tools, and call them with the same arguments, input and outputs.
+  The setup action has no test in this repository, so its first real run is a Validate run of a Dandiset repository.
+  The actionlint hook was added with them, from actionlint's own repository at v1.7.12.
+  It lints the eight workflows, and their `run:` steps with whichever shellcheck is on the `PATH`.
+  With the project's pinned shellcheck on the `PATH` it reported `SC2129` at `build_container.yml:67-69`, which is fixed, and nothing else.
+  Still open: where no shellcheck is on the `PATH`, which is probably the case on pre-commit.ci, the hook runs only actionlint's own checks and does not say so.
+  A Python-packaged hook that carries shellcheck with it exists, in a third-party repository, and was not tried.
+  The hook does not read composite actions or the repository template's workflow.
 
 #### CL-5: `PLR0913` is suppressed wherever it fires (APPLIED) <a id="cl-5"></a>
 
@@ -795,7 +803,8 @@ The three are now in group 3.
    Verify with the commands under ARC-6 and the first check in the Appendix, then watch one run of each workflow.
    Applied on 2026-12-09 at 55904e0, with the baseline unchanged at 85 passed, 1 skipped.
    The runs are still to be watched: Build and publish container starts when the change reaches `main`, and the two Dispatch workflows start only by hand.
-   The rest of CL-4 that needs no version bump, its two `env` changes and the actionlint hook, belongs here too and is still open.
+   The rest of CL-4 that needs no version bump, its two `env` changes and the actionlint hook, belongs here too.
+   It was applied on 2026-12-09 at 1350ece (see the status of CL-4).
 3. **Everything under `src/` and in `pyproject.toml`, in one release.**
    DC-1, DC-2, DC-3, then CON-1, CON-2, DUP-1, DUP-3 and DUP-4, then ARC-1, ARC-2, ARC-3 and ARC-5, then DUP-2 and CL-2, with the template's line of CL-4.
    With them DC-4, CL-3 and CL-5, whose `noqa` comments are removed in the same change.

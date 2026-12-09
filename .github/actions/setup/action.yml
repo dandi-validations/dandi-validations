@@ -34,13 +34,15 @@ runs:
     - name: Install host tools and the orchestration code
       id: install
       shell: bash
+      env:
+        CODEBASE_REF: ${{ inputs.codebase-ref }}
       run: |
         set -euo pipefail
         codebase="$(cd "${{ github.action_path }}/../../.." && pwd)"
         python -m pip install --upgrade pip
         python -m pip install "${codebase}"
 
-        ref="${{ inputs.codebase-ref }}"
+        ref="$CODEBASE_REF"
         if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
           commit="$ref"
         else
