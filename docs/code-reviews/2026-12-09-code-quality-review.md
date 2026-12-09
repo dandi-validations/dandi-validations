@@ -15,7 +15,7 @@
 | Reasoning effort | xhigh, for every turn of the main session (the skill recommends the highest level, and the requester chose to continue) |
 | Agent options    | multi-agent or workflow mode: not determined (none shown as on). Extended context: on (1M tokens). Fast mode: not determined |
 | Subagents        | none                                                                                           |
-| Permission mode  | not determined                                                                                 |
+| Permission mode  | auto                                                                                           |
 | Dates worked     | 2026-12-09                                                                                     |
 
 This review covers the Python package (`src/dandi_validations/`, 16 modules, 3,927 lines), its tests (9 modules, 1,811 lines), four shell scripts (494 lines), the workflows and composite actions (588 lines) and the container recipe.
