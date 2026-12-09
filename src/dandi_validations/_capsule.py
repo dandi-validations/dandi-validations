@@ -21,7 +21,7 @@ Each Dandiset repository is a standalone (type 2) BIDS derivative dataset of its
 
 A capsule's path never changes, so links to it stay valid when newer capsules arrive.
 
-``{tag}`` is the dandi-validation image's tag (its validator version code), followed by ``-v`` and
+``{tag}`` is the dandi-validation image's tag (its validator version code), followed by ``v`` and
 the version of dandi-validations that formed the capsule. Each capsule is a DataLad dataset on the
 branch named by that tag. It holds the latest validation of the Dandiset with that image and that
 version of this code. A new run with both unchanged replaces its contents in a new commit on the
@@ -106,7 +106,7 @@ class Capsule:
     pipeline : str
         The pipeline's name.
     tag : str
-        The image's tag, then ``-v`` and the version of dandi-validations. It also names the capsule's branch.
+        The image's tag, then ``v`` and the version of dandi-validations. It also names the capsule's branch.
 
     """
 

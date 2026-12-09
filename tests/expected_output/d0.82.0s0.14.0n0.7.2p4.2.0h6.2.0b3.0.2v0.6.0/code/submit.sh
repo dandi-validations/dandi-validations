@@ -1,13 +1,13 @@
 #!/bin/bash
-# DANDI Validations capsule pipeline-dandi+validate_tag-d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0
+# DANDI Validations capsule pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0
 #
 #   What:      dandi validate, streaming (dandi/dandi-cli#1956), of Dandiset 000006 (draft)
-#   Image:     ghcr.io/dandi-validations/dandi-validation:d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2
+#   Image:     ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2
 #              digest sha256:0000000000000000000000000000000000000000000000000000000000000000
-#              (oras://ghcr.io/dandi-validations/dandi-validation:sif-d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2 as an Apptainer SIF)
-#              (the same SIF, which git-annex downloads: https://github.com/dandi-validations/dandi-validations/releases/download/sif-d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2/dandi-validation_d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2.sif)
+#              (oras://ghcr.io/dandi-validations/dandi-validation:sif-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2 as an Apptainer SIF)
+#              (the same SIF, which git-annex downloads: https://github.com/dandi-validations/dandi-validations/releases/download/sif-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2/dandi-validation_d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2.sif)
 #   Where:     a GitHub Actions runner of https://github.com/dandi-validations/000006,
-#              in the capsule's DataLad dataset: branch d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0
+#              in the capsule's DataLad dataset: branch d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0
 #
 # Run from anywhere inside the capsule's dataset. This registers the container with
 # datalad-container and executes code/run.sh in it through Apptainer with
@@ -26,9 +26,9 @@ set -euo pipefail
 CAPSULE="."
 DANDISET_ID="000006"
 CONTAINER_NAME="dandi-validation"
-VERSION_CODE="d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2"
+VERSION_CODE="d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
 CONTAINER_DOCKER_URL="docker://ghcr.io/dandi-validations/dandi-validation@sha256:0000000000000000000000000000000000000000000000000000000000000000"
-CONTAINER_SIF_URL="oras://ghcr.io/dandi-validations/dandi-validation:sif-d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2"
+CONTAINER_SIF_URL="oras://ghcr.io/dandi-validations/dandi-validation:sif-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
 # The image goes under envs/, which the capsule annexes (see its .gitattributes).
 CONTAINER_IMAGE_PATH="envs/${CONTAINER_NAME}/image"
 IMAGE_CACHE="${DANDI_VALIDATIONS_IMAGE_CACHE:-${HOME}/.cache/dandi-validations/images}"
@@ -109,11 +109,11 @@ stop_run() {
 }
 
 run_status=0
-duct --output-prefix "${CAPSULE}/logs/duct_" --fail-time 0 --message "pipeline-dandi+validate_tag-d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0: dandi validate ${DANDISET_ID}" \
+duct --output-prefix "${CAPSULE}/logs/duct_" --fail-time 0 --message "pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0: dandi validate ${DANDISET_ID}" \
     datalad containers-run \
         --container-name "$CONTAINER_NAME" \
         --explicit \
-        --message "pipeline-dandi+validate_tag-d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0: dandi validate (streaming) of Dandiset ${DANDISET_ID} (draft)" \
+        --message "pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0: dandi validate (streaming) of Dandiset ${DANDISET_ID} (draft)" \
         --input "${CAPSULE}/code/run.sh" \
         --input "${CAPSULE}/code/name-default.json" \
         --input "${CAPSULE}/sourcedata/assets.jsonld" \

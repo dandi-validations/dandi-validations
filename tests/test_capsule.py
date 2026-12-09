@@ -165,7 +165,7 @@ def test_each_image_has_its_own_capsule(
     dandiset_yaml_url: str,
 ) -> None:
     pipeline = load_pipeline()
-    newer_code = "d0.83.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2"
+    newer_code = "d0.83.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
     newer = dataclasses.replace(pipeline, container_version=newer_code)
     first = _formed(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
     second = _formed(
@@ -197,8 +197,8 @@ def test_each_codebase_version_has_its_own_capsule(
         pipeline=newer,
     )
     assert first.path != second.path
-    assert second.tag == f"{pipeline.container_version}-v99.0.0"
-    assert second.path.name == f"pipeline-dandi+validate_tag-{pipeline.container_version}-v99.0.0"
+    assert second.tag == f"{pipeline.container_version}v99.0.0"
+    assert second.path.name == f"pipeline-dandi+validate_tag-{pipeline.container_version}v99.0.0"
     assert read_provenance(second.path)["branch"] == second.tag
     assert read_provenance(second.path)["codebase"] == "v99.0.0"
 

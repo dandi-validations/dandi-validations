@@ -35,6 +35,8 @@ from dandi_validations import (
 from .test_expected_output import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, World, git, make_world
 
 REPOSITORY_URL = f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}"
+# The tag of a capsule formed before version 0.6.0, which joined its entries with "-".
+LEGACY_TAG = "d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0"
 
 
 def _claim(runner: pathlib.Path, /, manifest_directory: pathlib.Path | None = EXAMPLE_MANIFEST_DIRECTORY) -> int:
@@ -190,7 +192,7 @@ def test_capsules_share_what_git_annex_records(tmp_path: pathlib.Path, monkeypat
     recorded = git("rev-parse", "git-annex", cwd=world.runner)
 
     # Another image's capsule, in another worktree of the same clone, annexes the same manifest.
-    newer = dataclasses.replace(load_pipeline(), container_version="d0.83.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2")
+    newer = dataclasses.replace(load_pipeline(), container_version="d0.83.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2")
     monkeypatch.setattr("dandi_validations._capsule.load_pipeline", lambda: newer)
     assert _claim(world.runner, manifest_directory=None) == 0
     second = Capsule(
@@ -412,7 +414,7 @@ def test_submodules_at_mains_root_move_into_capsules(tmp_path: pathlib.Path, mon
     world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
     _claim(world.runner)
     capsule = _capsule(world.runner)
-    older = dataclasses.replace(capsule, tag=f"{load_pipeline().container_version}-v0.4.0")
+    older = dataclasses.replace(capsule, tag=LEGACY_TAG)
     git("push", "--quiet", "origin", f"{capsule.tag}:refs/heads/{older.tag}", cwd=world.runner)
 
     # Lay main out as repositories formed before capsules/ were, with each submodule at its root.
@@ -448,10 +450,11 @@ def test_only_branches_named_by_a_capsule_tag_hold_capsules(
     _claim(world.runner)
     capsule = _capsule(world.runner)
     version_code = load_pipeline().container_version
-    for branch in (version_code, f"{version_code}-vnext", "feature"):
+    for branch in (version_code, f"{version_code}vnext", "feature", LEGACY_TAG):
         git("push", "--quiet", "origin", f"main:refs/heads/{branch}", cwd=world.runner)
 
-    assert capsule_branches(main_root=world.runner, remote="origin") == {capsule.tag}
+    # Capsules formed before version 0.6.0 keep their dashed tags, and still count.
+    assert capsule_branches(main_root=world.runner, remote="origin") == {capsule.tag, LEGACY_TAG}
 
 
 @pytest.mark.ai_generated

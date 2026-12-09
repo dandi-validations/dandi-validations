@@ -2,8 +2,8 @@
 Work on capsule branches as worktrees of main's clone, and keep main's submodules for them.
 
 Each capsule is a DataLad dataset on its own branch of the Dandiset repository, named by its tag.
-That is its image's tag (the validator version code), then ``-v`` and the version of
-dandi-validations that formed it, e.g. ``d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.2.0``.
+That is its image's tag (the validator version code), then ``v`` and the version of
+dandi-validations that formed it, e.g. ``d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0``.
 The branch holds ``code/``, ``logs/`` and ``derivatives/`` at its root. It also holds the
 registration of its image (``envs/dandi-validation/image``), ``sourcedata/`` (the Dandiset's S3
 manifest and the dataset each run mints from it), and the ``datalad containers-run`` record of
@@ -413,7 +413,7 @@ def relocate_submodules(main_root: pathlib.Path, /) -> list[str]:
 
 
 def _codebase_release(tag: str, /) -> tuple[int, ...]:
-    return tuple(int(part) for part in tag.rpartition("-v")[2].split("."))
+    return tuple(int(part) for part in tag.rpartition("v")[2].split("."))
 
 
 def _latest_target(main_root: pathlib.Path, /) -> str | None:
