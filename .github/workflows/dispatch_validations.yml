@@ -4,16 +4,21 @@ run-name: Dispatch all validations (${{ github.event_name == 'schedule' && 'sche
 # Starts the Validate workflow of every Dandiset repository, each for its Dandiset's draft. Each
 # runs on its own GitHub Actions runner and skips quickly when its Dandiset has not changed since
 # its last successful job. It makes no repository, so a Dandiset that lacks one is not validated:
-# run Make all repositories first. To validate one Dandiset, or a published version, run Dispatch
-# one validation instead. The run's name says whether the schedule or a person started it. Needs
-# the `_GITHUB_API_KEY` secret, a fine-grained personal access token with Actions write access to
-# the repositories (see docs/README.md).
+# run Make all repositories first. Its `dandisets` input narrows it to the Dandisets listed. To
+# validate one Dandiset, or a published version, run Dispatch one validation instead. The run's
+# name says whether the schedule or a person started it. Needs the `_GITHUB_API_KEY` secret, a
+# fine-grained personal access token with Actions write access to the repositories (see
+# docs/README.md).
 
 on:
   workflow_dispatch:
     inputs:
+      dandisets:
+        description: Dandiset IDs separated by spaces or commas, e.g. 000003 000005, or all
+        type: string
+        default: all
       limit:
-        description: At most this many repositories (default, no limit)
+        description: At most this many repositories, a number (default, no limit)
         type: string
         default: ""
       force:
@@ -35,6 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       _GITHUB_API_KEY: ${{ secrets._GITHUB_API_KEY }}
+      DANDISETS: ${{ github.event_name == 'schedule' && 'all' || inputs.dandisets }}
       LIMIT: ${{ inputs.limit }}
       FORCE: ${{ inputs.force && '--force' || '' }}
     steps:
@@ -52,6 +58,7 @@ jobs:
       - name: Dispatch
         run: |
           set -euo pipefail
-          selection=()
+          read -ra ids <<< "${DANDISETS//,/ }"
+          selection=(--dandisets "${ids[@]}")
           if [ -n "$LIMIT" ]; then selection+=(--limit "$LIMIT"); fi
-          dandi-validations dispatch --dandisets all "${selection[@]}" ${FORCE:+"$FORCE"}
+          dandi-validations dispatch "${selection[@]}" ${FORCE:+"$FORCE"}
