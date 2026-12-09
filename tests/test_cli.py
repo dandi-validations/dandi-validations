@@ -107,6 +107,14 @@ def test_list_dandisets_lists_a_selection_once_and_in_order() -> None:
 
 @pytest.mark.ai_generated
 @pytest.mark.network
+def test_a_limit_keeps_the_first_dandisets_of_a_selection() -> None:
+    result = _command_line("list-dandisets", "--dandisets", "000006", "000003", "--limit", "1")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "000003\n"
+
+
+@pytest.mark.ai_generated
+@pytest.mark.network
 def test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line() -> None:
     result = _command_line("list-dandisets", "--dandisets", "000006", "999999")
     assert result.returncode == 1
@@ -134,6 +142,15 @@ def test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line() -> None:
         (["ensure-repos", "--dandisets", "000006", "dandi"], "'dandi' is not a six-digit Dandiset identifier"),
         (["run", "--dandiset", "6"], "'6' is not a six-digit Dandiset identifier"),
         (["prepare", "--dandiset", "all"], "'all' is not a six-digit Dandiset identifier"),
+        # A limit keeps the first that many, so it is at least 1.
+        (["ensure-repos", "--dandisets", "all", "--limit", "0"], "'0' is not a whole number of at least 1"),
+        (["dispatch", "--dandisets", "all", "--limit", "-1"], "'-1' is not a whole number of at least 1"),
+        (["list-dandisets", "--limit=-5"], "'-5' is not a whole number of at least 1"),
+        (["dispatch", "--dandisets", "all", "--limit", "2.5"], "'2.5' is not a whole number of at least 1"),
+        (
+            ["ensure-repos", "--dandisets", "all", "--limit", "000003,000005"],
+            "'000003,000005' is not a whole number of at least 1",
+        ),
     ],
 )
 def test_a_selection_that_is_empty_or_malformed_is_a_usage_error(arguments: list[str], message: str) -> None:
