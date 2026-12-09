@@ -13,7 +13,7 @@
 # The environment lives at the same path in both stages, since conda environments are not
 # relocatable.
 
-FROM ghcr.io/prefix-dev/pixi:0.84.1-noble@sha256:2d8821a1f3ee11a7fe8055f2c72d2b116d22f00c4caa73809857b5f216fcdebc AS build
+FROM ghcr.io/prefix-dev/pixi:0.86.0-noble@sha256:6cfb5a02a0574a627495fd4b31e639342f8888d4fd54430072e09307c10f8a50 AS build
 
 # Fetching the PyPI packages pinned to git commits needs git. pixi installs the conda packages,
 # the locked git among them, before the PyPI ones, so the environment's own git does it: no
@@ -26,7 +26,7 @@ RUN pixi install --locked \
     && pixi shell-hook --shell bash > activate.sh
 
 
-FROM ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 LABEL org.opencontainers.image.source="https://github.com/dandi-validations/dandi-validations"
 LABEL org.opencontainers.image.description="dandi validate, streaming (dandi/dandi-cli#1956), with DataLad, datalad-container and con-duct; tagged by validator version code (dandi/dandi-archive#2987)."
