@@ -1,8 +1,11 @@
-name: Make repositories
+name: Make all repositories
+run-name: Make all repositories (${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }})
 
 # Creates dandi-validations/{dandiset_id} for every non-empty, open Dandiset that lacks one, and
 # syncs the managed files (the Validate workflow, README, dataset_description.json, ...) into
-# every one, as bids-dandisets/scripts does for its organization.
+# every one, as bids-dandisets/scripts does for its organization. To make one Dandiset's
+# repository, run Make one repository instead. The run's name says whether the schedule or a
+# person started it.
 #
 # Needs the `_GITHUB_API_KEY` secret: a fine-grained personal access token (classic tokens are
 # refused) for the organization's repositories, with Administration, Contents, Workflows and
@@ -11,10 +14,6 @@ name: Make repositories
 on:
   workflow_dispatch:
     inputs:
-      dandiset_ids:
-        description: Comma-separated Dandiset IDs (default, all of them)
-        type: string
-        default: ""
       limit:
         description: At most this many Dandisets (default, no limit)
         type: string
@@ -43,7 +42,6 @@ jobs:
     timeout-minutes: 350
     env:
       _GITHUB_API_KEY: ${{ secrets._GITHUB_API_KEY }}
-      DANDISET_IDS: ${{ inputs.dandiset_ids }}
       LIMIT: ${{ inputs.limit }}
       CODEBASE_REF: ${{ inputs.branch_or_commit || 'main' }}
     steps:
@@ -62,7 +60,6 @@ jobs:
         run: |
           set -euo pipefail
           selection=()
-          if [ -n "$DANDISET_IDS" ]; then selection+=(--dandisets ${DANDISET_IDS//,/ }); fi
           if [ -n "$LIMIT" ]; then selection+=(--limit "$LIMIT"); fi
           dandi-validations ensure-repos "${selection[@]}" --ref "$CODEBASE_REF"
 
@@ -71,6 +68,5 @@ jobs:
         run: |
           set -euo pipefail
           selection=()
-          if [ -n "$DANDISET_IDS" ]; then selection+=(--dandisets ${DANDISET_IDS//,/ }); fi
           if [ -n "$LIMIT" ]; then selection+=(--limit "$LIMIT"); fi
           dandi-validations dispatch "${selection[@]}"

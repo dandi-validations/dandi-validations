@@ -1,0 +1,67 @@
+name: Make one repository
+run-name: Make the repository of Dandiset ${{ inputs.dandiset_id }}
+
+# Creates dandi-validations/{dandiset_id} for one Dandiset if it lacks one, and syncs the managed
+# files (the Validate workflow, README, dataset_description.json, ...) into it. It can also start
+# the repository's validation of the Dandiset's draft. For a published version, run Dispatch one
+# validation afterwards.
+#
+# Needs the `_GITHUB_API_KEY` secret: a fine-grained personal access token (classic tokens are
+# refused) for the organization's repositories, with Administration, Contents, Workflows and
+# Actions write access (see docs/README.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      dandiset_id:
+        description: Six-digit Dandiset ID, e.g. 000005
+        type: string
+        required: true
+      branch_or_commit:
+        description: Branch name or commit hash
+        type: string
+        default: main
+      dispatch:
+        description: Also start its validation
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.dandiset_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  MakeRepository:
+    runs-on: ubuntu-latest
+    env:
+      _GITHUB_API_KEY: ${{ secrets._GITHUB_API_KEY }}
+      DANDISET_ID: ${{ inputs.dandiset_id }}
+      CODEBASE_REF: ${{ inputs.branch_or_commit || 'main' }}
+    steps:
+      - name: Check the Dandiset ID
+        run: |
+          if [[ ! "$DANDISET_ID" =~ ^[0-9]{6}$ ]]; then
+            echo "::error::'${DANDISET_ID}' is not a six-digit Dandiset ID, so no repository is made for it."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: python -m pip install .
+
+      - name: Create and sync the Dandiset repository
+        run: dandi-validations ensure-repos --dandisets "$DANDISET_ID" --ref "$CODEBASE_REF"
+
+      - name: Start its validation
+        if: inputs.dispatch
+        run: dandi-validations dispatch --dandisets "$DANDISET_ID"
