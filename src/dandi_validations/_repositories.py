@@ -323,10 +323,9 @@ def render_repository_template(*, dandiset_id: str, codebase_ref: str) -> dict[s
         "organization": ORGANIZATION,
         "codebase_url": CODEBASE_URL,
         "codebase_ref": codebase_ref,
-        "pipeline": pipeline.pipeline,
-        "capsule_pattern": capsule_name(pipeline=pipeline.pipeline, tag="{tag}"),
+        "capsule_pattern": capsule_name(pipeline_name=pipeline.name, capsule_tag="{tag}"),
         "image": pipeline.container_image,
-        "branch": DEFAULT_BRANCH,
+        "main_branch": DEFAULT_BRANCH,
         "bids_version": BIDS_VERSION,
     }
     files = {}
@@ -430,7 +429,7 @@ def ensure_repositories(
     codebase_ref: str,
     organization: str = ORGANIZATION,
     remote_url_template: str = DEFAULT_REMOTE_URL_TEMPLATE,
-    create: bool = True,
+    existing_only: bool = False,
     github: GitHub | None = None,
 ) -> dict[str, str]:
     """
@@ -448,8 +447,8 @@ def ensure_repositories(
         The organization.
     remote_url_template : str, default=DEFAULT_REMOTE_URL_TEMPLATE
         The repositories' URL, with ``{token}``, ``{organization}`` and ``{repository}`` fields.
-    create : bool, default=True
-        Whether to create missing repositories, rather than only sync existing ones.
+    existing_only : bool, default=False
+        Whether to only sync the repositories that exist, without creating the missing ones.
     github : GitHub or None, default=None
         The GitHub API client, if not one for ``token``.
 
@@ -468,7 +467,7 @@ def ensure_repositories(
             try:
                 created = False
                 if not github.repository_exists(dandiset_id):
-                    if not create:
+                    if existing_only:
                         outcomes[dandiset_id] = "missing"
                         continue
                     github.create_repository(dandiset_id)

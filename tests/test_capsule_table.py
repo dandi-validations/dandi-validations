@@ -50,7 +50,7 @@ def test_capsule_row(git_repository: pathlib.Path, assets_jsonld: bytes, dandise
         "capsule": capsule.name,
         "status": "successful",
         "dandiset_id": "000123",
-        "version": load_pipeline().container_version,
+        "version": load_pipeline().version_code,
         "total_results": 5,
         "critical": 0,
         "error": 2,
@@ -92,7 +92,7 @@ def test_write_records_by_tag(tmp_path: pathlib.Path) -> None:
         {"dandiset_id": "000003", "capsule": f"pipeline-dandi+validate_tag-{older}", "status": "failed"},
         {"dandiset_id": "000006", "capsule": f"pipeline-dandi+validate_tag-{newer}", "status": "stalled"},
     ]
-    written = write_records(rows=rows, output_directory=tmp_path / "records", by_tag=True)
+    written = write_records(rows=rows, output_directory=tmp_path / "records", by_capsule_tag=True)
     assert sorted(str(path.relative_to(tmp_path / "records")) for path in written) == sorted(
         f"{tag}/{name}" for tag in (older, newer) for name in ("capsules.tsv", "capsules.json")
     )

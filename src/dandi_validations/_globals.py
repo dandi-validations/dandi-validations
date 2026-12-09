@@ -18,8 +18,8 @@ S3_BASE_URL = "https://dandiarchive.s3.amazonaws.com"
 
 # The strategy at the top of dandi/dandi-cli#1956 builds the dataset to validate from these
 # manifests. Every asset gets its SHA-256 git-annex key and its S3 URL, and nothing is downloaded.
-ASSETS_JSONLD_URL_TEMPLATE = S3_BASE_URL + "/dandisets/{dandiset_id}/{version}/assets.jsonld"
-DANDISET_YAML_URL_TEMPLATE = S3_BASE_URL + "/dandisets/{dandiset_id}/{version}/dandiset.yaml"
+ASSETS_JSONLD_URL_TEMPLATE = S3_BASE_URL + "/dandisets/{dandiset_id}/{dandiset_version}/assets.jsonld"
+DANDISET_YAML_URL_TEMPLATE = S3_BASE_URL + "/dandisets/{dandiset_id}/{dandiset_version}/dandiset.yaml"
 
 PROVENANCE_KEY = "DandiValidations"
 

@@ -102,14 +102,14 @@ def test_malformed_capsule_tag(version_code: str, codebase_version: str, message
 def test_pipeline_tag_names_this_codebase_version() -> None:
     pipeline = load_pipeline()
     project = tomllib.loads((pathlib.Path(__file__).parents[1] / "pyproject.toml").read_text())["project"]
-    assert pipeline.tag == f"{pipeline.container_version}v{project['version']}"
+    assert pipeline.capsule_tag == f"{pipeline.version_code}v{project['version']}"
 
 
 @pytest.mark.ai_generated
 def test_codebase_version_can_be_pinned(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(CODEBASE_VERSION_OVERRIDE_VARIABLE, "0.1.0")
     pipeline = load_pipeline()
-    assert pipeline.tag == f"{pipeline.container_version}v0.1.0"
+    assert pipeline.capsule_tag == f"{pipeline.version_code}v0.1.0"
 
 
 @pytest.mark.ai_generated
@@ -135,7 +135,7 @@ def test_pipeline_pins_match_the_locked_image() -> None:
     """Check that pipeline.json names the image that containers/dandi-validation builds."""
     pipeline = load_pipeline()
     lock = (CONTAINER_DIRECTORY / "pixi.lock").read_text()
-    assert pipeline.container_version == build_version_code(versions_from_pixi_lock(lock))
+    assert pipeline.version_code == build_version_code(versions_from_pixi_lock(lock))
 
     manifest = tomllib.loads((CONTAINER_DIRECTORY / "pixi.toml").read_text())
     dandi = manifest["pypi-dependencies"]["dandi"]

@@ -10,7 +10,7 @@ each capsule branch in ``derivatives/``, and a second one for the newest success
 
 - ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does.
 - ``prepare_capsule`` and ``capsule_status`` form and read capsules.
-- ``ensure_repositories``, ``dispatch_validations`` and ``collect`` manage the repositories.
+- ``ensure_repositories``, ``dispatch_validations`` and ``collect_capsules`` manage the repositories.
 - ``build_version_code`` and ``parse_version_code`` handle the images' tags, and
   ``build_capsule_tag`` the capsules' tags.
 """
@@ -26,7 +26,7 @@ from ._capsule import (
     read_provenance,
 )
 from ._capsule_table import CAPSULE_TABLE_COLUMNS, capsule_row, read_capsule_table
-from ._collect import collect, write_records
+from ._collect import collect_capsules, write_records
 from ._manifest import ManifestFile, fetch_assets_jsonld, locate_dandiset_yaml, parse_assets_jsonld, source_digest
 from ._pipeline import (
     CAPSULE_CODE_DIRECTORY,
@@ -76,7 +76,7 @@ __all__ = [
     "capsule_row",
     "capsule_status",
     "checkout_capsule",
-    "collect",
+    "collect_capsules",
     "commit_and_publish",
     "dispatch_validations",
     "ensure_repositories",

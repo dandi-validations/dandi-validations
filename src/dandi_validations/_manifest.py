@@ -56,7 +56,7 @@ def _version_url(*, url: str, response: requests.Response) -> str | None:
     return f"{url}?{urllib.parse.urlencode({'versionId': version_id})}" if version_id else None
 
 
-def fetch_assets_jsonld(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VERSION) -> ManifestFile:
+def fetch_assets_jsonld(*, dandiset_id: str, dandiset_version: str = DEFAULT_DANDISET_VERSION) -> ManifestFile:
     """
     Download the ``assets.jsonld`` manifest of a Dandiset version.
 
@@ -64,7 +64,7 @@ def fetch_assets_jsonld(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VER
     ----------
     dandiset_id : str
         The six-digit identifier of the Dandiset.
-    version : str, default="draft"
+    dandiset_version : str, default="draft"
         The Dandiset version.
 
     Returns
@@ -73,12 +73,12 @@ def fetch_assets_jsonld(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VER
         The manifest, with the URL of the S3 version it was downloaded from.
 
     """
-    url = ASSETS_JSONLD_URL_TEMPLATE.format(dandiset_id=dandiset_id, version=version)
+    url = ASSETS_JSONLD_URL_TEMPLATE.format(dandiset_id=dandiset_id, dandiset_version=dandiset_version)
     response = _request(method="GET", url=url)
     return ManifestFile(content=response.content, url=_version_url(url=url, response=response))
 
 
-def locate_dandiset_yaml(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VERSION) -> str:
+def locate_dandiset_yaml(*, dandiset_id: str, dandiset_version: str = DEFAULT_DANDISET_VERSION) -> str:
     """
     Locate the ``dandiset.yaml`` of a Dandiset version on S3, without downloading it.
 
@@ -88,7 +88,7 @@ def locate_dandiset_yaml(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VE
     ----------
     dandiset_id : str
         The six-digit identifier of the Dandiset.
-    version : str, default="draft"
+    dandiset_version : str, default="draft"
         The Dandiset version.
 
     Returns
@@ -97,7 +97,7 @@ def locate_dandiset_yaml(*, dandiset_id: str, version: str = DEFAULT_DANDISET_VE
         The URL of the S3 version it has now, or its URL when the bucket gives no version.
 
     """
-    url = DANDISET_YAML_URL_TEMPLATE.format(dandiset_id=dandiset_id, version=version)
+    url = DANDISET_YAML_URL_TEMPLATE.format(dandiset_id=dandiset_id, dandiset_version=dandiset_version)
     response = _request(method="HEAD", url=url)
     return _version_url(url=url, response=response) or url
 

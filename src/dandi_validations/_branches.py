@@ -590,7 +590,7 @@ def point_latest(*, main_root: pathlib.Path, capsule: Capsule, url: str, commit:
     return True
 
 
-def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: str) -> list[str]:
+def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline_name: str) -> list[str]:
     """
     Remove main's submodules whose branch no longer exists, that of ``derivatives/latest/`` among them.
 
@@ -600,8 +600,8 @@ def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: s
         The root of the clone of main.
     branches : set[str]
         The capsule branches that exist.
-    pipeline : str
-        The pipeline whose capsules to prune.
+    pipeline_name : str
+        The name of the pipeline whose capsules to prune.
 
     Returns
     -------
@@ -612,7 +612,7 @@ def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: s
     removed = []
     for name, settings in registered_submodules(main_root).items():
         branch, path = settings.get("branch", ""), settings.get("path", name)
-        capsule = capsule_name(pipeline=pipeline, tag=branch)
+        capsule = capsule_name(pipeline_name=pipeline_name, capsule_tag=branch)
         if branch in branches or not is_capsule_tag(branch) or name not in (capsule, _latest_path(capsule)):
             continue
         _remove_submodule(main_root=main_root, name=name, path=path)

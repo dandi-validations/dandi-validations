@@ -95,10 +95,15 @@ def _write_table(*, rows: list[dict], output_directory: pathlib.Path) -> list[pa
 
 def _capsule_tag(row: dict, /) -> str:
     match = CAPSULE_NAME_RE.fullmatch(row["capsule"])
-    return match.group("tag") if match else row.get("version") or "unknown"
+    return match.group("capsule_tag") if match else row.get("version") or "unknown"
 
 
-def write_records(*, rows: list[dict], output_directory: pathlib.Path, by_tag: bool = False) -> list[pathlib.Path]:
+def write_records(
+    *,
+    rows: list[dict],
+    output_directory: pathlib.Path,
+    by_capsule_tag: bool = False,
+) -> list[pathlib.Path]:
     """
     Write the capsule table and its sidecar.
 
@@ -108,7 +113,7 @@ def write_records(*, rows: list[dict], output_directory: pathlib.Path, by_tag: b
         The capsule rows.
     output_directory : pathlib.Path
         Where to write ``capsules.tsv`` and ``capsules.json``.
-    by_tag : bool, default=False
+    by_capsule_tag : bool, default=False
         Whether to write one table per capsule tag instead, each in a directory named by the tag.
 
     Returns
@@ -117,7 +122,7 @@ def write_records(*, rows: list[dict], output_directory: pathlib.Path, by_tag: b
         The files written.
 
     """
-    if not by_tag:
+    if not by_capsule_tag:
         return _write_table(rows=rows, output_directory=output_directory)
     groups: dict[str, list[dict]] = {}
     for row in rows:
@@ -128,14 +133,14 @@ def write_records(*, rows: list[dict], output_directory: pathlib.Path, by_tag: b
     return written
 
 
-def collect(
+def collect_capsules(
     *,
     dandiset_ids: list[str],
     output_directory: pathlib.Path,
     organization: str = ORGANIZATION,
     clone_url_template: str = DEFAULT_CLONE_URL_TEMPLATE,
     workers: int = 8,
-    by_tag: bool = False,
+    by_capsule_tag: bool = False,
 ) -> list[pathlib.Path]:
     """
     Tabulate the capsules of many Dandiset repositories into one capsule table, or one per capsule tag.
@@ -152,7 +157,7 @@ def collect(
         The repositories' URL, with ``{organization}`` and ``{repository}`` fields.
     workers : int, default=8
         How many repositories to read at once.
-    by_tag : bool, default=False
+    by_capsule_tag : bool, default=False
         Whether to write one table per capsule tag, each in a directory of ``output_directory`` named
         by the tag.
 
@@ -177,4 +182,4 @@ def collect(
                 ),
             )
     rows = [row for table in tables for row in table]
-    return write_records(rows=rows, output_directory=output_directory, by_tag=by_tag)
+    return write_records(rows=rows, output_directory=output_directory, by_capsule_tag=by_capsule_tag)

@@ -53,6 +53,6 @@ jobs:
             --dandiset {{ dandiset_id }} \
             --version "$DANDISET_VERSION" \
             --push origin \
-            --branch {{ branch }} \
+            --branch {{ main_branch }} \
             --timeout 330 \
             ${FORCE:+"$FORCE"}

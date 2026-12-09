@@ -219,7 +219,7 @@ def test_each_image_has_its_own_capsule(
 ) -> None:
     pipeline = load_pipeline()
     newer_code = "d0.83.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
-    newer = dataclasses.replace(pipeline, container_version=newer_code)
+    newer = dataclasses.replace(pipeline, version_code=newer_code)
     first = _formed(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
     second = _formed(
         root=git_repository,
@@ -229,7 +229,7 @@ def test_each_image_has_its_own_capsule(
     )
     assert first.path != second.path
     assert list_capsules(git_repository) == sorted([first.path, second.path])
-    assert read_provenance(first.path)["version"] == pipeline.container_version
+    assert read_provenance(first.path)["version"] == pipeline.version_code
     assert read_provenance(second.path)["version"] == newer_code
     assert read_dataset_description(second.path)["GeneratedBy"][1]["Container"]["Tag"] == newer_code
 
@@ -250,8 +250,8 @@ def test_each_codebase_version_has_its_own_capsule(
         pipeline=newer,
     )
     assert first.path != second.path
-    assert second.tag == f"{pipeline.container_version}v99.0.0"
-    assert second.path.name == f"pipeline-dandi+validate_tag-{pipeline.container_version}v99.0.0"
+    assert second.tag == f"{pipeline.version_code}v99.0.0"
+    assert second.path.name == f"pipeline-dandi+validate_tag-{pipeline.version_code}v99.0.0"
     assert read_provenance(second.path)["branch"] == second.tag
     assert read_provenance(second.path)["codebase"] == "v99.0.0"
 

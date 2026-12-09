@@ -26,14 +26,14 @@ class Pipeline:
 
     Attributes
     ----------
-    pipeline : str
+    name : str
         The pipeline's name, as in the capsule's name (``dandi+validate``).
     container_name : str
         The container's name in DataLad (``dandi-validation``).
     container_image : str
         The image, with its registry.
-    container_version : str
-        The image's tag, which is its validator version code.
+    version_code : str
+        The image's validator version code, which is its tag in the registry.
     dandi_cli_repository : str
         The URL of dandi-cli's repository.
     dandi_cli_commit : str
@@ -45,17 +45,17 @@ class Pipeline:
 
     """
 
-    pipeline: str
+    name: str
     container_name: str
     container_image: str
-    container_version: str
+    version_code: str
     dandi_cli_repository: str
     dandi_cli_commit: str
     dandi_cli_reference: str
     codebase_version: str
 
     @property
-    def tag(self) -> str:
+    def capsule_tag(self) -> str:
         """
         Name the capsule of a job by its image and the version of dandi-validations.
 
@@ -65,7 +65,7 @@ class Pipeline:
             The capsule's tag, ``<version code>v<codebase version>``, which names its branch.
 
         """
-        return build_capsule_tag(version_code=self.container_version, codebase_version=self.codebase_version)
+        return build_capsule_tag(version_code=self.version_code, codebase_version=self.codebase_version)
 
     @property
     def image_reference(self) -> str:
@@ -78,7 +78,7 @@ class Pipeline:
             The image's reference, ``<image>:<tag>``.
 
         """
-        return f"{self.container_image}:{self.container_version}"
+        return f"{self.container_image}:{self.version_code}"
 
     @property
     def sif_url(self) -> str:
@@ -91,7 +91,7 @@ class Pipeline:
             The ``oras://`` URL of the SIF.
 
         """
-        return f"oras://{self.container_image}:sif-{self.container_version}"
+        return f"oras://{self.container_image}:sif-{self.version_code}"
 
     @property
     def sif_release_url(self) -> str:
@@ -107,8 +107,8 @@ class Pipeline:
             The ``https://`` URL of the SIF.
 
         """
-        tag = f"sif-{self.container_version}"
-        return f"{CODEBASE_URL}/releases/download/{tag}/{self.container_name}_{self.container_version}.sif"
+        tag = f"sif-{self.version_code}"
+        return f"{CODEBASE_URL}/releases/download/{tag}/{self.container_name}_{self.version_code}.sif"
 
     @property
     def dandi_cli_code_url(self) -> str:
@@ -163,10 +163,10 @@ def load_pipeline(file_path: pathlib.Path = PIPELINE_FILE_PATH, /) -> Pipeline:
     """
     content = json.loads(file_path.read_text())
     return Pipeline(
-        pipeline=content["pipeline"],
+        name=content["pipeline"],
         container_name=content["container"]["name"],
         container_image=content["container"]["image"].lower(),
-        container_version=content["container"]["version"],
+        version_code=content["container"]["version"],
         dandi_cli_repository=content["dandi_cli"]["repository"],
         dandi_cli_commit=content["dandi_cli"]["commit"],
         dandi_cli_reference=content["dandi_cli"].get("reference", ""),
