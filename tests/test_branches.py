@@ -32,14 +32,14 @@ from dandi_validations import (
     sync_repository,
 )
 
-from .test_expected_output import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, World, git, make_world
+from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, World, git
 
 REPOSITORY_URL = f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}"
 # The tag of a capsule formed before version 0.6.0, which joined its entries with "-".
 LEGACY_TAG = "d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0"
 
 
-def _claim(runner: pathlib.Path, /, manifest_directory: pathlib.Path | None = EXAMPLE_MANIFEST_DIRECTORY) -> int:
+def _claim(*, runner: pathlib.Path, manifest_directory: pathlib.Path | None = EXAMPLE_MANIFEST_DIRECTORY) -> int:
     return run_job(
         path=runner,
         dandiset_id=EXAMPLE_DANDISET_ID,
@@ -66,6 +66,16 @@ def _clone(*, world: World, name: str) -> pathlib.Path:
     return destination
 
 
+def _fresh_clone(*, tmp_path: pathlib.Path, branch: str) -> pathlib.Path:
+    """Clone a capsule's branch as a reader does, with a git-annex of its own."""
+    # git-annex downloads file:// URLs, which stand in for S3 and the release here, only once allowed.
+    git("config", "--global", "annex.security.allowed-url-schemes", "http https ftp file", cwd=tmp_path)
+    fresh = tmp_path / "fresh"
+    git("clone", "--quiet", "--branch", branch, REPOSITORY_URL, str(fresh), cwd=tmp_path)
+    git("annex", "init", "--quiet", "a reader", cwd=fresh)
+    return fresh
+
+
 def _add_image(*, capsule: Capsule, content: bytes) -> pathlib.Path:
     """Register a stand-in image in a capsule, as ``datalad containers-add`` does, and return its path."""
     name = load_pipeline().container_name
@@ -87,7 +97,7 @@ def _publish(*, directory: pathlib.Path, content: bytes, checksum: bool = True) 
     return sif.as_uri()
 
 
-def _record(runner: pathlib.Path, /, capsule: Capsule | None = None) -> None:
+def _record(*, runner: pathlib.Path, capsule: Capsule | None = None) -> None:
     capsule = capsule or _capsule(runner)
     commit_and_publish(
         main_root=runner,
@@ -103,14 +113,14 @@ def _succeed(*, runner: pathlib.Path, capsule: Capsule) -> None:
     """Record a successful run of a claimed capsule, as a job does after the container exits."""
     capsule.derivatives_directory.mkdir()
     (capsule.derivatives_directory / "validation.jsonl").write_text("")
-    _record(runner, capsule)
+    _record(runner=runner, capsule=capsule)
 
 
 def _fail(*, runner: pathlib.Path, capsule: Capsule) -> None:
     """Record a failed run of a claimed capsule, which leaves logs but no results."""
     capsule.logs_directory.mkdir(exist_ok=True)
     (capsule.logs_directory / "submit.log").write_text("failed\n")
-    _record(runner, capsule)
+    _record(runner=runner, capsule=capsule)
 
 
 def _latest(repository: pathlib.Path, /) -> dict[str, str]:
@@ -150,9 +160,8 @@ def _changed_manifest(tmp_path: pathlib.Path, /) -> pathlib.Path:
 
 
 @pytest.mark.ai_generated
-def test_capsule_is_a_worktree_of_the_runners_clone(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    assert _claim(world.runner) == 0
+def test_capsule_is_a_worktree_of_the_runners_clone(world: World) -> None:
+    assert _claim(runner=world.runner) == 0
     capsule = _capsule(world.runner)
 
     # One object store and one git-annex for main and the capsule. git-annex turns a worktree's
@@ -171,9 +180,8 @@ def test_capsule_is_a_worktree_of_the_runners_clone(tmp_path: pathlib.Path, monk
 
 
 @pytest.mark.ai_generated
-def test_another_runner_gets_the_capsule_back(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_another_runner_gets_the_capsule_back(world: World, tmp_path: pathlib.Path) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
 
     other = _clone(world=world, name="other-runner")
@@ -190,17 +198,20 @@ def test_another_runner_gets_the_capsule_back(tmp_path: pathlib.Path, monkeypatc
 
 
 @pytest.mark.ai_generated
-def test_capsules_share_what_git_annex_records(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
+def test_capsules_share_what_git_annex_records(
+    world: World,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     _serve_manifest(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner, manifest_directory=None)
+    _claim(runner=world.runner, manifest_directory=None)
     first = _capsule(world.runner)
     recorded = git("rev-parse", "git-annex", cwd=world.runner)
 
     # Another image's capsule, in another worktree of the same clone, annexes the same manifest.
     newer = dataclasses.replace(load_pipeline(), container_version="d0.83.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2")
     monkeypatch.setattr("dandi_validations._capsule.load_pipeline", lambda: newer)
-    assert _claim(world.runner, manifest_directory=None) == 0
+    assert _claim(runner=world.runner, manifest_directory=None) == 0
     second = Capsule(
         repository_root=world.runner,
         dandiset_id=EXAMPLE_DANDISET_ID,
@@ -221,35 +232,30 @@ def test_capsules_share_what_git_annex_records(tmp_path: pathlib.Path, monkeypat
 
 @pytest.mark.ai_generated
 def test_a_fresh_clone_gets_the_manifest_from_the_version_downloaded(
+    world: World,
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
     manifest, dandiset_yaml_url = _serve_manifest(tmp_path=tmp_path, monkeypatch=monkeypatch)
 
-    assert _claim(world.runner, manifest_directory=None) == 0
+    assert _claim(runner=world.runner, manifest_directory=None) == 0
     capsule = _capsule(world.runner)
     sourcedata = read_provenance(capsule.path)["sourcedata"]
     assert sourcedata["manifest_url"] == manifest.url
     assert sourcedata["dandiset_yaml_url"] == dandiset_yaml_url
 
-    # git-annex downloads file:// URLs, which stand in for S3 here, only once allowed.
-    git("config", "--global", "annex.security.allowed-url-schemes", "http https ftp file", cwd=tmp_path)
-    fresh = tmp_path / "fresh"
-    git("clone", "--quiet", "--branch", capsule.tag, REPOSITORY_URL, str(fresh), cwd=tmp_path)
-    git("annex", "init", "--quiet", "a reader", cwd=fresh)
+    fresh = _fresh_clone(tmp_path=tmp_path, branch=capsule.tag)
     git("annex", "get", "--quiet", sourcedata["manifest"], cwd=fresh)
     assert (fresh / sourcedata["manifest"]).read_bytes() == manifest.content
 
 
 @pytest.mark.ai_generated
 def test_reruns_skip_unchanged_inputs_and_add_to_the_branch(
+    world: World,
     tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     first_head = remote_heads(root=world.runner, remote="origin")[capsule.tag]
 
@@ -258,12 +264,12 @@ def test_reruns_skip_unchanged_inputs_and_add_to_the_branch(
     # Another runner skips the same inputs.
     other = _clone(world=world, name="other-runner")
     with caplog.at_level(logging.INFO):
-        assert _claim(other) == 0
+        assert _claim(runner=other) == 0
     assert "already validated these inputs" in caplog.text
 
     # Changed content is a new run on the same branch, which keeps the earlier commits, and main
     # is pinned to its new head.
-    assert _claim(other, manifest_directory=_changed_manifest(tmp_path)) == 0
+    assert _claim(runner=other, manifest_directory=_changed_manifest(tmp_path)) == 0
     new_head = remote_heads(root=other, remote="origin")[capsule.tag]
     assert new_head != first_head
     assert first_head in git("rev-list", capsule.tag, cwd=world.repository).split()
@@ -272,15 +278,14 @@ def test_reruns_skip_unchanged_inputs_and_add_to_the_branch(
 
 
 @pytest.mark.ai_generated
-def test_a_runner_behind_main_claims_on_top_of_it(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_runner_behind_main_claims_on_top_of_it(world: World, tmp_path: pathlib.Path) -> None:
     # A rerun checks out the commit its first attempt was dispatched at, from before that attempt
     # added main's submodule.
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
     rerun = _clone(world=world, name="rerun")
-    _claim(world.runner)
+    _claim(runner=world.runner)
     first_main = git("rev-parse", "main", cwd=world.repository).strip()
 
-    assert _claim(rerun, manifest_directory=_changed_manifest(tmp_path)) == 0
+    assert _claim(runner=rerun, manifest_directory=_changed_manifest(tmp_path)) == 0
     capsule = _capsule(rerun)
     assert git("rev-parse", "main~1", cwd=world.repository).strip() == first_main
     new_head = remote_heads(root=rerun, remote="origin")[capsule.tag]
@@ -288,28 +293,20 @@ def test_a_runner_behind_main_claims_on_top_of_it(tmp_path: pathlib.Path, monkey
 
 
 @pytest.mark.ai_generated
-def test_a_fresh_clone_gets_the_image_from_where_it_is_published(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_a_fresh_clone_gets_the_image_from_where_it_is_published(world: World, tmp_path: pathlib.Path) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     image = _add_image(capsule=capsule, content=b"the image")
     url = _publish(directory=tmp_path / "release", content=b"the image")
 
     assert register_image_url(capsule=capsule, container_name=load_pipeline().container_name, url=url)
-    _record(world.runner)
+    _record(runner=world.runner)
     assert "git-annex" in remote_heads(root=world.runner, remote="origin")
     # Nothing about the runner's own clone reaches the branch.
     runner_uuid = git("config", "--get", "annex.uuid", cwd=world.runner).strip()
     assert runner_uuid not in git("log", "--patch", "git-annex", cwd=world.repository)
 
-    # git-annex downloads file:// URLs, which stand in for the release here, only once allowed.
-    git("config", "--global", "annex.security.allowed-url-schemes", "http https ftp file", cwd=tmp_path)
-    fresh = tmp_path / "fresh"
-    git("clone", "--quiet", "--branch", capsule.tag, REPOSITORY_URL, str(fresh), cwd=tmp_path)
-    git("annex", "init", "--quiet", "a reader", cwd=fresh)
+    fresh = _fresh_clone(tmp_path=tmp_path, branch=capsule.tag)
     git("annex", "get", "--quiet", str(image), cwd=fresh)
     assert (fresh / image).read_bytes() == b"the image"
 
@@ -321,28 +318,26 @@ def test_a_fresh_clone_gets_the_image_from_where_it_is_published(
     ids=["another image", "no checksum"],
 )
 def test_an_image_not_known_to_be_the_published_one_is_not_pointed_at_it(
+    world: World,
     tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
     published: bytes,
     checksum: bool,
 ) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     _add_image(capsule=capsule, content=b"the image")
     url = _publish(directory=tmp_path / "release", content=published, checksum=checksum)
 
     assert not register_image_url(capsule=capsule, container_name=load_pipeline().container_name, url=url)
-    _record(world.runner)
+    _record(runner=world.runner)
     assert "git-annex" not in remote_heads(root=world.runner, remote="origin")
 
 
 @pytest.mark.ai_generated
-def test_runners_merge_what_each_records_in_git_annex(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
+def test_runners_merge_what_each_records_in_git_annex(world: World) -> None:
     other = _clone(world=world, name="other-runner")
-    _claim(world.runner)
-    _claim(other)
+    _claim(runner=world.runner)
+    _claim(runner=other)
     # Each runner started its own git-annex branch, so neither push is a fast-forward of the other.
     urls = {}
     for runner, digit in ((world.runner, "1"), (other, "2")):
@@ -350,19 +345,15 @@ def test_runners_merge_what_each_records_in_git_annex(tmp_path: pathlib.Path, mo
         urls[runner] = f"https://example.org/{digit}"
         git("annex", "registerurl", key, urls[runner], cwd=runner)
 
-    _record(world.runner)
-    _record(other)
+    _record(runner=world.runner)
+    _record(runner=other)
     for url in urls.values():
         assert git("grep", "--files-with-matches", url, "git-annex", cwd=world.repository)
 
 
 @pytest.mark.ai_generated
-def test_deleted_branches_lose_their_submodule_and_latest(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_deleted_branches_lose_their_submodule_and_latest(world: World) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     _succeed(runner=world.runner, capsule=capsule)
     git("push", "--quiet", "origin", f":refs/heads/{capsule.tag}", cwd=world.runner)
@@ -380,11 +371,11 @@ def test_deleted_branches_lose_their_submodule_and_latest(
 
 @pytest.mark.ai_generated
 def test_latest_points_at_the_newest_successful_capsule(
+    world: World,
     tmp_path: pathlib.Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+    _claim(runner=world.runner)
     older = _capsule(world.runner)
     assert _latest(world.repository) == {}
 
@@ -395,18 +386,18 @@ def test_latest_points_at_the_newest_successful_capsule(
     # A newer version's capsule takes latest/ only once a run of it succeeds.
     newer_pipeline = dataclasses.replace(load_pipeline(), codebase_version="99.0.0")
     monkeypatch.setattr("dandi_validations._capsule.load_pipeline", lambda: newer_pipeline)
-    assert _claim(world.runner) == 0
+    assert _claim(runner=world.runner) == 0
     newer = dataclasses.replace(older, tag=newer_pipeline.tag)
     assert _latest(world.repository) == older_latest
     _fail(runner=world.runner, capsule=newer)
     assert _latest(world.repository) == older_latest
-    assert _claim(world.runner) == 0
+    assert _claim(runner=world.runner) == 0
     _succeed(runner=world.runner, capsule=newer)
     newer_latest = {f"latest/{newer.name}": _head(world=world, capsule=newer)}
     assert _latest(world.repository) == newer_latest
 
     # An older version's run never takes it back.
-    _record(world.runner, older)
+    _record(runner=world.runner, capsule=older)
     assert _latest(world.repository) == newer_latest
 
     # Its submodule is named by its path and follows the capsule's branch, and the older one's is gone.
@@ -425,35 +416,30 @@ def test_latest_points_at_the_newest_successful_capsule(
 
 
 @pytest.mark.ai_generated
-def test_latest_stays_at_the_run_that_succeeded(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_latest_stays_at_the_run_that_succeeded(world: World, tmp_path: pathlib.Path) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     _succeed(runner=world.runner, capsule=capsule)
     succeeded = {f"latest/{capsule.name}": _head(world=world, capsule=capsule)}
 
     # The capsule's next run replaces its contents, and its own submodule follows it at once.
     changed_manifest = _changed_manifest(tmp_path)
-    assert _claim(world.runner, manifest_directory=changed_manifest) == 0
+    assert _claim(runner=world.runner, manifest_directory=changed_manifest) == 0
     claimed = _head(world=world, capsule=capsule)
     assert git("ls-tree", "main", capsule.submodule_path, cwd=world.repository).split()[2] == claimed
     assert _latest(world.repository) == succeeded
     _fail(runner=world.runner, capsule=capsule)
     assert _latest(world.repository) == succeeded
 
-    assert _claim(world.runner, manifest_directory=changed_manifest) == 0
+    assert _claim(runner=world.runner, manifest_directory=changed_manifest) == 0
     _succeed(runner=world.runner, capsule=capsule)
     assert _latest(world.repository) == {f"latest/{capsule.name}": _head(world=world, capsule=capsule)}
     assert _latest(world.repository) != succeeded
 
 
 @pytest.mark.ai_generated
-def test_a_latest_that_is_a_symbolic_link_becomes_a_submodule(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_a_latest_that_is_a_symbolic_link_becomes_a_submodule(world: World, tmp_path: pathlib.Path) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     _succeed(runner=world.runner, capsule=capsule)
     pinned = _latest(world.repository)
@@ -472,16 +458,15 @@ def test_a_latest_that_is_a_symbolic_link_becomes_a_submodule(
 
     # The next job turns it into the submodule, whether or not its own run succeeds.
     other = _clone(world=world, name="other-runner")
-    assert _claim(other, manifest_directory=_changed_manifest(tmp_path)) == 0
+    assert _claim(runner=other, manifest_directory=_changed_manifest(tmp_path)) == 0
     assert _latest(world.repository) == pinned
     assert f'[submodule "{latest}"]' in git("show", "main:.gitmodules", cwd=world.repository)
     assert git("status", "--porcelain", "--untracked-files=no", cwd=other) == ""
 
 
 @pytest.mark.ai_generated
-def test_submodules_at_mains_root_move_into_capsules(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_submodules_at_mains_root_move_into_capsules(world: World, tmp_path: pathlib.Path) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     older = dataclasses.replace(capsule, tag=LEGACY_TAG)
     git("push", "--quiet", "origin", f"{capsule.tag}:refs/heads/{older.tag}", cwd=world.runner)
@@ -501,7 +486,7 @@ def test_submodules_at_mains_root_move_into_capsules(tmp_path: pathlib.Path, mon
     collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
     assert len((tmp_path / "records" / "capsules.tsv").read_text().splitlines()) == 3
 
-    assert _claim(_clone(world=world, name="other-runner")) == 0
+    assert _claim(runner=_clone(world=world, name="other-runner")) == 0
     tree = set(git("ls-tree", "-r", "--name-only", "main", cwd=world.repository).split())
     assert {capsule.submodule_path, older.submodule_path} <= tree
     assert {capsule.name, older.name}.isdisjoint(tree)
@@ -511,12 +496,8 @@ def test_submodules_at_mains_root_move_into_capsules(tmp_path: pathlib.Path, mon
 
 
 @pytest.mark.ai_generated
-def test_only_branches_named_by_a_capsule_tag_hold_capsules(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_only_branches_named_by_a_capsule_tag_hold_capsules(world: World) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     version_code = load_pipeline().container_version
     for branch in (version_code, f"{version_code}vnext", "feature", LEGACY_TAG):
@@ -527,12 +508,8 @@ def test_only_branches_named_by_a_capsule_tag_hold_capsules(
 
 
 @pytest.mark.ai_generated
-def test_collect_reads_capsules_through_mains_submodules(
-    tmp_path: pathlib.Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_collect_reads_capsules_through_mains_submodules(world: World, tmp_path: pathlib.Path) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
 
     written = collect(dandiset_ids=[EXAMPLE_DANDISET_ID, "999999"], output_directory=tmp_path / "records")
@@ -556,9 +533,8 @@ def test_collect_reads_capsules_through_mains_submodules(
 
 
 @pytest.mark.ai_generated
-def test_template_sync_keeps_mains_submodules(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    world = make_world(tmp_path=tmp_path, monkeypatch=monkeypatch)
-    _claim(world.runner)
+def test_template_sync_keeps_mains_submodules(world: World, tmp_path: pathlib.Path) -> None:
+    _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     before = git("ls-tree", "main", capsule.submodule_path, cwd=world.repository)
 

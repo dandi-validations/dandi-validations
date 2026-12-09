@@ -27,7 +27,7 @@ def _show(*, remote: pathlib.Path, path: str) -> str:
 
 
 class _FakeGitHub(GitHub):
-    def __init__(self, existing: set[str], /, without_workflow: set[str] | None = None) -> None:
+    def __init__(self, *, existing: set[str], without_workflow: set[str] | None = None) -> None:
         self.organization = "dandi-validations"
         self.existing = set(existing)
         self.without_workflow = without_workflow or set()
@@ -76,7 +76,7 @@ def test_sync_initializes_then_is_idempotent_then_updates(tmp_path: pathlib.Path
 def test_ensure_repositories(tmp_path: pathlib.Path) -> None:
     for name in ("000001", "000002"):
         _bare(tmp_path=tmp_path, name=name)
-    github = _FakeGitHub({"000001"})
+    github = _FakeGitHub(existing={"000001"})
     outcomes = ensure_repositories(
         dandiset_ids=["000001", "000002"],
         token=FAKE_CREDENTIAL,
@@ -103,7 +103,7 @@ def test_ensure_repositories(tmp_path: pathlib.Path) -> None:
 
 @pytest.mark.ai_generated
 def test_dispatch_validations() -> None:
-    github = _FakeGitHub({"000001"})
+    github = _FakeGitHub(existing={"000001"})
     outcomes = dispatch_validations(dandiset_ids=["000001"], token=FAKE_CREDENTIAL, force=True, github=github)
     assert outcomes == {"000001": "dispatched"}
     assert github.dispatched == [("000001", "validate.yml", "main", {"force": "true", "dandiset_version": "draft"})]
@@ -119,7 +119,7 @@ def test_dispatch_validations() -> None:
     ids=["no repository", "no workflow"],
 )
 def test_dispatch_explains_what_is_missing(existing: set[str], without_workflow: set[str], expected: str) -> None:
-    github = _FakeGitHub(existing, without_workflow=without_workflow)
+    github = _FakeGitHub(existing=existing, without_workflow=without_workflow)
     outcomes = dispatch_validations(dandiset_ids=["000005"], token=FAKE_CREDENTIAL, github=github)
     assert outcomes["000005"].startswith(expected)
     assert "Run Make one repository for it" in outcomes["000005"]

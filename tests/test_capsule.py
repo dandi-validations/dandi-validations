@@ -23,7 +23,8 @@ from dandi_validations import (
     read_provenance,
 )
 
-NOW = datetime.datetime(2026, 11, 5, 20, 31, 5, tzinfo=datetime.UTC)
+from .conftest import NOW
+
 CLAIM_MARKER = "code/submitted_date-2026+11+05_time-00+00+00"
 
 

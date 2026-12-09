@@ -140,10 +140,10 @@ No security-sensitive finding was made.
 
 ### One constraint on applying this review
 
-A change under `src/` must bump the version (`AGENTS.md`), and the version names every capsule's branch (`docs/README.md:48`).
+A change under `src/`, or to `pyproject.toml`, must bump the version (`AGENTS.md`), and the version names every capsule's branch (`docs/README.md:48`).
 So each release that carries one of these changes starts new capsules for every Dandiset.
 The changes below preserve behavior, which makes that revalidation pure cost.
-The recommended order therefore lands all `src/` changes together, or lets them ride with the next functional release.
+The recommended order therefore lands all of those changes together, or lets them ride with the next functional release.
 
 ### House recommendations
 
@@ -258,7 +258,7 @@ Eleven further items are listed under Needs verification.
 - **Verification**: `python -m pytest -q` must still report 82 passed, 1 skipped, without regenerating `tests/expected_output/`.
   Its `main/dataset_description.json` and the capsule's own both carry the BIDS version.
 
-#### ARC-4: The validator list exists in the package and again in the image <a id="arc-4"></a>
+#### ARC-4: The validator list exists in the package and again in the image (APPLIED) <a id="arc-4"></a>
 
 - **Location**: `src/dandi_validations/_version_code.py:26-33` (`VALIDATOR_CODES`), `containers/dandi-validation/dandi-validation-versions:10` (`VALIDATORS`).
 - **Issue**: The six packages of the version code are listed twice.
@@ -283,6 +283,7 @@ Eleven further items are listed under Needs verification.
   It adds a test and changes no code.
 - **Verification**: `python -m pytest -q tests/test_version_code.py`.
   During the review the test passed on the unchanged code and failed once `"hdmf"` was removed from the script's list.
+- **Status**: Applied on 2026-12-09 at 23a5b1c, as proposed, with a one-line docstring like its sibling's.
 
 #### ARC-5: An error outcome is a string prefix that two modules must agree on <a id="arc-5"></a>
 
@@ -447,7 +448,7 @@ Eleven further items are listed under Needs verification.
   The text stays the same.
 - **Verification**: `python -m pytest -q -k "reruns or expected_output"`.
 
-#### DUP-5: Seventeen tests build their world by hand <a id="dup-5"></a>
+#### DUP-5: Seventeen tests build their world by hand (APPLIED) <a id="dup-5"></a>
 
 - **Location**: `tests/test_branches.py` (15 tests) and `tests/test_expected_output.py:366`, `:395`.
   Also `tests/test_branches.py:35`, `tests/test_capsule.py:26`, `tests/test_expected_output.py:40`, and `tests/test_branches.py:231-234` with `:303-306`.
@@ -461,6 +462,11 @@ Eleven further items are listed under Needs verification.
 - **Confidence it's safe**: **High**.
   The fixture is not parametrized, so no test ID changes.
 - **Verification**: `python -m pytest --collect-only -q` must list the same 83 IDs, and `python -m pytest -q` must still report 82 passed, 1 skipped.
+- **Status**: Applied on 2026-12-09 at 23a5b1c, where 19 tests built their world by hand.
+  The fixture needs the example's constants and the fixed environment, so `TESTS_DIRECTORY`, `EXAMPLE_DANDISET_ID`, `EXAMPLE_MANIFEST_DIRECTORY` and `ENVIRONMENT` moved to `conftest.py` with it.
+  The reader's clone is `_fresh_clone` in `tests/test_branches.py`.
+  One thing differs from before: the container test now gets its world before it looks for the image, so a skipped run builds one.
+  The collected test IDs are the same, apart from the test that ARC-4 adds.
 
 ### Consolidation
 
@@ -498,7 +504,7 @@ Eleven further items are listed under Needs verification.
 
 ### Cleanup
 
-#### CL-1: Seven signatures depart from the argument rules of `AGENTS.md` <a id="cl-1"></a>
+#### CL-1: Seven signatures depart from the argument rules of `AGENTS.md` (APPLIED) <a id="cl-1"></a>
 
 - **Location**:
   - `tests/test_branches.py:42` (`_claim(runner, /, manifest_directory=...)`)
@@ -517,6 +523,9 @@ Eleven further items are listed under Needs verification.
   They are test helpers and two functions of a script, each called only in its own file.
 - **Verification**: `python -m pytest -q`, and `python containers/dandi-validation/dandi-validation-versions` must still print JSON.
   The Appendix script must then print two lines, the exported `source_digest` and `tests/test_manifest.py:96`, a stand-in that has to match the signature of `requests.request`.
+- **Status**: Applied on 2026-12-09 at 23a5b1c to the six internal signatures and their call sites.
+  The Appendix script prints those two lines.
+  It was not added as a pre-commit hook.
 
 #### CL-2: Comments and documentation that no longer match the code <a id="cl-2"></a>
 
@@ -721,20 +730,32 @@ Eleven further items are listed under Needs verification.
 
 Every group preserves behavior, so the baseline holds throughout: `python -m pytest -q` reports 82 passed, 1 skipped, and `pre-commit run --all-files` passes.
 
-1. **Configuration and tests, no version bump.**
-   DC-4, CL-3, ARC-4, DUP-5 and the test and script parts of CL-1.
-   CL-5's configuration can land here, with its `noqa` comments in `src/` waiting for group 3.
+This section was corrected on 2026-12-09.
+It first placed DC-4, CL-3 and the configuration of CL-5 in group 1, as needing no version bump.
+All three edit `pyproject.toml`, which `AGENTS.md` and the Version Check workflow treat like a change under `src/`.
+CL-5 cannot be split either: once the rule is off, `RUF100` reports its `noqa` comments, so they go in the same change.
+The three are now in group 3.
+
+1. **Tests and one script, no version bump.**
+   ARC-4, DUP-5 and CL-1.
    Verify with `pre-commit run --all-files` and `python -m pytest -q`.
+   Applied on 2026-12-09 at 23a5b1c, where the baseline was 84 passed, 1 skipped.
+   Afterwards it is 85 passed, 1 skipped, the added one being ARC-4's test, and the hooks pass.
 2. **Workflows and scripts, no version bump.**
    ARC-6 and the two central workflows of CL-4.
    Verify with the commands under ARC-6 and the first check in the Appendix, then watch one run of each workflow.
-3. **Everything under `src/`, in one release.**
+3. **Everything under `src/` and in `pyproject.toml`, in one release.**
    DC-1, DC-2, DC-3, then CON-1, CON-2, DUP-1, DUP-3 and DUP-4, then ARC-1, ARC-2, ARC-3 and ARC-5, then DUP-2 and CL-2, with the template's line of CL-4.
+   With them DC-4, CL-3 and CL-5, whose `noqa` comments are removed in the same change.
+   The `check-dependabot` hook of DC-4 stays until NV-2 is decided, as the requester chose.
    This needs one version bump and one changelog entry, and it starts new capsules for every Dandiset.
    It is best carried by the next release that changes behavior anyway.
    Verify with `python -m pytest -q`, the hash under ARC-1, and a regenerated `tests/expected_output/` whose diff shows only the README sentence and the `validate.yml` line.
 
 Not scheduled: the eleven items under Needs verification, each of which waits for a decision.
+
+Since the review, `main` has moved to 23a5b1c, which changed `src/`.
+The line numbers of the remaining findings are those of d78cd9f, so each needs a fresh look at its location before it is applied.
 
 ## Not changed (deliberately)
 

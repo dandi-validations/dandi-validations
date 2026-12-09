@@ -1,3 +1,4 @@
+import ast
 import json
 import pathlib
 import tomllib
@@ -138,6 +139,18 @@ def test_pipeline_pins_match_the_locked_image() -> None:
     assert dandi["git"] == pipeline.dandi_cli_repository
     assert dandi["rev"] == pipeline.dandi_cli_commit
     assert json.loads(PIPELINE_FILE_PATH.read_text())["container"]["image"].endswith("/dandi-validation")
+
+
+@pytest.mark.ai_generated
+def test_image_reports_the_validators_of_the_version_code() -> None:
+    """Check that the image's versions script lists the packages that make up a version code."""
+    script = ast.parse((CONTAINER_DIRECTORY / "dandi-validation-versions").read_text())
+    validators = next(
+        ast.literal_eval(node.value)
+        for node in script.body
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "VALIDATORS"
+    )
+    assert validators == tuple(VALIDATOR_CODES)
 
 
 @pytest.mark.ai_generated
