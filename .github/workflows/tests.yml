@@ -6,6 +6,8 @@ on:
       - main
   pull_request:
   workflow_dispatch:
+  # Daily tests runs both jobs every day.
+  workflow_call:
 
 permissions:
   contents: read

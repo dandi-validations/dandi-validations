@@ -19,6 +19,8 @@ The overview is in the [README](../README.md).
 4. [Optional] Manually run **Make all repositories**, then **Dispatch all validations**, to make and validate the repository of every Dandiset.
    Dispatch all validations only reaches repositories that exist, so it validates nothing for a Dandiset until its repository is made.
    Each takes a `limit`, which keeps the first that many in order of Dandiset ID, so raising it over a few runs rolls out in stages.
+5. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** sends its email with.
+   Without them, a failed daily run is only marked as failed on GitHub.
 
 ## Command line
 
@@ -49,7 +51,10 @@ Rendering fails if a variable has no value, so wrap GitHub Actions expressions (
 A pull request that changes `src/` or `pyproject.toml` must bump the version in `pyproject.toml`, which the **Version Check** workflow enforces.
 Each capsule's `dataset_description.json` records that version, with the commit, as the version of this code that formed it.
 The version also ends the name of each capsule's branch and directory (`vX.Y.Z`), so a new version validates every Dandiset again in new capsules.
-Its [pre-commit](https://pre-commit.com) hooks run black, ruff, numpydoc validation, mypy, codespell, shellcheck, sentence-lines and the workflow schema checks:
+The **Tests** workflow runs the unit tests, and one job end to end, on every pull request and on every push to `main`.
+**Daily tests** runs both every day at 12:00 UTC, and emails when either fails.
+Between pull requests, that is what notices a new release of the BIDS validator that rejects the layout of the Dandiset repositories, or a change on S3 that breaks a run.
+The [pre-commit](https://pre-commit.com) hooks run black, ruff, numpydoc validation, mypy, codespell, shellcheck, sentence-lines and the workflow schema checks:
 
 ```bash
 pip install pre-commit

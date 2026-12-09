@@ -104,19 +104,20 @@ def git(*arguments):
 
 
 name = f"pipeline-dandi+validate_tag-{tag}"
-submodule_path = f"capsules/{name}"
+submodule_path = f"derivatives/{name}"
 # main: the derivative dataset, the capsule's submodule pinned to its branch, and a second one in
-# latest/, pinned to the run that succeeded.
+# derivatives/latest/, pinned to the run that succeeded.
 pinned = ["160000", "commit", git("rev-parse", tag).strip()]
 assert git("ls-tree", "main", submodule_path).split()[:3] == pinned
-assert git("ls-tree", "main", f"latest/{name}").split()[:3] == pinned
+assert git("ls-tree", "main", f"derivatives/latest/{name}").split()[:3] == pinned
 assert f"branch = {tag}" in git("show", "main:.gitmodules")
 assert json.loads(git("show", "main:dataset_description.json"))["DatasetType"] == "derivative"
 # The branch named by the capsule's tag: the capsule at its root (a study dataset), its image's
 # registration and its run record.
 files = set(git("ls-tree", "-r", "--name-only", tag).split())
 dataset = f"sourcedata/{dandiset_id}"
-assert {"envs/dandi-validation/image", "code/submit.sh", "sourcedata/assets.jsonld", f"{dataset}/dandiset.yaml"} <= files
+assert {"code/envs/dandi-validation/image", "code/submit.sh"} <= files
+assert {"sourcedata/assets.jsonld", f"{dataset}/dandiset.yaml"} <= files
 assert {"derivatives/validation.jsonl", "derivatives/validation_summary.txt"} <= files
 assert {"logs/duct_info.json", "logs/container_versions.json", "logs/run.json", "logs/submit.log"} <= files
 assert not any(path.startswith("pipeline-") for path in files), files

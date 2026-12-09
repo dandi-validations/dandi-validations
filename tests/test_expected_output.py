@@ -8,7 +8,7 @@ run against local stand-ins for GitHub. See tests/README.md.
 
 To regenerate the expected output after an intended change, run these tests with
 ``DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1`` and review the diff. Only the test that runs
-the container writes ``logs/``, ``derivatives/`` and ``envs/``.
+the container writes ``logs/``, ``derivatives/`` and ``code/envs/``.
 """
 
 import difflib
@@ -25,7 +25,15 @@ import pytest
 
 from dandi_validations import load_pipeline, run_job
 
-from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, TESTS_DIRECTORY, World, git
+from .conftest import (
+    EXAMPLE_DANDISET_ID,
+    EXAMPLE_MANIFEST_DIRECTORY,
+    NOW,
+    TESTS_DIRECTORY,
+    World,
+    git,
+    validate_bids,
+)
 
 EXPECTED_OUTPUT_DIRECTORY = TESTS_DIRECTORY / "expected_output"
 IMAGE_CACHE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_CACHE"
@@ -36,8 +44,9 @@ REGENERATE = os.environ.get("DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT") == "
 
 # What the run writes into a claimed capsule, and main's second submodule for it once it succeeds.
 # Then what it changes: `datalad containers-add` registers the image in the capsule's DataLad
-# configuration, and main's .gitmodules names the submodule in latest/.
-RUN_OUTPUTS = ("logs/", "derivatives/", "envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/", "latest/")
+# configuration, and main's .gitmodules names the submodule in derivatives/latest/.
+CAPSULE_RUN_OUTPUTS = ("logs/", "derivatives/", "code/envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/")
+MAIN_RUN_OUTPUTS = ("derivatives/latest/",)
 CHANGED_BY_RUN = (".datalad/config", ".gitmodules")
 # These logs hold progress output and samples taken while the run goes. Their expected copies show
 # one run, and only their presence is checked.
@@ -73,7 +82,9 @@ _CAPSULE_PATH_RE = re.compile(rf'"[^"\s]*?/(intermediate/|sourcedata/(?={EXAMPLE
 _ANNEX_OBJECT_RE = re.compile(r"\.git/annex/objects/\S+")
 # Only the image's key depends on how it was built. The Dandiset's files and manifest have theirs
 # from the frozen example, so sourcedata/ shows them as they are.
-IMAGE_DIRECTORY = "envs/"
+IMAGE_DIRECTORY = "code/envs/"
+# How the expected output shows a submodule, which names the branch it pins.
+_SUBMODULE_RE = re.compile(r"Subproject commit <head of branch (?P<branch>\S+)>\n")
 
 
 def labels(world: World, /) -> dict[str, str]:
@@ -172,6 +183,12 @@ def _branch_path(relative: pathlib.Path, /) -> str:
     return pathlib.PurePosixPath(*relative.parts[1:]).as_posix()
 
 
+def _is_run_output(relative: pathlib.Path, /) -> bool:
+    # main and the capsule each hold a derivatives/, for the capsules and for the results.
+    run_outputs = MAIN_RUN_OUTPUTS if relative.parts[0] == "main" else CAPSULE_RUN_OUTPUTS
+    return _branch_path(relative).startswith(run_outputs)
+
+
 def _regenerate(*, actual: pathlib.Path, expected: pathlib.Path, claimed: bool) -> None:
     if not claimed:
         if expected.exists():
@@ -221,7 +238,7 @@ def assert_matches_expected(*, actual: pathlib.Path, expected: pathlib.Path, cla
     actual_files = {path.relative_to(actual) for path in actual.rglob("*") if path.is_file()}
     expected_files = {path.relative_to(expected) for path in expected.rglob("*") if path.is_file()}
     if claimed:
-        expected_files = {path for path in expected_files if not _branch_path(path).startswith(RUN_OUTPUTS)}
+        expected_files = {path for path in expected_files if not _is_run_output(path)}
     assert actual_files == expected_files, (
         f"File trees differ.\nMissing: {sorted(map(str, expected_files - actual_files))}\n"
         f"Unexpected: {sorted(map(str, actual_files - expected_files))}"
@@ -241,6 +258,44 @@ def assert_matches_expected(*, actual: pathlib.Path, expected: pathlib.Path, cla
 def _materialize_branches(*, world: World, names: dict[str, str], destination: pathlib.Path) -> None:
     for branch in ("main", load_pipeline().tag):
         materialize(repository=world.repository, ref=branch, destination=destination / branch, names=names)
+
+
+def check_out(*, expected: pathlib.Path, destination: pathlib.Path) -> list[str]:
+    """
+    Lay the expected output out as a clone of main with every submodule checked out.
+
+    The expected output shows each submodule as a file that names the branch it pins. Each becomes
+    a copy of that branch's directory.
+
+    Returns
+    -------
+    list[str]
+        The paths of the submodules, in the clone.
+
+    """
+    shutil.copytree(expected / "main", destination)
+    submodules = []
+    for path in sorted(path for path in destination.rglob("*") if path.is_file()):
+        match = _SUBMODULE_RE.fullmatch(path.read_text())
+        if match is None:
+            continue
+        path.unlink()
+        shutil.copytree(expected / match["branch"], path)
+        submodules.append(path.relative_to(destination).as_posix())
+    return submodules
+
+
+@pytest.mark.ai_generated
+def test_expected_output_is_a_valid_bids_dataset(tmp_path: pathlib.Path) -> None:
+    clone = tmp_path / EXAMPLE_DANDISET_ID
+    submodules = check_out(expected=EXPECTED_OUTPUT_DIRECTORY, destination=clone)
+    (tag,) = (branch.name for branch in EXPECTED_OUTPUT_DIRECTORY.iterdir() if branch.name != "main")
+    capsule = f"derivatives/pipeline-dandi+validate_tag-{tag}"
+    assert submodules == [f"derivatives/latest/pipeline-dandi+validate_tag-{tag}", capsule]
+
+    # main, and its capsule as a derivative of it. The capsule's second submodule, in
+    # derivatives/latest/, is a level too deep for the validator to take it for another dataset.
+    assert validate_bids(clone) == {"/": [], f"/{capsule}/": []}
 
 
 @pytest.mark.ai_generated

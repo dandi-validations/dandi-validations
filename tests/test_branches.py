@@ -32,7 +32,7 @@ from dandi_validations import (
     sync_repository,
 )
 
-from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, World, git
+from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, World, git, validate_bids
 
 REPOSITORY_URL = f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}"
 # The tag of a capsule formed before version 0.6.0, which joined its entries with "-".
@@ -79,7 +79,7 @@ def _fresh_clone(*, tmp_path: pathlib.Path, branch: str) -> pathlib.Path:
 def _add_image(*, capsule: Capsule, content: bytes) -> pathlib.Path:
     """Register a stand-in image in a capsule, as ``datalad containers-add`` does, and return its path."""
     name = load_pipeline().container_name
-    image = pathlib.Path("envs") / name / "image"
+    image = capsule.environments_directory.relative_to(capsule.path) / name / "image"
     (capsule.path / image).parent.mkdir(parents=True)
     (capsule.path / image).write_bytes(content)
     git("annex", "add", "--quiet", str(image), cwd=capsule.path)
@@ -124,9 +124,9 @@ def _fail(*, runner: pathlib.Path, capsule: Capsule) -> None:
 
 
 def _latest(repository: pathlib.Path, /) -> dict[str, str]:
-    """Read the commit each submodule in main's latest/ pins, by the submodule's path."""
+    """Read the commit each submodule in main's derivatives/latest/ pins, by the submodule's path."""
     pinned = {}
-    for entry in git("ls-tree", "main", "latest/", cwd=repository).splitlines():
+    for entry in git("ls-tree", "main", "derivatives/latest/", cwd=repository).splitlines():
         information, path = entry.split("\t")
         mode, _, commit = information.split(" ")
         assert mode == "160000"
@@ -363,10 +363,10 @@ def test_deleted_branches_lose_their_submodule_and_latest(world: World) -> None:
         branches=capsule_branches(main_root=world.runner, remote="origin"),
         pipeline=capsule.pipeline,
     )
-    assert removed == [capsule.name, f"latest/{capsule.name}"]
+    assert removed == [capsule.name, f"derivatives/latest/{capsule.name}"]
     assert not (world.runner / ".gitmodules").exists()
     staged = git("diff", "--cached", "--name-only", cwd=world.runner).split()
-    assert {".gitmodules", capsule.submodule_path, f"latest/{capsule.name}"} <= set(staged)
+    assert {".gitmodules", capsule.submodule_path, f"derivatives/latest/{capsule.name}"} <= set(staged)
 
 
 @pytest.mark.ai_generated
@@ -380,10 +380,10 @@ def test_latest_points_at_the_newest_successful_capsule(
     assert _latest(world.repository) == {}
 
     _succeed(runner=world.runner, capsule=older)
-    older_latest = {f"latest/{older.name}": _head(world=world, capsule=older)}
+    older_latest = {f"derivatives/latest/{older.name}": _head(world=world, capsule=older)}
     assert _latest(world.repository) == older_latest
 
-    # A newer version's capsule takes latest/ only once a run of it succeeds.
+    # A newer version's capsule takes derivatives/latest/ only once a run of it succeeds.
     newer_pipeline = dataclasses.replace(load_pipeline(), codebase_version="99.0.0")
     monkeypatch.setattr("dandi_validations._capsule.load_pipeline", lambda: newer_pipeline)
     assert _claim(runner=world.runner) == 0
@@ -393,7 +393,7 @@ def test_latest_points_at_the_newest_successful_capsule(
     assert _latest(world.repository) == older_latest
     assert _claim(runner=world.runner) == 0
     _succeed(runner=world.runner, capsule=newer)
-    newer_latest = {f"latest/{newer.name}": _head(world=world, capsule=newer)}
+    newer_latest = {f"derivatives/latest/{newer.name}": _head(world=world, capsule=newer)}
     assert _latest(world.repository) == newer_latest
 
     # An older version's run never takes it back.
@@ -402,16 +402,17 @@ def test_latest_points_at_the_newest_successful_capsule(
 
     # Its submodule is named by its path and follows the capsule's branch, and the older one's is gone.
     gitmodules = git("show", "main:.gitmodules", cwd=world.repository)
-    section = f'[submodule "latest/{newer.name}"]\n\tpath = latest/{newer.name}\n\turl = {REPOSITORY_URL}\n'
+    latest = f"derivatives/latest/{newer.name}"
+    section = f'[submodule "{latest}"]\n\tpath = {latest}\n\turl = {REPOSITORY_URL}\n'
     assert section + f"\tbranch = {newer.tag}\n" in gitmodules
-    assert f"latest/{older.name}" not in gitmodules
+    assert f"derivatives/latest/{older.name}" not in gitmodules
 
-    # A reader gets the latest results from latest/ alone, without cloning capsules/.
+    # A reader gets the latest results from derivatives/latest/ alone, without cloning the capsules beside it.
     reader = tmp_path / "reader"
     git("clone", "--quiet", REPOSITORY_URL, str(reader), cwd=tmp_path)
-    git("submodule", "update", "--quiet", "--init", "latest", cwd=reader)
-    assert [path.name for path in (reader / "latest").iterdir()] == [newer.name]
-    assert (reader / "latest" / newer.name / "derivatives" / "validation.jsonl").is_file()
+    git("submodule", "update", "--quiet", "--init", "derivatives/latest", cwd=reader)
+    assert [path.name for path in (reader / "derivatives" / "latest").iterdir()] == [newer.name]
+    assert (reader / latest / "derivatives" / "validation.jsonl").is_file()
     assert list((reader / newer.submodule_path).iterdir()) == []
 
 
@@ -420,7 +421,7 @@ def test_latest_stays_at_the_run_that_succeeded(world: World, tmp_path: pathlib.
     _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     _succeed(runner=world.runner, capsule=capsule)
-    succeeded = {f"latest/{capsule.name}": _head(world=world, capsule=capsule)}
+    succeeded = {f"derivatives/latest/{capsule.name}": _head(world=world, capsule=capsule)}
 
     # The capsule's next run replaces its contents, and its own submodule follows it at once.
     changed_manifest = _changed_manifest(tmp_path)
@@ -433,52 +434,100 @@ def test_latest_stays_at_the_run_that_succeeded(world: World, tmp_path: pathlib.
 
     assert _claim(runner=world.runner, manifest_directory=changed_manifest) == 0
     _succeed(runner=world.runner, capsule=capsule)
-    assert _latest(world.repository) == {f"latest/{capsule.name}": _head(world=world, capsule=capsule)}
+    assert _latest(world.repository) == {f"derivatives/latest/{capsule.name}": _head(world=world, capsule=capsule)}
     assert _latest(world.repository) != succeeded
 
 
+def _hold_capsules_in(*, world: World, capsules: list[Capsule], directory: str) -> None:
+    """Lay main out as repositories formed before derivatives/ were, with each capsule's submodule elsewhere."""
+    commit = remote_heads(root=world.runner, remote="origin")[capsules[0].tag]
+    git("update-index", "--force-remove", capsules[0].submodule_path, cwd=world.runner)
+    for legacy in capsules:
+        path = f"{directory}/{legacy.name}" if directory else legacy.name
+        for key, value in (("path", path), ("url", REPOSITORY_URL), ("branch", legacy.tag)):
+            git("config", "-f", ".gitmodules", f"submodule.{legacy.name}.{key}", value, cwd=world.runner)
+        git("update-index", "--add", "--cacheinfo", f"160000,{commit},{path}", cwd=world.runner)
+    git("add", ".gitmodules", cwd=world.runner)
+
+
+def _hold_latest_in_a_directory(*, world: World, capsule: Capsule) -> None:
+    """Lay main out as repositories formed before derivatives/latest/ were, with latest/ at main's root."""
+    current, legacy = f"submodule.derivatives/latest/{capsule.name}", f"submodule.latest/{capsule.name}"
+    commit = git("ls-files", "--stage", "--", f"derivatives/latest/{capsule.name}", cwd=world.runner).split()[1]
+    git("config", "-f", ".gitmodules", "--rename-section", current, legacy, cwd=world.runner)
+    git("config", "-f", ".gitmodules", f"{legacy}.path", f"latest/{capsule.name}", cwd=world.runner)
+    git("update-index", "--force-remove", f"derivatives/latest/{capsule.name}", cwd=world.runner)
+    git("update-index", "--add", "--cacheinfo", f"160000,{commit},latest/{capsule.name}", cwd=world.runner)
+    git("add", ".gitmodules", cwd=world.runner)
+
+
+def _hold_latest_as_a_symbolic_link(*, world: World, capsule: Capsule, directory: str) -> None:
+    """Lay main out as the first repositories with a latest were, with a symbolic link to the capsule's path."""
+    current = f"derivatives/latest/{capsule.name}"
+    git("config", "-f", ".gitmodules", "--remove-section", f"submodule.{current}", cwd=world.runner)
+    git("update-index", "--force-remove", current, cwd=world.runner)
+    (world.runner / "latest").symlink_to(f"{directory}/{capsule.name}")
+    git("add", ".gitmodules", "latest", cwd=world.runner)
+
+
 @pytest.mark.ai_generated
-def test_a_latest_that_is_a_symbolic_link_becomes_a_submodule(world: World, tmp_path: pathlib.Path) -> None:
+@pytest.mark.parametrize("latest", ["directory", "symbolic link"])
+def test_capsules_and_latest_at_mains_root_move_into_derivatives(
+    world: World,
+    tmp_path: pathlib.Path,
+    latest: str,
+) -> None:
     _claim(runner=world.runner)
     capsule = _capsule(world.runner)
+    older = dataclasses.replace(capsule, tag=LEGACY_TAG)
+    git("push", "--quiet", "origin", f"{capsule.tag}:refs/heads/{older.tag}", cwd=world.runner)
     _succeed(runner=world.runner, capsule=capsule)
     pinned = _latest(world.repository)
 
-    # Lay main out as repositories formed before latest/ held a submodule, with latest a symbolic
-    # link to the capsule's path.
-    latest = f"latest/{capsule.name}"
-    git("config", "-f", ".gitmodules", "--remove-section", f"submodule.{latest}", cwd=world.runner)
-    git("update-index", "--force-remove", latest, cwd=world.runner)
-    shutil.rmtree(world.runner / "latest")
-    (world.runner / "latest").symlink_to(capsule.submodule_path)
-    git("add", ".gitmodules", "latest", cwd=world.runner)
-    git("commit", "--quiet", "-m", "Link latest to the capsule's path", cwd=world.runner)
+    # Lay main out as repositories formed before version 0.8.0 were, with capsules/ and latest at its root.
+    _hold_capsules_in(world=world, capsules=[capsule, older], directory="capsules")
+    if latest == "directory":
+        _hold_latest_in_a_directory(world=world, capsule=capsule)
+    else:
+        _hold_latest_as_a_symbolic_link(world=world, capsule=capsule, directory="capsules")
+    git("commit", "--quiet", "-m", "Hold the capsules in capsules/ and latest at main's root", cwd=world.runner)
     git("push", "--quiet", "origin", "main", cwd=world.runner)
-    assert git("ls-tree", "main", "latest", cwd=world.repository).split()[0] == "120000"
+    legacy_tree = set(git("ls-tree", "-r", "--name-only", "main", cwd=world.repository).split())
+    assert {f"capsules/{capsule.name}", f"capsules/{older.name}"} <= legacy_tree
+    assert _latest(world.repository) == {}
 
-    # The next job turns it into the submodule, whether or not its own run succeeds.
+    # Until they move, collect still reads them through main's submodules, and latest is not another capsule.
+    collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
+    assert len((tmp_path / "records" / "capsules.tsv").read_text().splitlines()) == 3
+
+    # The next job moves them, whether or not its own run succeeds.
     other = _clone(world=world, name="other-runner")
     assert _claim(runner=other, manifest_directory=_changed_manifest(tmp_path)) == 0
+    tree = set(git("ls-tree", "-r", "--name-only", "main", cwd=world.repository).split())
+    assert {capsule.submodule_path, older.submodule_path} <= tree
+    assert [path for path in tree if path.startswith(("capsules", "latest"))] == []
     assert _latest(world.repository) == pinned
-    assert f'[submodule "{latest}"]' in git("show", "main:.gitmodules", cwd=world.repository)
+    gitmodules = git("show", "main:.gitmodules", cwd=world.repository)
+    assert f'[submodule "{older.name}"]' in gitmodules
+    assert f"path = {older.submodule_path}" in gitmodules
+    assert f'[submodule "derivatives/latest/{capsule.name}"]' in gitmodules
+    assert "path = capsules/" not in gitmodules
+    assert "path = latest/" not in gitmodules
+    # Nothing is left behind in the clone, which git could then no longer rebase.
     assert git("status", "--porcelain", "--untracked-files=no", cwd=other) == ""
+    assert not (other / "capsules").exists()
+    assert not (other / "latest").exists()
 
 
 @pytest.mark.ai_generated
-def test_submodules_at_mains_root_move_into_capsules(world: World, tmp_path: pathlib.Path) -> None:
+def test_submodules_at_mains_root_move_into_derivatives(world: World, tmp_path: pathlib.Path) -> None:
     _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     older = dataclasses.replace(capsule, tag=LEGACY_TAG)
     git("push", "--quiet", "origin", f"{capsule.tag}:refs/heads/{older.tag}", cwd=world.runner)
 
-    # Lay main out as repositories formed before capsules/ were, with each submodule at its root.
-    commit = remote_heads(root=world.runner, remote="origin")[capsule.tag]
-    git("update-index", "--force-remove", capsule.submodule_path, cwd=world.runner)
-    for legacy in (capsule, older):
-        for key, value in (("path", legacy.name), ("url", REPOSITORY_URL), ("branch", legacy.tag)):
-            git("config", "-f", ".gitmodules", f"submodule.{legacy.name}.{key}", value, cwd=world.runner)
-        git("update-index", "--add", "--cacheinfo", f"160000,{commit},{legacy.name}", cwd=world.runner)
-    git("add", ".gitmodules", cwd=world.runner)
+    # Lay main out as the first repositories were, with each submodule at its root.
+    _hold_capsules_in(world=world, capsules=[capsule, older], directory="")
     git("commit", "--quiet", "-m", "Hold the capsules at main's root", cwd=world.runner)
     git("push", "--quiet", "origin", "main", cwd=world.runner)
 
@@ -486,13 +535,15 @@ def test_submodules_at_mains_root_move_into_capsules(world: World, tmp_path: pat
     collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
     assert len((tmp_path / "records" / "capsules.tsv").read_text().splitlines()) == 3
 
-    assert _claim(runner=_clone(world=world, name="other-runner")) == 0
+    other = _clone(world=world, name="other-runner")
+    assert _claim(runner=other) == 0
     tree = set(git("ls-tree", "-r", "--name-only", "main", cwd=world.repository).split())
     assert {capsule.submodule_path, older.submodule_path} <= tree
     assert {capsule.name, older.name}.isdisjoint(tree)
     gitmodules = git("show", "main:.gitmodules", cwd=world.repository)
     assert f'[submodule "{older.name}"]' in gitmodules
     assert f"path = {older.submodule_path}" in gitmodules
+    assert git("status", "--porcelain", "--untracked-files=no", cwd=other) == ""
 
 
 @pytest.mark.ai_generated
@@ -525,11 +576,30 @@ def test_collect_reads_capsules_through_mains_submodules(world: World, tmp_path:
     assert json.loads((tmp_path / "records" / "capsules.json").read_text())["status"]["Levels"]
     assert [path.name for path in written] == ["capsules.tsv", "capsules.json"]
 
-    # The capsule's second submodule, in latest/, is not another capsule.
+    # The capsule's second submodule, in derivatives/latest/, is not another capsule.
     _succeed(runner=world.runner, capsule=capsule)
     assert _latest(world.repository) != {}
     collect(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "successful")
     assert len((tmp_path / "successful" / "capsules.tsv").read_text().splitlines()) == 2
+
+
+@pytest.mark.ai_generated
+def test_the_repository_and_its_capsules_are_valid_bids_datasets(world: World, tmp_path: pathlib.Path) -> None:
+    _claim(runner=world.runner)
+    capsule = _capsule(world.runner)
+    _add_image(capsule=capsule, content=b"the image")
+    capsule.logs_directory.mkdir()
+    (capsule.logs_directory / "run.json").write_text("{}\n")
+    _succeed(runner=world.runner, capsule=capsule)
+
+    # As anyone gets the repository from GitHub, with every capsule and without annexed content.
+    reader = tmp_path / "reader"
+    subprocess.run(["git", "clone", "--quiet", "--recurse-submodules", REPOSITORY_URL, str(reader)], check=True)
+    assert (reader / capsule.submodule_path / "code" / "envs").is_dir()
+
+    # The validator also validates each dataset directly under derivatives/, which are the capsules.
+    # It finds none in derivatives/latest/, which holds a capsule a level deeper.
+    assert validate_bids(reader) == {"/": [], f"/{capsule.submodule_path}/": []}
 
 
 @pytest.mark.ai_generated
