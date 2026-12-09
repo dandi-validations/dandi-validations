@@ -21,6 +21,7 @@ from ._branches import (
     publish_capsule,
     register_image_url,
     register_submodule,
+    relink_latest,
     relocate_submodules,
     remote_heads,
     remote_url,
@@ -107,7 +108,7 @@ def run_job(  # noqa: PLR0913
 
     The capsule's branch is checked out (or started) as a worktree of this clone, and its run is
     committed to it. Main's submodule for it is pinned to the result, both when the run is claimed
-    and when it is recorded, and main's ``latest`` points at it once a run of it succeeds. The
+    and when it is recorded, and main's ``latest/`` is pinned to it once a run of it succeeds. The
     capsule's ``sourcedata/`` holds the Dandiset's manifest, the run's input, whose S3 URL is
     recorded in the git-annex branch when the run is claimed. The run mints the dataset it
     validates from it, as one of its outputs, and records each file's S3 URL there too. After the
@@ -250,8 +251,9 @@ def commit_and_publish(  # noqa: PLR0913
     """
     Commit a capsule's branch, then pin main's submodule for it.
 
-    Submodules that main still holds at its root move into ``capsules/``. When the capsule's latest
-    run succeeded, main's ``latest`` points at it, unless it points at a newer capsule. With
+    Submodules that main still holds at its root move into ``capsules/``, and a ``latest`` that is
+    still a symbolic link becomes a directory holding a submodule. When the capsule's latest run
+    succeeded, main's ``latest/`` is pinned to it, unless it holds a newer capsule. With
     ``push_to``, the git-annex branch is pushed after both branches, once it records anything.
 
     Parameters
@@ -272,6 +274,7 @@ def commit_and_publish(  # noqa: PLR0913
     """
     commit_capsule(capsule=capsule, paths=paths, message=message)
     relocate_submodules(main_root)
+    relink_latest(main_root)
     if push_to:
         commit = publish_capsule(main_root=main_root, capsule=capsule, remote=push_to)
         url = remote_url(root=main_root, remote=push_to)
@@ -283,9 +286,10 @@ def commit_and_publish(  # noqa: PLR0913
     else:
         commit = run(command=["git", "rev-parse", f"refs/heads/{capsule.tag}"], cwd=main_root).stdout.strip()
         url = remote_url(root=main_root, remote="origin")
-    register_submodule(main_root=main_root, capsule=capsule, url=url or f"./{capsule.name}", commit=commit)
+    url = url or f"./{capsule.name}"
+    register_submodule(main_root=main_root, capsule=capsule, url=url, commit=commit)
     if capsule_status(capsule.path) == "successful":
-        point_latest(main_root=main_root, capsule=capsule)
+        point_latest(main_root=main_root, capsule=capsule, url=url, commit=commit)
     commit_main(main_root=main_root, paths=[], message=message)
     if push_to:
         push(root=main_root, remote=push_to, branch=branch)

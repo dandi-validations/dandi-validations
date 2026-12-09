@@ -11,7 +11,7 @@ import pathlib
 import subprocess
 import tempfile
 
-from ._capsule import CAPSULE_NAME_RE
+from ._capsule import CAPSULE_NAME_RE, LATEST
 from ._capsule_table import capsule_row, capsule_table_bytes, capsule_table_sidecar_bytes
 from ._globals import ORGANIZATION
 
@@ -80,7 +80,8 @@ def collect_repository(
     capsules = []
     for path, branch in sorted(_submodule_branches(main).items()):
         destination = main / path
-        if not CAPSULE_NAME_RE.fullmatch(destination.name):
+        # latest/ holds a second submodule for a capsule that capsules/ holds too.
+        if path.startswith(f"{LATEST}/") or not CAPSULE_NAME_RE.fullmatch(destination.name):
             continue
         if destination.exists():
             # git leaves an empty directory for an uninitialized submodule.

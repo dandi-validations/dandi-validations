@@ -22,8 +22,10 @@ once for all of them.
 
 ``main`` holds one git submodule ``capsules/pipeline-dandi+validate_tag-<tag>`` per capsule branch.
 Each points at the same repository and branch, pinned to the branch's latest commit. A branch that
-is deleted loses its submodule. A capsule's path never changes. ``main`` also holds ``latest``, a
-symbolic link to the newest capsule that completed a validation, which only a successful run moves.
+is deleted loses its submodule. A capsule's path never changes. ``main`` also holds, in
+``latest/``, a second submodule for the newest capsule that completed a validation, named as the
+capsule is, from which GitHub opens the capsule. It is pinned to the commit of that run, and only a
+successful run moves it.
 """
 
 import logging
@@ -325,7 +327,14 @@ def publish_capsule(*, main_root: pathlib.Path, capsule: Capsule, remote: str) -
 
 def _registered_submodules(main_root: pathlib.Path, /) -> dict[str, dict[str, str]]:
     result = run(
-        command=["git", "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.(path|branch)$"],
+        command=[
+            "git",
+            "config",
+            "-f",
+            ".gitmodules",
+            "--get-regexp",
+            r"^submodule\..*\.(path|url|branch|datalad-id)$",
+        ],
         cwd=main_root,
         check=False,
     )
@@ -335,6 +344,28 @@ def _registered_submodules(main_root: pathlib.Path, /) -> dict[str, dict[str, st
         name, _, setting = key.removeprefix("submodule.").rpartition(".")
         submodules.setdefault(name, {})[setting] = value
     return submodules
+
+
+def _capsule_settings(*, capsule: Capsule, path: str, url: str) -> dict[str, str]:
+    settings = {"path": path, "url": url, "branch": capsule.tag}
+    dataset_id = run(
+        command=["git", "config", "-f", ".datalad/config", "--get", "datalad.dataset.id"],
+        cwd=capsule.path,
+        check=False,
+    ).stdout.strip()
+    if dataset_id:
+        settings["datalad-id"] = dataset_id
+    return settings
+
+
+def _pin_submodule(*, main_root: pathlib.Path, name: str, settings: dict[str, str], commit: str) -> None:
+    for key, value in settings.items():
+        run(command=["git", "config", "-f", ".gitmodules", f"submodule.{name}.{key}", value], cwd=main_root)
+    run(
+        command=["git", "update-index", "--add", "--cacheinfo", f"160000,{commit},{settings['path']}"],
+        cwd=main_root,
+    )
+    run(command=["git", "add", ".gitmodules"], cwd=main_root)
 
 
 def register_submodule(*, main_root: pathlib.Path, capsule: Capsule, url: str, commit: str) -> None:
@@ -353,21 +384,8 @@ def register_submodule(*, main_root: pathlib.Path, capsule: Capsule, url: str, c
         The commit to pin.
 
     """
-    name = capsule.name
-    for key, value in (("path", capsule.submodule_path), ("url", url), ("branch", capsule.tag)):
-        run(command=["git", "config", "-f", ".gitmodules", f"submodule.{name}.{key}", value], cwd=main_root)
-    dataset_id = run(
-        command=["git", "config", "-f", ".datalad/config", "--get", "datalad.dataset.id"],
-        cwd=capsule.path,
-        check=False,
-    ).stdout.strip()
-    if dataset_id:
-        run(command=["git", "config", "-f", ".gitmodules", f"submodule.{name}.datalad-id", dataset_id], cwd=main_root)
-    run(
-        command=["git", "update-index", "--add", "--cacheinfo", f"160000,{commit},{capsule.submodule_path}"],
-        cwd=main_root,
-    )
-    run(command=["git", "add", ".gitmodules"], cwd=main_root)
+    settings = _capsule_settings(capsule=capsule, path=capsule.submodule_path, url=url)
+    _pin_submodule(main_root=main_root, name=capsule.name, settings=settings, commit=commit)
 
 
 def relocate_submodules(main_root: pathlib.Path, /) -> list[str]:
@@ -416,18 +434,71 @@ def _codebase_release(tag: str, /) -> tuple[int, ...]:
     return tuple(int(part) for part in tag.rpartition("v")[2].split("."))
 
 
-def _latest_target(main_root: pathlib.Path, /) -> str | None:
-    link = main_root / LATEST
-    return link.readlink().as_posix() if link.is_symlink() else None
+def _latest_path(name: str, /) -> str:
+    return f"{LATEST}/{name}"
 
 
-def point_latest(*, main_root: pathlib.Path, capsule: Capsule) -> bool:
+def _latest_submodules(main_root: pathlib.Path, /) -> dict[str, dict[str, str]]:
+    prefix = f"{LATEST}/"
+    submodules = _registered_submodules(main_root)
+    return {name: settings for name, settings in submodules.items() if settings.get("path", "").startswith(prefix)}
+
+
+def _remove_submodule(*, main_root: pathlib.Path, name: str, path: str) -> None:
+    run(command=["git", "config", "-f", ".gitmodules", "--remove-section", f"submodule.{name}"], cwd=main_root)
+    run(command=["git", "update-index", "--force-remove", path], cwd=main_root)
+
+
+def _pin_latest(*, main_root: pathlib.Path, settings: dict[str, str], commit: str) -> None:
+    _pin_submodule(main_root=main_root, name=settings["path"], settings=settings, commit=commit)
+    # git reads a submodule without a directory as deleted, and then refuses to rebase main.
+    (main_root / settings["path"]).mkdir(parents=True, exist_ok=True)
+
+
+def relink_latest(main_root: pathlib.Path, /) -> bool:
     """
-    Point main's ``latest`` at a capsule that completed a validation, unless it points at a newer one.
+    Turn main's ``latest`` from a symbolic link into a directory that holds a submodule, as it now is.
 
-    Capsules are ordered by the version of dandi-validations that formed them, which every new
-    image also bumps. So a newer version's pending or failed capsule never hides the results of an
-    older one, and an older version's run never takes ``latest`` back.
+    Repositories formed before ``latest/`` held a submodule have ``latest`` as a symbolic link to a
+    capsule's path in ``capsules/``. That capsule gets its second submodule in ``latest/``, pinned
+    to the commit main pins for it.
+
+    Parameters
+    ----------
+    main_root : pathlib.Path
+        The root of the clone of main.
+
+    Returns
+    -------
+    bool
+        Whether ``latest`` was a symbolic link.
+
+    """
+    link = main_root / LATEST
+    if not link.is_symlink():
+        return False
+    target = link.readlink()
+    link.unlink()
+    run(command=["git", "update-index", "--force-remove", LATEST], cwd=main_root)
+    settings = next(
+        (entry for entry in _registered_submodules(main_root).values() if entry.get("path") == target.as_posix()),
+        None,
+    )
+    staged = run(command=["git", "ls-files", "--stage", "--", target.as_posix()], cwd=main_root).stdout.split()
+    if settings is not None and staged[:1] == ["160000"]:
+        _pin_latest(main_root=main_root, settings={**settings, "path": _latest_path(target.name)}, commit=staged[1])
+    return True
+
+
+def point_latest(*, main_root: pathlib.Path, capsule: Capsule, url: str, commit: str) -> bool:
+    """
+    Pin main's ``latest/`` to a capsule's run that completed a validation, unless it holds a newer capsule.
+
+    ``latest/`` holds a second submodule for the capsule, named as the capsule is, which GitHub
+    links to the capsule as it does those in ``capsules/``. Unlike theirs, its commit moves only
+    when a run succeeds, so a pending or failed run never hides the results before it. Capsules
+    are ordered by the version of dandi-validations that formed them, which every new image also
+    bumps, so an older version's run never takes ``latest/`` back.
 
     Parameters
     ----------
@@ -435,30 +506,32 @@ def point_latest(*, main_root: pathlib.Path, capsule: Capsule) -> bool:
         The root of the clone of main.
     capsule : Capsule
         The capsule, whose latest run succeeded.
+    url : str
+        The URL of the repository that holds the capsule's branch.
+    commit : str
+        The commit of that run.
 
     Returns
     -------
     bool
-        Whether ``latest`` changed.
+        Whether ``latest/`` holds the commit.
 
     """
-    target = _latest_target(main_root)
-    if target == capsule.submodule_path:
+    path = _latest_path(capsule.name)
+    held = _latest_submodules(main_root)
+    tags = [settings.get("branch", "") for settings in held.values()]
+    if any(is_capsule_tag(tag) and _codebase_release(tag) > _codebase_release(capsule.tag) for tag in tags):
         return False
-    match = CAPSULE_NAME_RE.fullmatch(pathlib.PurePosixPath(target).name) if target else None
-    if match and is_capsule_tag(match["tag"]) and _codebase_release(match["tag"]) > _codebase_release(capsule.tag):
-        return False
-    link = main_root / LATEST
-    if link.is_symlink() or link.exists():
-        link.unlink()
-    link.symlink_to(capsule.submodule_path)
-    run(command=["git", "add", "--", LATEST], cwd=main_root)
+    for name, settings in held.items():
+        if settings["path"] != path:
+            _remove_submodule(main_root=main_root, name=name, path=settings["path"])
+    _pin_latest(main_root=main_root, settings=_capsule_settings(capsule=capsule, path=path, url=url), commit=commit)
     return True
 
 
 def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: str) -> list[str]:
     """
-    Remove main's submodules whose branch no longer exists, and ``latest`` if it pointed at one.
+    Remove main's submodules whose branch no longer exists, that of ``latest/`` among them.
 
     Parameters
     ----------
@@ -476,15 +549,13 @@ def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: s
 
     """
     removed = []
-    removed_paths = set()
     for name, settings in _registered_submodules(main_root).items():
         branch, path = settings.get("branch", ""), settings.get("path", name)
-        if branch in branches or not is_capsule_tag(branch) or name != capsule_name(pipeline=pipeline, tag=branch):
+        capsule = capsule_name(pipeline=pipeline, tag=branch)
+        if branch in branches or not is_capsule_tag(branch) or name not in (capsule, _latest_path(capsule)):
             continue
-        run(command=["git", "config", "-f", ".gitmodules", "--remove-section", f"submodule.{name}"], cwd=main_root)
-        run(command=["git", "update-index", "--force-remove", path], cwd=main_root)
+        _remove_submodule(main_root=main_root, name=name, path=path)
         removed.append(name)
-        removed_paths.add(path)
     if removed:
         gitmodules = main_root / ".gitmodules"
         if gitmodules.exists() and not gitmodules.read_text().strip():
@@ -492,9 +563,6 @@ def prune_submodules(*, main_root: pathlib.Path, branches: set[str], pipeline: s
             gitmodules.unlink()
         else:
             run(command=["git", "add", ".gitmodules"], cwd=main_root)
-    if _latest_target(main_root) in removed_paths:
-        run(command=["git", "rm", "--quiet", "--cached", "--", LATEST], cwd=main_root)
-        (main_root / LATEST).unlink()
     return removed
 
 
