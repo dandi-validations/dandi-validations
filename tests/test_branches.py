@@ -32,10 +32,9 @@ from dandi_validations import (
     sync_repository,
 )
 
-from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, World, git
+from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, World, git, validate_bids
 
 REPOSITORY_URL = f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}"
-BIDS_VALIDATOR = "bids-validator-deno"
 # The tag of a capsule formed before version 0.6.0, which joined its entries with "-".
 LEGACY_TAG = "d0.82.0-s0.14.0-n0.7.2-p4.2.0-h6.2.0-b3.0.2-v0.5.0"
 
@@ -584,15 +583,8 @@ def test_collect_reads_capsules_through_mains_submodules(world: World, tmp_path:
     assert len((tmp_path / "successful" / "capsules.tsv").read_text().splitlines()) == 2
 
 
-def _bids_errors(report: dict, /) -> list[str]:
-    issues = report["issues"]["issues"]
-    return sorted(f"{issue['code']} {issue.get('location')}" for issue in issues if issue["severity"] == "error")
-
-
 @pytest.mark.ai_generated
 def test_the_repository_and_its_capsules_are_valid_bids_datasets(world: World, tmp_path: pathlib.Path) -> None:
-    if shutil.which(BIDS_VALIDATOR) is None:
-        pytest.skip(f"Needs {BIDS_VALIDATOR}, which the test extra installs.")
     _claim(runner=world.runner)
     capsule = _capsule(world.runner)
     _add_image(capsule=capsule, content=b"the image")
@@ -604,17 +596,10 @@ def test_the_repository_and_its_capsules_are_valid_bids_datasets(world: World, t
     reader = tmp_path / "reader"
     subprocess.run(["git", "clone", "--quiet", "--recurse-submodules", REPOSITORY_URL, str(reader)], check=True)
     assert (reader / capsule.submodule_path / "code" / "envs").is_dir()
-    report_file = tmp_path / "bids-validator.json"
-    command = [BIDS_VALIDATOR, str(reader), "--recursive", "--format", "json", "--outfile", str(report_file)]
-    subprocess.run(command, check=False, capture_output=True)
-    report = json.loads(report_file.read_text())
 
-    assert _bids_errors(report) == []
-    # With --recursive, the validator also validates each dataset directly under derivatives/, which
-    # are the capsules. It finds none in derivatives/latest/, which holds a capsule a level deeper.
-    capsules = report["derivativesSummary"]
-    assert [pathlib.PurePosixPath(path).name for path in capsules] == [capsule.name]
-    assert [_bids_errors(capsule_report) for capsule_report in capsules.values()] == [[]]
+    # The validator also validates each dataset directly under derivatives/, which are the capsules.
+    # It finds none in derivatives/latest/, which holds a capsule a level deeper.
+    assert validate_bids(reader) == {"/": [], f"/{capsule.submodule_path}/": []}
 
 
 @pytest.mark.ai_generated

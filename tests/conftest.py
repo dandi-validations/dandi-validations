@@ -4,6 +4,7 @@ import json
 import pathlib
 import shutil
 import subprocess
+import tempfile
 
 import pytest
 
@@ -15,6 +16,8 @@ DANDISET_YAML_URL = "https://dandiarchive.s3.amazonaws.com/dandisets/000123/draf
 TESTS_DIRECTORY = pathlib.Path(__file__).parent
 EXAMPLE_DANDISET_ID = "000006"
 EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DANDISET_ID
+
+BIDS_VALIDATOR = "bids-validator-deno"
 
 # Everything a job would read from its clock or its environment, fixed.
 NOW = datetime.datetime(2026, 11, 5, 20, 31, 5, tzinfo=datetime.UTC)
@@ -67,6 +70,34 @@ def make_asset(
         ],
         "digest": digest,
     }
+
+
+def validate_bids(dataset: pathlib.Path, /) -> dict[str, list[str]]:
+    """
+    Run the BIDS validator on a dataset, and on each dataset directly under its ``derivatives/``.
+
+    The test is skipped without the validator, which the ``test`` extra installs.
+
+    Returns
+    -------
+    dict[str, list[str]]
+        The errors of each dataset validated, by its path in the dataset, which is ``/`` for the
+        dataset itself. Warnings are left out.
+
+    """
+    if shutil.which(BIDS_VALIDATOR) is None:
+        pytest.skip(f"Needs {BIDS_VALIDATOR}, which the test extra installs.")
+    with tempfile.TemporaryDirectory() as directory:
+        report_file = pathlib.Path(directory) / "report.json"
+        command = [BIDS_VALIDATOR, str(dataset), "--recursive", "--format", "json", "--outfile", str(report_file)]
+        subprocess.run(command, check=False, capture_output=True)
+        report = json.loads(report_file.read_text())
+    reports = {"/": report, **report["derivativesSummary"]}
+    errors = {}
+    for location, dataset_report in reports.items():
+        issues = [issue for issue in dataset_report["issues"]["issues"] if issue["severity"] == "error"]
+        errors[location] = sorted(f"{issue['code']} {issue.get('location')}" for issue in issues)
+    return errors
 
 
 def git(*arguments: str, cwd: pathlib.Path) -> str:

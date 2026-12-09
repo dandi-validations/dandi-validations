@@ -20,12 +20,16 @@ It has one directory per branch:
     `dandi validate` writes the results in whatever order its workers finish, so they are compared sorted by file, then issue.
   - `sourcedata/` holds the run's input, the example's manifest (`assets.jsonld`), and in `000006/` the dataset the run mints from it: a link to the annexed key of each of the 6 files validated, and the example's `dandiset.yaml`, which the run downloads.
 
-[`test_expected_output.py`](test_expected_output.py) checks it with two tests.
-Both run offline against local stand-ins for github.com.
+[`test_expected_output.py`](test_expected_output.py) checks it with three tests.
+The first two run a job offline against local stand-ins for github.com, and compare what it makes with the expected output.
+The third checks the expected output itself.
 
 - `test_claimed_capsule_matches_expected_output` forms and claims the capsule without running it.
   The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `code/envs/` and `sourcedata/000006/` in the capsule, and `derivatives/latest/` in `main`. The run itself registers the image in the capsule's `.datalad/config`, and the submodule of `derivatives/latest/` in `main`'s `.gitmodules`, so those files are only checked to be there.
 - `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the image, so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which builds the image first.
+- `test_expected_output_is_a_valid_bids_dataset` lays the expected output out as a clone of `main` with its submodules checked out, and runs the BIDS validator on it (`bids-validator-deno --recursive`).
+  The validator must report no error for `main`, nor for the capsule in `derivatives/`.
+  It needs the validator, which the `test` extra installs, and is skipped without it.
 
 Files are shown as GitHub shows them:
 - submodules as a file holding `Subproject commit <commit>`
@@ -66,7 +70,7 @@ DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 bash scripts/e2e_local.sh 000006
 
 [`test_branches.py`](test_branches.py) checks, on the same example, how capsule branches and `main`'s submodules behave across jobs.
 It covers other runners, reruns, deleted branches, what `derivatives/latest/` holds, moving submodules and `latest` from where earlier versions held them into `derivatives/`, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
-It also runs the BIDS validator on the repository and on its capsule, which the `test` extra installs.
+It also runs the BIDS validator on a repository a job made, and on its capsule.
 It also checks that capsules record the URL of a manifest they share once between them.
 
 ## Unit tests

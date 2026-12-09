@@ -25,7 +25,15 @@ import pytest
 
 from dandi_validations import load_pipeline, run_job
 
-from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, TESTS_DIRECTORY, World, git
+from .conftest import (
+    EXAMPLE_DANDISET_ID,
+    EXAMPLE_MANIFEST_DIRECTORY,
+    NOW,
+    TESTS_DIRECTORY,
+    World,
+    git,
+    validate_bids,
+)
 
 EXPECTED_OUTPUT_DIRECTORY = TESTS_DIRECTORY / "expected_output"
 IMAGE_CACHE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_CACHE"
@@ -75,6 +83,8 @@ _ANNEX_OBJECT_RE = re.compile(r"\.git/annex/objects/\S+")
 # Only the image's key depends on how it was built. The Dandiset's files and manifest have theirs
 # from the frozen example, so sourcedata/ shows them as they are.
 IMAGE_DIRECTORY = "code/envs/"
+# How the expected output shows a submodule, which names the branch it pins.
+_SUBMODULE_RE = re.compile(r"Subproject commit <head of branch (?P<branch>\S+)>\n")
 
 
 def labels(world: World, /) -> dict[str, str]:
@@ -248,6 +258,44 @@ def assert_matches_expected(*, actual: pathlib.Path, expected: pathlib.Path, cla
 def _materialize_branches(*, world: World, names: dict[str, str], destination: pathlib.Path) -> None:
     for branch in ("main", load_pipeline().tag):
         materialize(repository=world.repository, ref=branch, destination=destination / branch, names=names)
+
+
+def check_out(*, expected: pathlib.Path, destination: pathlib.Path) -> list[str]:
+    """
+    Lay the expected output out as a clone of main with every submodule checked out.
+
+    The expected output shows each submodule as a file that names the branch it pins. Each becomes
+    a copy of that branch's directory.
+
+    Returns
+    -------
+    list[str]
+        The paths of the submodules, in the clone.
+
+    """
+    shutil.copytree(expected / "main", destination)
+    submodules = []
+    for path in sorted(path for path in destination.rglob("*") if path.is_file()):
+        match = _SUBMODULE_RE.fullmatch(path.read_text())
+        if match is None:
+            continue
+        path.unlink()
+        shutil.copytree(expected / match["branch"], path)
+        submodules.append(path.relative_to(destination).as_posix())
+    return submodules
+
+
+@pytest.mark.ai_generated
+def test_expected_output_is_a_valid_bids_dataset(tmp_path: pathlib.Path) -> None:
+    clone = tmp_path / EXAMPLE_DANDISET_ID
+    submodules = check_out(expected=EXPECTED_OUTPUT_DIRECTORY, destination=clone)
+    (tag,) = (branch.name for branch in EXPECTED_OUTPUT_DIRECTORY.iterdir() if branch.name != "main")
+    capsule = f"derivatives/pipeline-dandi+validate_tag-{tag}"
+    assert submodules == [f"derivatives/latest/pipeline-dandi+validate_tag-{tag}", capsule]
+
+    # main, and its capsule as a derivative of it. The capsule's second submodule, in
+    # derivatives/latest/, is a level too deep for the validator to take it for another dataset.
+    assert validate_bids(clone) == {"/": [], f"/{capsule}/": []}
 
 
 @pytest.mark.ai_generated
