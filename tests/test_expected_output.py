@@ -8,7 +8,7 @@ run against local stand-ins for GitHub. See tests/README.md.
 
 To regenerate the expected output after an intended change, run these tests with
 ``DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1`` and review the diff. Only the test that runs
-the container writes ``logs/``, ``derivatives/`` and ``envs/``.
+the container writes ``logs/``, ``derivatives/`` and ``code/envs/``.
 """
 
 import difflib
@@ -45,7 +45,7 @@ REGENERATE = os.environ.get("DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT") == "
 # What the run writes into a claimed capsule, and main's second submodule for it once it succeeds.
 # Then what it changes: `datalad containers-add` registers the image in the capsule's DataLad
 # configuration, and main's .gitmodules names the submodule in derivatives/latest/.
-CAPSULE_RUN_OUTPUTS = ("logs/", "derivatives/", "envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/")
+CAPSULE_RUN_OUTPUTS = ("logs/", "derivatives/", "code/envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/")
 MAIN_RUN_OUTPUTS = ("derivatives/latest/",)
 CHANGED_BY_RUN = (".datalad/config", ".gitmodules")
 # These logs hold progress output and samples taken while the run goes. Their expected copies show
@@ -82,7 +82,7 @@ _CAPSULE_PATH_RE = re.compile(rf'"[^"\s]*?/(intermediate/|sourcedata/(?={EXAMPLE
 _ANNEX_OBJECT_RE = re.compile(r"\.git/annex/objects/\S+")
 # Only the image's key depends on how it was built. The Dandiset's files and manifest have theirs
 # from the frozen example, so sourcedata/ shows them as they are.
-IMAGE_DIRECTORY = "envs/"
+IMAGE_DIRECTORY = "code/envs/"
 # How the expected output shows a submodule, which names the branch it pins.
 _SUBMODULE_RE = re.compile(r"Subproject commit <head of branch (?P<branch>\S+)>\n")
 
@@ -293,8 +293,8 @@ def test_expected_output_is_a_valid_bids_dataset(tmp_path: pathlib.Path) -> None
     capsule = f"derivatives/capsules/pipeline-dandi+validate_tag-{tag}"
     assert submodules == [capsule, f"derivatives/latest/pipeline-dandi+validate_tag-{tag}"]
 
-    # main, and its capsule on its own, since the validator reads only the .bidsignore at the root
-    # of the dataset it is given.
+    # main, and its capsule on its own, since main's derivatives/ holds it a level too deep for the
+    # validator to find it.
     assert validate_bids(clone) == []
     assert validate_bids(clone / capsule) == []
 

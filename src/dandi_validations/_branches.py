@@ -5,11 +5,12 @@ Each capsule is a DataLad dataset on its own branch of the Dandiset repository, 
 That is its image's tag (the validator version code), then ``v`` and the version of
 dandi-validations that formed it, e.g. ``d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0``.
 The branch holds ``code/``, ``logs/`` and ``derivatives/`` at its root. It also holds the
-registration of its image (``envs/dandi-validation/image``), with a ``.bidsignore`` that names
-``envs/`` for the BIDS validator, ``sourcedata/`` (the Dandiset's S3 manifest and the dataset each
-run mints from it), and the ``datalad containers-run`` record of every run. Branches are never
-merged. Each is created when its image and version of dandi-validations first validate the
-Dandiset, and later runs add commits to it, so earlier pins remain valid.
+registration of its image (``code/envs/dandi-validation/image``), ``sourcedata/`` (the Dandiset's
+S3 manifest and the dataset each run mints from it), and the ``datalad containers-run`` record of
+every run. Branches are never merged. Each is created when its image and version of
+dandi-validations first validate the Dandiset, and later runs add commits to it, so earlier pins
+remain valid. Capsules formed by versions 0.10.0 to 0.10.4 register their image in ``envs/`` at
+their root instead, with a ``.bidsignore`` that names it for the BIDS validator.
 
 On a runner, every capsule branch is a ``git worktree`` of the one clone of the repository,
 checked out at the path of its submodule in main. They all share that clone's objects and its
@@ -43,6 +44,7 @@ import uuid
 from ._capsule import (
     CAPSULE_NAME_RE,
     CAPSULES_DIRECTORY,
+    CODE,
     DANDISET_YAML,
     DERIVATIVES,
     ENVIRONMENTS,
@@ -84,7 +86,7 @@ _CAPSULE_GITATTRIBUTES = (
     "* annex.backend=SHA256E\n"
     "* annex.largefiles=nothing\n"
     "# The image is annexed: only its key is recorded; its content is published on GHCR.\n"
-    f"{ENVIRONMENTS}/** annex.largefiles=anything\n"
+    f"{CODE}/{ENVIRONMENTS}/** annex.largefiles=anything\n"
     "# The Dandiset's manifest and files are annexed: only their keys are recorded; their content is on S3.\n"
     f"{SOURCEDATA}/** annex.largefiles=anything\n"
     f"{SOURCEDATA}/**/{DANDISET_YAML} annex.largefiles=nothing\n"
@@ -92,7 +94,6 @@ _CAPSULE_GITATTRIBUTES = (
     f"{DERIVATIVES}/validation_summary.txt linguist-generated=true\n"
 )
 _CAPSULE_GITIGNORE = f"{INTERMEDIATE}/\n"
-_CAPSULE_BIDSIGNORE = f"# The image's registration, which BIDS does not name.\n/{ENVIRONMENTS}\n"
 
 _SHA256_KEY_RE = re.compile(r"SHA256E?-s\d+--(?P<sha256>[0-9a-f]{64})(\..*)?")
 
@@ -227,12 +228,7 @@ def create_capsule(*, main_root: pathlib.Path, capsule: Capsule) -> None:
         command=["git", "worktree", "add", "--quiet", "--orphan", "-b", capsule.tag, str(capsule.path)],
         cwd=main_root,
     )
-    files = {
-        **datalad_dataset_files(),
-        ".gitattributes": _CAPSULE_GITATTRIBUTES,
-        ".gitignore": _CAPSULE_GITIGNORE,
-        ".bidsignore": _CAPSULE_BIDSIGNORE,
-    }
+    files = {**datalad_dataset_files(), ".gitattributes": _CAPSULE_GITATTRIBUTES, ".gitignore": _CAPSULE_GITIGNORE}
     for relative, content in files.items():
         (capsule.path / relative).parent.mkdir(parents=True, exist_ok=True)
         (capsule.path / relative).write_text(content)

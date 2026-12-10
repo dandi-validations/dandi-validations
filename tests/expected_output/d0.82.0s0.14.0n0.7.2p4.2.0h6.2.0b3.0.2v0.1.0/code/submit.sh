@@ -29,9 +29,9 @@ CONTAINER_NAME="dandi-validation"
 VERSION_CODE="d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
 CONTAINER_DOCKER_URL="docker://ghcr.io/dandi-validations/dandi-validation@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 CONTAINER_SIF_URL="oras://ghcr.io/dandi-validations/dandi-validation:sif-d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
-# The image goes under envs/, which the capsule annexes (see its .gitattributes), and which its
-# .bidsignore keeps the BIDS validator out of.
-CONTAINER_IMAGE_PATH="envs/${CONTAINER_NAME}/image"
+# The image goes under code/envs/, which the capsule annexes (see its .gitattributes), and which
+# the BIDS validator does not look into.
+CONTAINER_IMAGE_PATH="code/envs/${CONTAINER_NAME}/image"
 IMAGE_CACHE="${DANDI_VALIDATIONS_IMAGE_CACHE:-${HOME}/.cache/dandi-validations/images}"
 CACHED_SIF="${IMAGE_CACHE}/${CONTAINER_NAME}_${VERSION_CODE}.sif"
 
