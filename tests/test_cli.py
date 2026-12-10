@@ -141,6 +141,47 @@ def test_collect_writes_a_table_per_capsule_tag(world: World, tmp_path: pathlib.
 
 
 @pytest.mark.ai_generated
+@pytest.mark.network
+@pytest.mark.parametrize("delete_branch", [False, True], ids=["branch kept", "branch deleted"])
+def test_check_submodules_prints_what_does_not_resolve_and_fails(world: World, delete_branch: bool) -> None:
+    claimed = _command_line(
+        "run",
+        "--dandiset",
+        EXAMPLE_DANDISET_ID,
+        "--push",
+        "origin",
+        "--manifest",
+        str(world.manifest_directory),
+        "--claim",
+        cwd=world.runner,
+    )
+    assert claimed.returncode == 0, claimed.stderr
+    pipeline = load_pipeline()
+    if delete_branch:
+        subprocess.run(
+            ["git", "push", "--quiet", "origin", f":refs/heads/{pipeline.capsule_tag}"],
+            cwd=world.runner,
+            check=True,
+        )
+
+    # As the Check submodules workflow calls it.
+    result = _command_line("check-submodules", "--dandisets", EXAMPLE_DANDISET_ID)
+    assert result.returncode == int(delete_branch), result.stderr
+    capsule = f"pipeline-{pipeline.name}_tag-{pipeline.capsule_tag}"
+    expected = (
+        [
+            (
+                f"{EXAMPLE_DANDISET_ID}: derivatives/capsules/{capsule} follows branch {pipeline.capsule_tag}, "
+                f"which https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID} no longer has"
+            ),
+        ]
+        if delete_branch
+        else []
+    )
+    assert result.stdout.splitlines() == expected
+
+
+@pytest.mark.ai_generated
 def test_version_code_reads_a_lock() -> None:
     result = _command_line("version-code", "--lock", str(PIXI_LOCK))
     assert result.returncode == 0, result.stderr

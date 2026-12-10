@@ -9,7 +9,7 @@ registration of its image (``code/envs/dandi-validation/image``), ``sourcedata/`
 S3 manifest and the dataset each run mints from it), and the ``datalad containers-run`` record of
 every run. Branches are never merged. Each is created when its image and version of
 dandi-validations first validate the Dandiset, and later runs add commits to it, so earlier pins
-remain valid. Capsules formed by versions 0.10.0 to 0.10.3 register their image in ``envs/`` at
+remain valid. Capsules formed by versions 0.10.0 to 0.10.4 register their image in ``envs/`` at
 their root instead, with a ``.bidsignore`` that names it for the BIDS validator.
 
 On a runner, every capsule branch is a ``git worktree`` of the one clone of the repository,
