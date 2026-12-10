@@ -27,7 +27,7 @@ What is missing sits between repositories: a merge reaches every repository at o
 
 Statements are marked OBSERVED (seen in a file, a log or an API answer), INFERRED or NOT DETERMINED where the difference matters.
 No change had been applied to either repository when this was written.
-The Status of [ORG-1](#org-1) says what was applied to the hub afterwards.
+The Status lines of [ORG-1](#org-1) and [ORG-5](#org-5) say what was applied to the hub afterwards.
 
 ## Summary
 
@@ -63,6 +63,7 @@ The Status of [ORG-1](#org-1) says what was applied to the hub afterwards.
    Both are changes to tests and workflows, with no version bump.
    The first, and the tests of the second, were applied on 2026-12-10, as the Status of ORG-1 says.
 2. Stamp the hub's commit and version into what the sync writes, and correct the template's text before it is copied hundreds of times ([ORG-5](#org-5)).
+   The capsule path of the template's text was corrected on 2026-12-10, as the Status of ORG-5 says.
 3. Make the three quiet paths loud: no S3 fallback for a sweep that creates repositories, a `collect` that says what it could not read, and a `dispatch` that survives a connection error ([ORG-4](#org-4)).
 
 ### Before the first large dispatch
@@ -70,6 +71,7 @@ The Status of [ORG-1](#org-1) says what was applied to the hub afterwards.
 Each of these is one change now and one commit per repository later.
 
 1. Correct the template's text: the stale capsule path and the notes on layouts a new repository never had ([ORG-5](#org-5), [ORG-8](#org-8)).
+   The capsule path was corrected on 2026-12-10, as the Status of ORG-5 says, and the notes on earlier layouts stand.
 2. Decide what the fleet pins, `main` or a release, so that a day of merges is not a day of fleet-wide revalidations ([ORG-1](#org-1), [ORG-2](#org-2)).
 3. Record the template's revision in each repository ([ORG-5](#org-5)).
 4. Give a run that cannot succeed a state that stops the retries ([ORG-3](#org-3)).
@@ -355,6 +357,9 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
 - **Has it ever fired?**
   Sweeps have failed three times, each loudly and each for an operator's input: runs 48213497145, 48400203756 and 48415027542, all on 2026-12-09.
   The quiet paths have not been seen to fire.
+  Since this was written the first one has, though not in a sweep.
+  On 2026-12-10, between about 03:46 and 04:01 UTC, the archive's API answered 503 to most listing requests, and `list-dandisets` listed from S3 with one warning.
+  NV-1 of the depth review has the details.
 - **Score.** `Impact 2 × Likelihood 2 = 4`, `Effort S`.
   It is on the critical path, it is silent and it has no test, which places it under Fix now.
 - **Recommended fix, in the hub.**
@@ -364,7 +369,7 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
   Write a step summary per sweep with a count by outcome.
   NV-1, NV-2, NV-3 and NV-13 of the depth review hold the details.
 
-### ORG-5: A repository does not record which template it holds, and nothing compares it <a id="org-5"></a>
+### ORG-5: A repository does not record which template it holds, and nothing compares it (PARTLY APPLIED) <a id="org-5"></a>
 
 - **Evidence.**
   The sync's commit names the ref it was given and not a commit: `f"{message}\n\nFrom {CODEBASE_URL} at {codebase_ref}."` (`src/dandi_validations/_repositories.py:470`).
@@ -396,6 +401,13 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
   Let the sync remove what it wrote before and no longer writes.
   Add the comparison that issue #11 asks for, as a command the sweeps run before they dispatch.
   Take the capsule's directory in the template from `CAPSULES_DIRECTORY`, as the workflow's header already spells it.
+- **Status.**
+  Partly applied on 2026-12-10 in [#41](https://github.com/dandi-validations/dandi-validations/pull/41), as version 0.10.1.
+  The drift that shipped is corrected: the description names `derivatives/capsules/`.
+  The template takes the capsule's directory from `CAPSULES_DIRECTORY`, in its description, its README and its workflow, which is the last sentence of the fix above.
+  A test fails when a rendered file locates a capsule anywhere else.
+  `000003` and the other repositories receive the corrected description at their next sync.
+  The stamp, a sync that removes, and the comparison are open.
 
 ### ORG-6: The image is locked to the byte, and the host around it floats <a id="org-6"></a>
 
@@ -527,7 +539,7 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
 | --- | --- | --- | --- | --- |
 | A fleet ref that moves by release, and releases that batch | ORG-2, ORG-1 | 9 | maintainer | M |
 | A retention rule and a command that applies it | ORG-2 | 9 | maintainer | M |
-| The setup action and the rendered workflow in the hub's CI | ORG-1 | 6 | maintainer | S |
+| The setup action and the rendered workflow in the hub's CI (partly applied on 2026-12-10) | ORG-1 | 6 | maintainer | S |
 | A canary repository that a sweep requires to be green | ORG-1 | 6 | maintainer | M |
 | A reason for a failed run, and no retry on the same inputs | ORG-3 | 6 | maintainer | M |
 | A stamp of the template's revision, and a sync that removes | ORG-5 | 6 | maintainer | S |
@@ -542,7 +554,7 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
 | No S3 fallback for a command that creates repositories | ORG-4 | 4 | maintainer | S |
 | A `collect` that reports what it could not read | ORG-4 | 4 | maintainer | S |
 | A `dispatch` that survives a connection error | ORG-4 | 4 | maintainer | S |
-| The capsule path in the template's `dataset_description.json` | ORG-5 | 6 | maintainer | S |
+| The capsule path in the template's `dataset_description.json` (applied on 2026-12-10) | ORG-5 | 6 | maintainer | S |
 
 ## Method & limits
 

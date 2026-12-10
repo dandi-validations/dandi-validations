@@ -27,6 +27,7 @@
 - Fixed reruns and queued runs of the Validate workflow failing to push `main` when the commit they checked out predates the capsule's submodule. A job now rebases its clone onto the remote's `main` before forming its capsule ([#6](https://github.com/dandi-validations/dandi-validations/pull/6))
 - Fixed a capsule's provenance recording the commit of an unrelated repository as the commit of dandi-validations, when the package was installed inside that repository's work tree (e.g., in a virtual environment in a clone of a Dandiset repository). Without `DANDI_VALIDATIONS_CODEBASE_COMMIT`, only a work tree that tracks the package records its commit, and anything else records `unknown`. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
 - Fixed the image build passing its git-annex check with a broken git-annex. The check ran `git annex version | head -n 1`, whose exit status was that of `head`. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
+- Fixed the capsule path in each Dandiset repository's `dataset_description.json`. It still placed a capsule directly in `derivatives/`, where capsules were before version 0.10.0, and now says `derivatives/capsules/`. The repository template takes that directory and `derivatives/latest/` from the package, so its description, README and workflow cannot disagree after the next move. A sync writes the corrected description into each existing repository. ([#41](https://github.com/dandi-validations/dandi-validations/pull/41))
 
 ### 🏠 Internal
 
@@ -37,6 +38,7 @@
 - Added a Dependabot configuration for the actions and the image's base images, which the `check-dependabot` hook now validates. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
 - Turned the half of `scripts/e2e_local.sh` that nothing ran into `tests/test_live_dandiset.py`, which validates a Dandiset on the manifest the archive holds now. The EndToEnd job runs it on Dandiset 000006 beside the frozen example. ([#34](https://github.com/dandi-validations/dandi-validations/pull/34))
 - Added `scripts/lint_run_steps.py` and a local pre-commit hook for it, which check the shell of every `run:` step with shellcheck: in the workflows, in the composite actions and in the repository template's workflow. ([#34](https://github.com/dandi-validations/dandi-validations/pull/34))
+- Named the set of sources that Dandisets are listed from once, as `DandisetSource`, `DANDISET_SOURCES` and `DEFAULT_DANDISET_SOURCE`. `list_dandisets`, `check_dandiset_ids` and the command line each spelled `api` and `s3` before. What the command line takes and prints is unchanged. ([#41](https://github.com/dandi-validations/dandi-validations/pull/41))
 
 ### 📝 Documentation
 

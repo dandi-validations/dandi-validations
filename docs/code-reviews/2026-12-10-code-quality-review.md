@@ -22,7 +22,7 @@ This is the depth review that the [organization review of the same day](2026-12-
 It covers the Python package (`src/dandi_validations/`, 16 modules and `capsule_code/run_steps.py`, 4,668 lines), its tests (13 modules and `conftest.py`, 2,832 lines), the shell (three scripts and the template of `submit.sh`, 386 lines), the workflows, composite actions and the template's workflow (759 lines) and the container recipe.
 The project's rules, its READMEs, its changelog and the earlier review were read as well.
 No changes had been applied when this was written.
-The first group of the recommended order was applied afterwards, and the Status line of each of its findings says how.
+The first group of the recommended order, and then ARC-3 and NV-5, were applied afterwards, and the Status line of each says how.
 
 Confidence ratings are about the safety of a change, meaning whether it preserves behavior.
 They do not rate whether a finding is real.
@@ -228,7 +228,7 @@ Every item was checked again against the current code, by the searches its own V
   It failed in a throwaway clone once one pin was edited.
   The module skips its tests where no shellcheck is installed, this one among them.
 
-#### ARC-3: Where Dandisets are listed from is a closed set spelled in two modules <a id="arc-3"></a>
+#### ARC-3: Where Dandisets are listed from is a closed set spelled in two modules (APPLIED) <a id="arc-3"></a>
 
 - **Location**: `src/dandi_validations/_cli.py:89` (`getattr(arguments, "source", "api")`), `:124-125` (`choices=["api", "s3"]`, `default="api"`), `src/dandi_validations/_repositories.py:122`, `:138`, `:152`.
 - **Issue**: The source is `"api"` or `"s3"`.
@@ -253,6 +253,11 @@ Every item was checked again against the current code, by the searches its own V
   `argparse` prints `{api,s3}` for a tuple as for a list.
   `tests/test_scopes.py` requires the three names in the module's `__all__`.
 - **Verification**: `python -m pytest -q tests/test_cli.py tests/test_repositories.py tests/test_scopes.py`, `pre-commit run mypy --all-files`, and `dandi-validations list-dandisets --help` must print the same text before and after.
+- **Status**: Applied on 2026-12-10 in [#41](https://github.com/dandi-validations/dandi-validations/pull/41), with NV-5 and the version bump to 0.10.1, as proposed at five of the six places.
+  The sixth, the comparison in `list_dandisets`, has no name to take and keeps its literal.
+  So `"api"` is now written twice, in the set and as its default, and `"s3"` twice, in the set and in that comparison.
+  Every command prints the same help before and after, `list-dandisets` among them.
+  In a scratch file, mypy accepted `list_dandisets("S3")` before the change and rejects it after.
 
 ### Dead code
 
@@ -382,6 +387,10 @@ None.
 - **Why it is not a quality change**: Removing or narrowing the fallback makes a sweep fail where it goes on today.
 - **What a maintainer would need to decide**: Whether a command that creates repositories may run on the wider list, or should stop and say that the API could not be reached.
   `list-dandisets` can keep the fallback either way.
+- **Seen on 2026-12-10**: Between about 03:46 and 04:01 UTC the archive's API answered 503 to most listing requests, from its own host.
+  `list-dandisets` printed the warning and listed from S3.
+  `test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line` failed on unchanged code in that time, since it expects one line on standard error and the warning is a second.
+  No sweep of this repository ran in that window.
 
 #### NV-2: One connection error ends a dispatch sweep, and not a make sweep <a id="nv-2"></a>
 
@@ -414,7 +423,7 @@ None.
 - **Why it is not a quality change**: Skipping a failed capsule changes which runs happen.
 - **What a maintainer would need to decide**: Whether a failure with a reason that cannot change on the same inputs counts as done until `--force`, and whether unstreamable assets are decided when the capsule is planned.
 
-#### NV-5: The template names a capsule path that no longer exists <a id="nv-5"></a>
+#### NV-5: The template names a capsule path that no longer exists (APPLIED) <a id="nv-5"></a>
 
 - **Location**: `src/dandi_validations/repository_template/dataset_description.json:3`, `tests/expected_output/main/dataset_description.json:3`, `src/dandi_validations/_capsule.py:130`.
 - **Observation**: The description reads "one capsule (derivatives/{{ capsule_pattern }}/) per dandi-validation image".
@@ -424,6 +433,14 @@ None.
 - **Why it is not a quality change**: The sync writes this file into every Dandiset repository, so correcting it changes what they hold.
 - **What a maintainer would need to decide**: Nothing beyond when.
   A template variable filled from `CAPSULES_DIRECTORY` would keep the next move from repeating this.
+- **Status**: Decided by the maintainer and applied on 2026-12-10 in [#41](https://github.com/dandi-validations/dandi-validations/pull/41), with ARC-3 and the version bump to 0.10.1.
+  The rendered description now reads "one capsule (derivatives/capsules/pipeline-dandi+validate_tag-{tag}/)".
+  The template takes that directory and `derivatives/latest` from `CAPSULES_DIRECTORY` and `LATEST`, in its description, its README and its workflow.
+  The rendered README and workflow are byte for byte what they were.
+  The tree that the README draws is the one place a move still edits by hand.
+  A new test, `test_repository_template_locates_capsules_where_main_holds_them`, failed on the old sentence and passes now.
+  The expected output was regenerated as `AGENTS.md` says, and its diff is that one sentence.
+  A sync writes the corrected file into each existing repository, `dandi-validations/000003` among them.
 
 #### NV-6: The sync never removes a file and never records its revision <a id="nv-6"></a>
 
@@ -532,9 +549,12 @@ The baseline holds throughout: `python -m pytest -q` reports 157 passed, 2 skipp
 2. **`src/`, with the next release that changes behavior.**
    ARC-3.
    Verify with the commands under it.
+   Applied on 2026-12-10 in [#41](https://github.com/dandi-validations/dandi-validations/pull/41), together with NV-5, as version 0.10.1.
+   `python -m pytest -q` then reports 160 passed, 2 skipped, the one added being the test of NV-5, and the 20 hooks pass.
 
 Not scheduled: the thirteen items under Needs verification, each of which waits for a decision.
 NV-5 is the one to take before a large dispatch, and NV-1 before a sweep with `--dandisets all`.
+NV-5 was decided and applied on 2026-12-10, so twelve wait.
 
 ## Not changed (deliberately)
 
@@ -631,6 +651,10 @@ NV-5 is the one to take before a large dispatch, and NV-1 before a sweep with `-
   The tests and the 20 hooks then ran in the working tree, with the environment of the baseline.
   The deliberate breaks ran in the throwaway clone, and each was undone.
   The diff was then read with the checks of this review: the names it introduces, parallel lists, and the linter on the touched files.
+  ARC-3 and NV-5 followed on the same day in #41, when the requester asked for them, with the version bump.
+  For these the package was installed from the working tree in editable mode, so that the tests ran the changed code.
+  The first run in that environment, on unchanged code, gave 158 passed, 1 failed and 2 skipped.
+  The failure was the network test that NV-1 now names, during an outage of the archive's API, and it passed again once the API answered.
 - **Where this report lives.**
   `docs/code-reviews/2026-12-10-code-quality-review.md`.
   The next review should link it as its previous one.
