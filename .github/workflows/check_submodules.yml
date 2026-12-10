@@ -1,0 +1,85 @@
+name: Check submodules
+run-name: Check submodules (${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }})
+
+# Checks every day that each submodule of every Dandiset repository's main resolves to its branch,
+# and emails when one does not. That branch must exist and hold the commit that main pins. Capsule
+# branches can be deleted at any time, and a job removes main's submodule of a deleted branch only
+# when it next records a run of the Dandiset. Until then, `git submodule update --init` fails for
+# it. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the
+# schedule or a person started it.
+#
+# It only reads public repositories, so the built-in token is enough to list them. Needs the
+# MAIL_USERNAME and MAIL_PASSWORD secrets, the login the email is sent with.
+
+on:
+  schedule:
+    - cron: "37 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dandisets:
+        description: Dandiset IDs separated by spaces or commas, e.g. 000003 000005, or all
+        type: string
+        default: all
+      limit:
+        description: At most this many repositories (blank for no limit)
+        type: number
+        required: false
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  CheckSubmodules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      DANDISETS: ${{ github.event_name == 'schedule' && 'all' || inputs.dandisets }}
+      LIMIT: ${{ inputs.limit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install
+        uses: ./.github/actions/install
+
+      - name: Check the submodules of the Dandiset repositories
+        run: |
+          set -euo pipefail
+          read -ra ids <<< "${DANDISETS//,/ }"
+          selection=(--dandisets "${ids[@]}")
+          if [ -n "$LIMIT" ]; then selection+=(--limit "$LIMIT"); fi
+          status=0
+          dandi-validations check-submodules "${selection[@]}" > "$RUNNER_TEMP/problems.txt" || status=$?
+          if [ -s "$RUNNER_TEMP/problems.txt" ]; then
+            cat "$RUNNER_TEMP/problems.txt"
+            {
+              echo "## Submodules that do not resolve"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/problems.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"
+
+  NotifyOnFailure:
+    permissions: {}
+    runs-on: ubuntu-latest
+    needs: [CheckSubmodules]
+    if: ${{ always() && needs.CheckSubmodules.result == 'failure' }}
+    steps:
+      - uses: dawidd6/action-send-mail@v24
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "CI Failure: DANDI Validations Check submodules"
+          to: cody.c.baker.phd@gmail.com
+          from: DANDI Validations <dandi-validations@users.noreply.github.com>
+          body: "Submodules of the Dandiset repositories do not resolve, or the check could not run, please check status at https://github.com/dandi-validations/dandi-validations/actions/workflows/check_submodules.yml"

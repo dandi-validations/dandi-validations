@@ -21,7 +21,7 @@ The overview is in the [README](../README.md).
    Make all repositories lists the Dandisets from the DANDI API and stops when the API cannot be reached, so it is run again once the API answers.
    Each takes `dandisets`, which is `all` by default or lists Dandiset IDs separated by spaces or commas (e.g., `000003, 000005`).
    Each also takes a `limit`, a whole number of at least 1, which keeps the first that many in order of Dandiset ID, so raising it over a few runs rolls out in stages.
-5. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** sends its email with.
+5. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** and **Check submodules** send their emails with.
    Without them, a failed daily run is only marked as failed on GitHub.
 
 ## Command line
@@ -38,6 +38,7 @@ dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
 dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
 dandi-validations collect --output records --tags                     # one table per capsule tag
+dandi-validations check-submodules                                    # every submodule of main resolves to its branch
 ```
 
 To run jobs locally end to end (needs Docker and Apptainer, and `pip install ".[test]"`):
