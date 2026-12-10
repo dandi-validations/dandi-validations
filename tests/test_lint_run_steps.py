@@ -125,8 +125,8 @@ def test_every_run_step_of_this_repository_passes() -> None:
     ]
     result = _lint(*files)
     assert result.returncode == 0, result.stdout
-    # The workflows, the two composite actions and the template's workflow.
-    assert len(files) >= 11
+    # The workflows, the three composite actions and the template's workflow.
+    assert len(files) >= 12
 
 
 @pytest.mark.ai_generated

@@ -23,12 +23,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-
+      # The same action as the workflows that only call the command line, so that pull requests run it.
       - name: Install
+        uses: ./.github/actions/install
+
+      - name: Install the test extra
         run: python -m pip install ".[test]"
 
       - name: Test
