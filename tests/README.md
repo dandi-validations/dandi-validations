@@ -78,6 +78,9 @@ DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 python -m pytest tests/test_expec
 DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 bash scripts/e2e_local.sh 000006
 ```
 
+For a new image, the **Update container** workflow runs the second command, which replaces the whole expected output, renamed directory included.
+It commits the result to the pull request of the image, and renames the capsule's directory in the link above.
+
 [`test_branches.py`](test_branches.py) checks, on the same example, how capsule branches and `main`'s submodules behave across jobs.
 It covers other runners, reruns, deleted branches, what `derivatives/latest/` holds, moving submodules and `latest` from where earlier versions held them into `derivatives/capsules/` and `derivatives/latest/`, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
 It also runs the BIDS validator on a repository a job made, and on its capsule.
