@@ -139,7 +139,7 @@ A run that fails or hits the time limit keeps its logs and leaves no `derivative
 `containers/dandi-validation/` follows the image design of dandi/dandi-archive#2987:
 
 - **Environment:** `pixi.toml` lists what the recipe at the top of dandi/dandi-cli#1956 installs (git-annex, con-duct, `dandi[datalad]`), plus DataLad and datalad-container. `pixi.lock` pins all of it with checksums, including Python, git and git-annex from conda-forge. dandi-cli and datalad-fuse are pinned to commits until their streaming support is released.
-- **Build:** a two-stage `Dockerfile`. The official pixi image runs `pixi install --locked`, and a plain `ubuntu:24.04` receives only the environment, its lock and an activation script. Both base images are pinned by digest.
+- **Build:** a two-stage `Dockerfile`. The official pixi image runs `pixi install --locked`, and a plain Ubuntu image receives only the environment, its lock and an activation script. Both base images are pinned by digest.
 - **Version code:** the tag lists the six validator versions, each behind its one-letter code, without separators: `d<dandi>s<dandischema>n<nwbinspector>p<pynwb>h<hdmf>b<bids-validator-deno>`. Each must be a plain `MAJOR.MINOR.PATCH` release, except that a local segment is dropped. For example, dandi `0.82.0+28.gbec91fa4`, installed from the #1956 commit, appears as `d0.82.0`. Its full version stays in the image's `/opt/dandi-validation/versions.json` and in each job's `logs/container_versions.json`. `dandi-validations version-code --lock` computes the code.
 
 The **Build and publish container** workflow mints, for the code that `pixi.lock` makes up:
