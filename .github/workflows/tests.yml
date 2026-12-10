@@ -45,22 +45,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      # The action every Dandiset repository's Validate workflow starts with, so that it runs here
+      # before it runs there.
+      - name: Set up DANDI Validations
+        uses: ./.github/actions/setup
         with:
-          python-version: "3.14"
+          codebase-ref: ${{ github.sha }}
 
-      - name: Set up Apptainer
-        uses: ./.github/actions/setup-apptainer
-
-      - name: Install
-        # With the test extra, for the expected-output helpers that check the results.
+      - name: Install the test extra
+        # For the expected-output helpers that check the results.
         run: python -m pip install ".[test]"
-
-      - name: Configure git
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Run the jobs end to end
         run: bash scripts/e2e_local.sh 000006 "${{ runner.temp }}/e2e"
