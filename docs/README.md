@@ -9,12 +9,18 @@ The overview is in the [README](../README.md).
   - Access to all its repositories.
   - Read and write permissions for:
     - Administration (to create repositories).
-    - Contents (to push the template).
+    - Contents (to push the template, and the branch of each new image).
     - Workflows (to push workflow files).
     - Actions (to dispatch workflows).
+    - Pull requests (to open the pull request of each new image).
 2. Run **Build and publish container**, then make the `dandi-validation` package public (Package settings → Change visibility), so that every repository's runner can pull it anonymously.
    The workflow also publishes each SIF as a release of this repository, from which `datalad get` downloads a capsule's image.
    An image published before its release existed gets one the next time the workflow runs.
+   From then on, **Update container** opens a pull request for each new image, so none is minted by hand (see the [README](../README.md#the-image)).
+   It runs every day, and can be run by hand.
+   Its pull request is opened with `_GITHUB_API_KEY`, since one opened with the built-in token would run neither the Tests workflow nor pre-commit.ci.
+   Review it, and merge it once its checks pass.
+   The workflow replaces it only when the version code changes again, so one that falls behind `main` is closed by hand, and the next run opens a new one.
 3. [Optional] Manually run **Make one repository** (e.g., `dandiset_id: 000003`) with its dispatch option, or run **Dispatch one validation** afterwards.
 4. [Optional] Manually run **Make all repositories**, then **Dispatch all validations**, to make and validate the repository of every Dandiset.
    Dispatch all validations only reaches repositories that exist, so it validates nothing for a Dandiset until its repository is made.
@@ -61,6 +67,8 @@ The version also ends the name of each capsule's branch and directory (`vX.Y.Z`)
 The **Tests** workflow runs the unit tests, and one job end to end, on every pull request and on every push to `main`.
 **Daily tests** runs both every day at 12:00 UTC, and emails when either fails.
 Between pull requests, that is what notices a new release of the BIDS validator that rejects the layout of the Dandiset repositories, or a change on S3 that breaks a run.
+**Update container** checks every day for a new release of the six validators, and opens a pull request for the new image (see [`scripts/update_container.py`](../scripts/update_container.py)).
+That pull request bumps the version, adds its changelog entry and regenerates the expected output, as any other must.
 The [pre-commit](https://pre-commit.com) hooks run black, ruff, numpydoc validation, mypy, codespell, shellcheck, actionlint, sentence-lines, the workflow schema checks and `reuse lint`.
 shellcheck reads the `.sh` files, and through [`scripts/lint_run_steps.py`](../scripts/lint_run_steps.py) every `run:` step of the workflows, of the composite actions and of the repository template's workflow:
 
