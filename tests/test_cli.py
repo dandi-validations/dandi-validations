@@ -2,6 +2,7 @@
 
 import os
 import pathlib
+import socket
 import subprocess
 import sys
 
@@ -28,6 +29,46 @@ def _command_line(
         env=environment,
         check=False,
     )
+
+
+@pytest.fixture
+def offline() -> dict[str, str]:
+    """Give an environment in which the command line reaches neither the DANDI API nor S3."""
+    # Its proxy is a local port that nothing listens on, which refuses every request at once.
+    with socket.socket() as placeholder:
+        placeholder.bind(("127.0.0.1", 0))
+        proxy = f"http://127.0.0.1:{placeholder.getsockname()[1]}"
+    proxies = dict.fromkeys(("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"), proxy)
+    return {**os.environ, **proxies, "NO_PROXY": "", "no_proxy": "", "_GITHUB_API_KEY": "github_pat_" + "0" * 36}
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize("selection", ["all", EXAMPLE_DANDISET_ID], ids=["every Dandiset", "one Dandiset"])
+def test_ensure_repos_stops_when_the_api_cannot_be_reached(selection: str, offline: dict[str, str]) -> None:
+    result = _command_line("ensure-repos", "--dandisets", selection, environment=offline)
+    assert result.returncode == 1
+    assert result.stdout == ""
+    # One line, so S3 was not asked in the API's place: that would add a warning.
+    (line,) = result.stderr.splitlines()
+    assert line.startswith("error: Listing Dandisets from the DANDI API failed")
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    "command",
+    [
+        ("list-dandisets", "--dandisets", "all"),
+        ("list-dandisets", "--dandisets", EXAMPLE_DANDISET_ID),
+        ("dispatch", "--dandisets", EXAMPLE_DANDISET_ID),
+        ("collect", "--dandisets", EXAMPLE_DANDISET_ID),
+    ],
+    ids=["list every Dandiset", "list one Dandiset", "dispatch", "collect"],
+)
+def test_a_command_that_creates_no_repository_turns_to_s3(command: tuple[str, ...], offline: dict[str, str]) -> None:
+    result = _command_line(*command, environment=offline)
+    # S3 cannot be reached here either, so the command fails after it turned to it.
+    assert "falling back to S3" in result.stderr
+    assert result.returncode != 0
 
 
 @pytest.mark.ai_generated

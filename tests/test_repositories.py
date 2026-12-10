@@ -1,17 +1,20 @@
 import json
 import pathlib
 import subprocess
+import typing
 
 import pytest
 import requests
 import yaml
 
 from dandi_validations import (
+    DandisetListingError,
     GitHub,
     InvalidDandisetError,
     check_dandiset_ids,
     dispatch_validations,
     ensure_repositories,
+    list_dandisets,
     render_repository_template,
     sync_repository,
 )
@@ -163,15 +166,38 @@ class _ArchivePage:
         return {"results": self._dandisets, "next": None}
 
 
+class _BucketListing:
+    """Answer a listing of the archive's bucket as S3 does, with the Dandisets whose manifests are public."""
+
+    content = (
+        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+        b"<CommonPrefixes><Prefix>dandisets/000003/</Prefix></CommonPrefixes>"
+        b"<CommonPrefixes><Prefix>dandisets/000005/</Prefix></CommonPrefixes>"
+        b"<CommonPrefixes><Prefix>dandisets/000006/</Prefix></CommonPrefixes>"
+        b"</ListBucketResult>"
+    )
+
+    def raise_for_status(self) -> None:
+        """Pass, as the listing succeeded."""
+
+
 class _Archive:
-    """Stand in for the session that asks the DANDI API, and count what it is asked."""
+    """Stand in for the session that asks the DANDI API and S3, and count what each is asked."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, api_is_down: bool = False) -> None:
+        self.api_is_down = api_is_down
         self.requests = 0
+        self.s3_requests = 0
 
-    def get(self, *_: object, **__: object) -> _ArchivePage:
-        """List an open Dandiset, an embargoed one and an empty one."""
+    def get(self, url: str, **_: object) -> _ArchivePage | _BucketListing:
+        """List an open Dandiset, an embargoed one and an empty one, or what S3 holds of them."""
+        if "s3.amazonaws.com" in url:
+            self.s3_requests += 1
+            return _BucketListing()
         self.requests += 1
+        if self.api_is_down:
+            message = "503 Server Error: Service Unavailable"
+            raise requests.HTTPError(message)
         return _ArchivePage(
             [
                 {"identifier": "000003", "embargo_status": "OPEN", "draft_version": {"asset_count": 5}},
@@ -188,6 +214,55 @@ def archive(monkeypatch: pytest.MonkeyPatch) -> _Archive:
     stand_in = _Archive()
     monkeypatch.setattr(requests, "Session", lambda: stand_in)
     return stand_in
+
+
+@pytest.fixture
+def archive_without_api(monkeypatch: pytest.MonkeyPatch) -> _Archive:
+    """Answer for S3 while the DANDI API cannot be reached."""
+    stand_in = _Archive(api_is_down=True)
+    monkeypatch.setattr(requests, "Session", lambda: stand_in)
+    return stand_in
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    # S3 also holds the empty Dandiset, which the DANDI API leaves out.
+    [("api", ["000003", "000006"]), ("s3", ["000003", "000005", "000006"])],
+)
+def test_dandisets_are_listed_from_the_source_asked_for(
+    archive: _Archive,
+    source: typing.Literal["api", "s3"],
+    expected: list[str],
+) -> None:
+    assert list_dandisets(source=source) == expected
+    assert (archive.requests, archive.s3_requests) == ((1, 0) if source == "api" else (0, 1))
+
+
+@pytest.mark.ai_generated
+def test_a_listing_stops_when_the_api_cannot_be_reached(archive_without_api: _Archive) -> None:
+    with pytest.raises(DandisetListingError, match="Listing Dandisets from the DANDI API failed"):
+        list_dandisets()
+    assert archive_without_api.s3_requests == 0
+
+
+@pytest.mark.ai_generated
+def test_a_listing_falls_back_to_s3_when_allowed(
+    archive_without_api: _Archive,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert list_dandisets(fall_back_to_s3=True) == ["000003", "000005", "000006"]
+    assert archive_without_api.s3_requests == 1
+    assert "falling back to S3" in caplog.text
+
+
+@pytest.mark.ai_generated
+def test_a_selection_is_checked_against_s3_only_when_allowed(archive_without_api: _Archive) -> None:
+    # The empty Dandiset, which the DANDI API would refuse.
+    with pytest.raises(DandisetListingError):
+        check_dandiset_ids(dandiset_ids=["000005"])
+    assert archive_without_api.s3_requests == 0
+    assert check_dandiset_ids(dandiset_ids=["000005"], fall_back_to_s3=True) == ["000005"]
 
 
 @pytest.mark.ai_generated
