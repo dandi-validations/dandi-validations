@@ -224,7 +224,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     ensure_parser = commands.add_parser(
         "ensure-repos",
-        help="Create missing Dandiset repositories and sync the template into them.",
+        help="Create missing Dandiset repositories, turn off their pull requests and sync the template into them.",
     )
     ensure_parser.set_defaults(handler=_ensure_repositories)
     _add_selection_arguments(parser=ensure_parser, source=True, required=True)

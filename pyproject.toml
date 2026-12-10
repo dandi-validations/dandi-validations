@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dandi-validations"
-version = "0.10.3"
+version = "0.10.4"
 description = "Run streaming DANDI validation per Dandiset on GitHub Actions and record each run as a job capsule."
 readme = "README.md"
 license = "MIT"
@@ -119,8 +119,8 @@ ignore-one-line-docstrings = true
 # The Python steps of run.sh are a script that runs on its own inside the image. It prints its
 # results (T201), and it is not a module of the package (INP001)
 "src/dandi_validations/capsule_code/run_steps.py" = ["T201", "INP001"]
-# The linter of `run:` steps is a script too
-"scripts/lint_run_steps.py" = ["T201", "INP001"]
+# The scripts print their results, and none is a module of the package
+"scripts/*.py" = ["T201", "INP001"]
 # Tests rely on `assert` (S101), commonly access private members (SLF001),
 # and omit per-module, per-function and per-package docstrings (D100, D103, D104)
 "tests/**/*.py" = [

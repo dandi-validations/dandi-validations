@@ -75,6 +75,7 @@ repos:
   - id: mypy
     additional_dependencies:
     - jinja2
+    - playwright
     - types-PyYAML
     - types-requests
 

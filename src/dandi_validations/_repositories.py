@@ -61,6 +61,15 @@ _ERROR_OUTCOME_PREFIX = "error: "
 _GITHUB_API_URL = f"https://api.{GITHUB_HOST}"
 DEFAULT_REMOTE_URL_TEMPLATE = "https://x-access-token:{token}@" + GITHUB_HOST + "/{organization}/{repository}.git"
 
+# What GitHub.configure_repository sets on every Dandiset repository. The REST API has no field for
+# the Releases and Packages of the home page (see scripts/hide_home_page_sections.py).
+_REPOSITORY_SETTINGS = {
+    "has_issues": False,
+    "has_projects": False,
+    "has_wiki": False,
+    "has_pull_requests": False,
+}
+
 _RENDERED_SUFFIXES = {".md", ".json", ".yml", ".yaml"}
 _S3_NAMESPACE = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
 
@@ -321,14 +330,30 @@ class GitHub:
                 "description": f"DANDI validation records for Dandiset {dandiset_id}.",
                 "homepage": f"{DANDI_ARCHIVE_URL}/dandiset/{dandiset_id}",
                 "visibility": "public",
-                "has_issues": False,
-                "has_projects": False,
-                "has_wiki": False,
                 "auto_init": False,
             },
         )
-        if response.status_code == 422 and "already exists" in response.text:
-            return
+        if not (response.status_code == 422 and "already exists" in response.text):
+            response.raise_for_status()
+        self.configure_repository(dandiset_id)
+
+    def configure_repository(self, name: str, /) -> None:
+        """
+        Turn off the features that a Dandiset repository goes without.
+
+        It takes no issues, projects, wiki or pull requests. Only the jobs write to it.
+
+        Parameters
+        ----------
+        name : str
+            The repository's name.
+
+        """
+        response = self._request(
+            method="PATCH",
+            path=f"/repos/{self.organization}/{name}",
+            payload=_REPOSITORY_SETTINGS,
+        )
         response.raise_for_status()
 
     def list_repository_names(self) -> list[str]:
@@ -526,7 +551,9 @@ def ensure_repositories(
     github: GitHub | None = None,
 ) -> dict[str, str]:
     """
-    Create any missing Dandiset repositories and sync the template into all of them.
+    Create any missing Dandiset repositories, configure them and sync the template into them.
+
+    Each takes no pull requests, issues, projects or wiki (see ``GitHub.configure_repository``).
 
     Parameters
     ----------
@@ -565,6 +592,8 @@ def ensure_repositories(
                         continue
                     github.create_repository(dandiset_id)
                     created = True
+                else:
+                    github.configure_repository(dandiset_id)
                 remote_url = remote_url_template.format(token=token, organization=organization, repository=dandiset_id)
                 changed = sync_repository(
                     dandiset_id=dandiset_id,
