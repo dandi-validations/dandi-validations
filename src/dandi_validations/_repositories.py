@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 import requests
 
 from ._branches import datalad_dataset_files
-from ._capsule import capsule_name
+from ._capsule import CAPSULES_DIRECTORY, LATEST, capsule_name
 from ._globals import (
     BIDS_VERSION,
     CODEBASE_URL,
@@ -379,6 +379,8 @@ def render_repository_template(*, dandiset_id: str, codebase_ref: str) -> dict[s
         "organization": ORGANIZATION,
         "codebase_url": CODEBASE_URL,
         "codebase_ref": codebase_ref,
+        "capsules_directory": CAPSULES_DIRECTORY,
+        "latest_directory": LATEST,
         "capsule_pattern": capsule_name(pipeline_name=pipeline.name, capsule_tag="{tag}"),
         "image": pipeline.container_image,
         "main_branch": DEFAULT_BRANCH,
