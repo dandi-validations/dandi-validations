@@ -22,7 +22,7 @@ This is the depth review that the [organization review of the same day](2026-12-
 It covers the Python package (`src/dandi_validations/`, 16 modules and `capsule_code/run_steps.py`, 4,668 lines), its tests (13 modules and `conftest.py`, 2,832 lines), the shell (three scripts and the template of `submit.sh`, 386 lines), the workflows, composite actions and the template's workflow (759 lines) and the container recipe.
 The project's rules, its READMEs, its changelog and the earlier review were read as well.
 No changes had been applied when this was written.
-The first group of the recommended order, and then ARC-3 and NV-5, were applied afterwards, and the Status line of each says how.
+The first group of the recommended order, and then ARC-3, NV-1 and NV-5, were applied afterwards, and the Status line of each says how.
 
 Confidence ratings are about the safety of a change, meaning whether it preserves behavior.
 They do not rate whether a finding is real.
@@ -377,7 +377,7 @@ None.
 
 ## Needs verification
 
-#### NV-1: A listing fallback changes which repositories a sweep makes <a id="nv-1"></a>
+#### NV-1: A listing fallback changes which repositories a sweep makes (APPLIED) <a id="nv-1"></a>
 
 - **Location**: `src/dandi_validations/_repositories.py:140-144`, `:93-119`, `:180`.
 - **Observation**: When the DANDI API fails, `list_dandisets` logs a warning and lists from S3.
@@ -391,6 +391,13 @@ None.
   `list-dandisets` printed the warning and listed from S3.
   `test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line` failed on unchanged code in that time, since it expects one line on standard error and the warning is a second.
   No sweep of this repository ran in that window.
+- **Status**: Decided by the maintainer and applied on 2026-12-10 in [#41](https://github.com/dandi-validations/dandi-validations/pull/41): a command that creates repositories stops.
+  `ensure-repos` ends in one line when the DANDI API cannot be reached, for `all` and for Dandisets named by hand alike, and creates nothing.
+  `list_dandisets` and `check_dandiset_ids` take `fall_back_to_s3`, which is off unless a caller sets it, and raise the new `DandisetListingError`.
+  `list-dandisets`, `dispatch` and `collect` set it, so they turn to S3 as before, and `--source s3` still lists from S3 on purpose.
+  Tests now reach both paths, with a stand-in for the archive and through the command line with a proxy that nothing listens on.
+  Before the change, `ensure-repos` printed the warning there and then a traceback, since S3 could not be reached either.
+  The README no longer says that Make all repositories falls back to S3.
 
 #### NV-2: One connection error ends a dispatch sweep, and not a make sweep <a id="nv-2"></a>
 
@@ -549,12 +556,12 @@ The baseline holds throughout: `python -m pytest -q` reports 157 passed, 2 skipp
 2. **`src/`, with the next release that changes behavior.**
    ARC-3.
    Verify with the commands under it.
-   Applied on 2026-12-10 in [#41](https://github.com/dandi-validations/dandi-validations/pull/41), together with NV-5, as version 0.10.1.
-   `python -m pytest -q` then reports 160 passed, 2 skipped, the one added being the test of NV-5, and the 20 hooks pass.
+   Applied on 2026-12-10 in [#41](https://github.com/dandi-validations/dandi-validations/pull/41), together with NV-5 and NV-1, as version 0.10.1.
+   `python -m pytest -q` then reports 171 passed, 2 skipped, one test added for NV-5 and eleven for NV-1, and the 20 hooks pass.
 
 Not scheduled: the thirteen items under Needs verification, each of which waits for a decision.
 NV-5 is the one to take before a large dispatch, and NV-1 before a sweep with `--dandisets all`.
-NV-5 was decided and applied on 2026-12-10, so twelve wait.
+NV-5 and NV-1 were decided and applied on 2026-12-10, so eleven wait.
 
 ## Not changed (deliberately)
 
@@ -651,7 +658,7 @@ NV-5 was decided and applied on 2026-12-10, so twelve wait.
   The tests and the 20 hooks then ran in the working tree, with the environment of the baseline.
   The deliberate breaks ran in the throwaway clone, and each was undone.
   The diff was then read with the checks of this review: the names it introduces, parallel lists, and the linter on the touched files.
-  ARC-3 and NV-5 followed on the same day in #41, when the requester asked for them, with the version bump.
+  ARC-3 and NV-5, and then NV-1, followed on the same day in #41, each when the requester asked for it, with one version bump.
   For these the package was installed from the working tree in editable mode, so that the tests ran the changed code.
   The first run in that environment, on unchanged code, gave 158 passed, 1 failed and 2 skipped.
   The failure was the network test that NV-1 now names, during an outage of the archive's API, and it passed again once the API answered.

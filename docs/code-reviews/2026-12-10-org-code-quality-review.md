@@ -27,7 +27,7 @@ What is missing sits between repositories: a merge reaches every repository at o
 
 Statements are marked OBSERVED (seen in a file, a log or an API answer), INFERRED or NOT DETERMINED where the difference matters.
 No change had been applied to either repository when this was written.
-The Status lines of [ORG-1](#org-1) and [ORG-5](#org-5) say what was applied to the hub afterwards.
+The Status lines of [ORG-1](#org-1), [ORG-4](#org-4) and [ORG-5](#org-5) say what was applied to the hub afterwards.
 
 ## Summary
 
@@ -65,6 +65,7 @@ The Status lines of [ORG-1](#org-1) and [ORG-5](#org-5) say what was applied to 
 2. Stamp the hub's commit and version into what the sync writes, and correct the template's text before it is copied hundreds of times ([ORG-5](#org-5)).
    The capsule path of the template's text was corrected on 2026-12-10, as the Status of ORG-5 says.
 3. Make the three quiet paths loud: no S3 fallback for a sweep that creates repositories, a `collect` that says what it could not read, and a `dispatch` that survives a connection error ([ORG-4](#org-4)).
+   The first of the three was applied on 2026-12-10, as the Status of ORG-4 says.
 
 ### Before the first large dispatch
 
@@ -321,7 +322,7 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
   Treat a failed capsule with the same inputs and such a reason as up to date unless `--force` is given, and show the reason in the capsule table.
   Decide unstreamable assets on the host when the capsule is planned, where the manifest is already parsed (`src/dandi_validations/_capsule.py:634-636`), before a claim and an image pull.
 
-### ORG-4: Three paths degrade or stop without saying so <a id="org-4"></a>
+### ORG-4: Three paths degrade or stop without saying so (PARTLY APPLIED) <a id="org-4"></a>
 
 - **Evidence.**
   1. *A listing fallback that changes what a sweep creates.*
@@ -368,6 +369,11 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
   Catch `requests.RequestException` for one Dandiset in `dispatch`.
   Write a step summary per sweep with a count by outcome.
   NV-1, NV-2, NV-3 and NV-13 of the depth review hold the details.
+- **Status.**
+  Partly applied on 2026-12-10 in [#41](https://github.com/dandi-validations/dandi-validations/pull/41), as version 0.10.1.
+  The first path is closed: `ensure-repos` ends in one line when the DANDI API cannot be reached, and creates nothing.
+  `list-dandisets`, `dispatch` and `collect` keep the fallback, and tests now reach it.
+  The others are open: `collect` still drops what it cannot read, one connection error still ends a dispatch sweep, and a sweep still has no summary.
 
 ### ORG-5: A repository does not record which template it holds, and nothing compares it (PARTLY APPLIED) <a id="org-5"></a>
 
@@ -551,7 +557,7 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
 
 | Item | Finding | Score | Owner suggestion | Effort |
 | --- | --- | --- | --- | --- |
-| No S3 fallback for a command that creates repositories | ORG-4 | 4 | maintainer | S |
+| No S3 fallback for a command that creates repositories (applied on 2026-12-10) | ORG-4 | 4 | maintainer | S |
 | A `collect` that reports what it could not read | ORG-4 | 4 | maintainer | S |
 | A `dispatch` that survives a connection error | ORG-4 | 4 | maintainer | S |
 | The capsule path in the template's `dataset_description.json` (applied on 2026-12-10) | ORG-5 | 6 | maintainer | S |
