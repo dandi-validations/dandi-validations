@@ -24,7 +24,7 @@ on:
         type: number
         required: false
       branch_or_commit:
-        description: Branch name or commit hash
+        description: Ref of this repository (branch or commit) that the Dandiset repositories' Validate workflow uses
         type: string
         default: main
 #  schedule:
@@ -50,13 +50,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-
       - name: Install
-        run: python -m pip install .
+        uses: ./.github/actions/install
 
       - name: Create and sync the Dandiset repositories
         run: |
