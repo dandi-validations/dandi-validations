@@ -6,8 +6,9 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
-from dandi_validations import load_pipeline, remote_heads
+from dandi_validations import load_pipeline, remote_heads, render_repository_template
 
 from .conftest import EXAMPLE_DANDISET_ID, TESTS_DIRECTORY, World
 
@@ -38,26 +39,34 @@ def test_classic_tokens_are_refused(command: str) -> None:
     assert "must be a fine-grained personal access token" in result.stderr
 
 
+def _deployed_arguments(force: bool, /) -> list[str]:
+    """Expand the command of the template's Validate workflow as the shell of a Dandiset repository's runner does."""
+    files = render_repository_template(dandiset_id=EXAMPLE_DANDISET_ID, codebase_ref="main")
+    workflow = yaml.safe_load(files[".github/workflows/validate.yml"])
+    (step,) = [step for step in workflow["jobs"]["Validate"]["steps"] if "dandi-validations run" in step.get("run", "")]
+    # What the expressions of the step's `env` give when the draft is dispatched.
+    environment = {"DANDISET_VERSION": "draft", "FORCE": "--force" if force else ""}
+    assert set(step["env"]) == set(environment)
+    # A shell function of the command's name prints the arguments in place of running them.
+    script = "dandi-validations() { printf '%s\\0' \"$@\"; }\n" + step["run"]
+    expanded = subprocess.run(
+        ["bash", "-euc", script],
+        env={"PATH": os.environ["PATH"], **environment},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return expanded.stdout.split("\0")[:-1]
+
+
 @pytest.mark.ai_generated
-@pytest.mark.parametrize("force", [[], ["--force"]], ids=["as dispatched", "forced"])
-def test_run_takes_the_flags_of_the_validate_workflow(world: World, force: list[str]) -> None:
-    # The command of the Validate workflow that every Dandiset repository holds (see the repository
-    # template). Those copies call whichever version of this code main has, so these flags must
-    # keep their meaning. --manifest and --claim keep the test offline and short.
-    deployed = [
-        "run",
-        "--dandiset",
-        EXAMPLE_DANDISET_ID,
-        "--version",
-        "draft",
-        "--push",
-        "origin",
-        "--branch",
-        "main",
-        "--timeout",
-        "330",
-        *force,
-    ]
+@pytest.mark.parametrize("force", [False, True], ids=["as dispatched", "forced"])
+def test_run_takes_the_flags_of_the_validate_workflow(world: World, force: bool) -> None:
+    # The command of the Validate workflow that every Dandiset repository holds, as the repository
+    # template renders it. Those copies call whichever version of this code main has, so its flags
+    # must keep their meaning. --manifest and --claim keep the test offline and short.
+    deployed = _deployed_arguments(force)
+    assert ("--force" in deployed) == force
     result = _command_line(*deployed, "--manifest", str(world.manifest_directory), "--claim", cwd=world.runner)
     assert result.returncode == 0, result.stderr
     # A frozen manifest has no URL to record, so the git-annex branch is not pushed.

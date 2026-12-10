@@ -4,6 +4,7 @@ import subprocess
 
 import pytest
 import requests
+import yaml
 
 from dandi_validations import (
     GitHub,
@@ -11,6 +12,7 @@ from dandi_validations import (
     check_dandiset_ids,
     dispatch_validations,
     ensure_repositories,
+    render_repository_template,
     sync_repository,
 )
 
@@ -114,6 +116,20 @@ def test_dispatch_validations() -> None:
     outcomes = dispatch_validations(dandiset_ids=["000001"], token=FAKE_CREDENTIAL, force=True, github=github)
     assert outcomes == {"000001": "dispatched"}
     assert github.dispatched == [("000001", "validate.yml", "main", {"force": "true", "dandiset_version": "draft"})]
+
+
+@pytest.mark.ai_generated
+def test_dispatch_sends_the_inputs_that_the_validate_workflow_declares() -> None:
+    github = _FakeGitHub(existing={"000001"})
+    dispatch_validations(dandiset_ids=["000001"], token=FAKE_CREDENTIAL, github=github)
+    ((repository, workflow_file, _, inputs),) = github.dispatched
+
+    # The workflow as the template gives it to that repository, which GitHub checks a dispatch against.
+    files = render_repository_template(dandiset_id=repository, codebase_ref="main")
+    workflow = yaml.safe_load(files[f".github/workflows/{workflow_file}"])
+    # PyYAML reads YAML 1.1, where the key `on` is the boolean true.
+    declared = workflow[True]["workflow_dispatch"]["inputs"]
+    assert set(inputs) == set(declared)
 
 
 @pytest.mark.ai_generated
