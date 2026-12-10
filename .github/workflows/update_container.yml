@@ -1,0 +1,254 @@
+name: Update container
+
+# Opens a pull request for a new dandi-validation image whenever a release of one of the six
+# validators (dandi, dandischema, nwbinspector, pynwb, hdmf, bids-validator-deno) changes the
+# version code. Merging it runs Build and publish container, which mints the image, so no image
+# has to be minted by hand.
+#
+# Every day, Propose re-resolves only the six validators in containers/dandi-validation/pixi.lock.
+# A full `pixi update` would also move packages that the code does not name, and Build and publish
+# container refuses a published code with a different lock. When the code is unchanged, or the
+# open pull request already proposes it, the run stops there. Otherwise Propose pins the new code
+# in pipeline.json and bumps the patch version of dandi-validations, which names the new capsules.
+# It then builds the image and regenerates tests/expected_output with it, as the EndToEnd job of
+# Tests runs it. The pull request still opens when that fails, and says so.
+#
+# Propose runs the new releases, so it holds no secret. OpenPullRequest applies the patch it made,
+# and refuses one that changes any file but those above. It commits it to the branch
+# update-container/<base branch>, replacing what that branch held, and adds the changelog entry.
+# It opens the pull request with the `_GITHUB_API_KEY` secret, since one opened with the built-in
+# token would not run the Tests workflow or pre-commit.ci. The token needs Contents and Pull
+# requests write access to this repository (see docs/README.md).
+#
+# The pull request is replaced only when the version code changes again. One that falls behind
+# its base branch is closed by hand, and the next run opens a new one.
+
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  BRANCH: update-container/${{ github.ref_name }}
+  BASE: ${{ github.ref_name }}
+  CONTAINER_DIRECTORY: containers/dandi-validation
+
+jobs:
+  Propose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      propose: ${{ steps.code.outputs.propose }}
+      previous: ${{ steps.code.outputs.previous }}
+      code: ${{ steps.code.outputs.code }}
+      regenerated: ${{ steps.regenerate.outputs.regenerated }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install
+        uses: ./.github/actions/install
+
+      - name: Install pixi
+        run: |
+          set -euo pipefail
+          # The pixi of the image's build stage, so that the lock is written by the pixi that installs it.
+          version="$(sed -nE 's|^FROM ghcr\.io/prefix-dev/pixi:([0-9.]+)-.*|\1|p' "${CONTAINER_DIRECTORY}/Dockerfile")"
+          if [ -z "$version" ]; then
+            echo "::error::${CONTAINER_DIRECTORY}/Dockerfile names no pixi image to take the version of pixi from."
+            exit 1
+          fi
+          archive="pixi-x86_64-unknown-linux-musl.tar.gz"
+          url="https://github.com/prefix-dev/pixi/releases/download/v${version}/${archive}"
+          mkdir -p "${RUNNER_TEMP}/pixi"
+          cd "${RUNNER_TEMP}/pixi"
+          curl -fsSL --retry 3 -O "$url" -O "${url}.sha256"
+          sha256sum --check "${archive}.sha256"
+          tar -xzf "$archive" pixi
+          echo "${RUNNER_TEMP}/pixi" >> "$GITHUB_PATH"
+          ./pixi --version
+
+      - name: Update the six validators
+        run: |
+          set -euo pipefail
+          read -ra validators <<< "$(python scripts/update_container.py validators)"
+          (cd "$CONTAINER_DIRECTORY" && pixi update "${validators[@]}")
+          # The environment pixi installed to resolve the PyPI packages, which the image builds again.
+          rm -rf "${CONTAINER_DIRECTORY}/.pixi"
+
+      - name: Version code
+        id: code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          previous="$(python -c 'import dandi_validations; print(dandi_validations.load_pipeline().version_code)')"
+          code="$(dandi-validations version-code --lock "${CONTAINER_DIRECTORY}/pixi.lock")"
+          {
+            echo "previous=${previous}"
+            echo "code=${code}"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$code" = "$previous" ]; then
+            echo "::notice::No validator has a new release. The version code is still ${code}."
+            echo "propose=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          number="$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            proposed="$(
+              gh api -H "Accept: application/vnd.github.raw+json" \
+                "repos/${GITHUB_REPOSITORY}/contents/src/dandi_validations/pipeline.json?ref=${BRANCH}" \
+                | jq -r .container.version
+            )"
+            if [ "$proposed" = "$code" ]; then
+              echo "::notice::Pull request #${number} already proposes version code ${code}."
+              echo "propose=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "::notice::A new release changes the version code from ${previous} to ${code}."
+          echo "propose=true" >> "$GITHUB_OUTPUT"
+
+      - name: Pin the new code
+        if: steps.code.outputs.propose == 'true'
+        env:
+          CODE: ${{ steps.code.outputs.code }}
+        run: python scripts/update_container.py propose --code "$CODE"
+
+      # The action that the EndToEnd job of Tests starts with. It installs this checkout again,
+      # which now pins the new code.
+      - name: Set up DANDI Validations
+        if: steps.code.outputs.propose == 'true'
+        uses: ./.github/actions/setup
+        with:
+          codebase-ref: ${{ github.sha }}
+
+      - name: Install the test extra
+        if: steps.code.outputs.propose == 'true'
+        run: python -m pip install ".[test]"
+
+      - name: Regenerate the expected output
+        id: regenerate
+        if: steps.code.outputs.propose == 'true'
+        env:
+          DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT: "1"
+        run: |
+          if bash scripts/e2e_local.sh 000006 "${RUNNER_TEMP}/e2e"; then
+            echo "regenerated=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The end-to-end run with the new image failed, so the expected output is left as it was."
+            git checkout -- tests/expected_output
+            git clean -fdq -- tests/expected_output
+            echo "regenerated=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Make the patch
+        if: steps.code.outputs.propose == 'true'
+        run: |
+          set -euo pipefail
+          git add -A -- "${CONTAINER_DIRECTORY}/pixi.lock" src/dandi_validations/pipeline.json pyproject.toml \
+            tests/README.md tests/expected_output
+          git diff --cached --stat
+          git diff --cached --binary > "${RUNNER_TEMP}/update.patch"
+
+      - name: Upload the patch
+        if: steps.code.outputs.propose == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: container-update
+          path: ${{ runner.temp }}/update.patch
+          if-no-files-found: error
+
+  OpenPullRequest:
+    needs: [Propose]
+    if: needs.Propose.outputs.propose == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      PREVIOUS: ${{ needs.Propose.outputs.previous }}
+      CODE: ${{ needs.Propose.outputs.code }}
+      REGENERATED: ${{ needs.Propose.outputs.regenerated }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check for the token
+        env:
+          _GITHUB_API_KEY: ${{ secrets._GITHUB_API_KEY }}
+        run: |
+          if [ -z "$_GITHUB_API_KEY" ]; then
+            echo "::error::Set the _GITHUB_API_KEY secret (see docs/README.md). A pull request opened with the built-in token would run no checks."
+            exit 1
+          fi
+
+      # The commit that Propose checked out, whose patch it made. The token pushes the branch.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ secrets._GITHUB_API_KEY }}
+
+      - name: Install
+        uses: ./.github/actions/install
+
+      - name: Download the patch
+        uses: actions/download-artifact@v8
+        with:
+          name: container-update
+          path: ${{ runner.temp }}/update
+
+      - name: Apply the patch
+        run: |
+          set -euo pipefail
+          git apply --index "${RUNNER_TEMP}/update/update.patch"
+          git diff --cached --stat
+          # Only the files that Propose changes. Both sides of a rename count.
+          allowed="^(${CONTAINER_DIRECTORY}/pixi\.lock|src/dandi_validations/pipeline\.json|pyproject\.toml|tests/README\.md|tests/expected_output/.+)$"
+          unexpected="$(git diff --cached --name-only --no-renames | grep -vE "$allowed" || true)"
+          if [ -n "$unexpected" ]; then
+            echo "::error::The patch changes files that Propose does not change: ${unexpected//$'\n'/, }"
+            exit 1
+          fi
+
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ secrets._GITHUB_API_KEY }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          title="$(python scripts/update_container.py title --previous "$PREVIOUS" --code "$CODE")"
+          flags=()
+          if [ "$REGENERATED" = true ]; then flags+=(--regenerated); fi
+          python scripts/update_container.py body --previous "$PREVIOUS" --code "$CODE" --run "$RUN_URL" "${flags[@]}" \
+            > "${RUNNER_TEMP}/body.md"
+          git commit --quiet --message "$title"
+
+          number="$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}" --jq '.[0].number // empty')"
+          if [ -z "$number" ]; then
+            # The changelog entry links to the pull request, which needs a commit to open.
+            git push --force origin "HEAD:refs/heads/${BRANCH}"
+            number="$(
+              gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="$title" -f head="$BRANCH" -f base="$BASE" \
+                -F body=@"${RUNNER_TEMP}/body.md" --jq .number
+            )"
+          fi
+          url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/pull/${number}"
+          python scripts/update_container.py changelog --previous "$PREVIOUS" --code "$CODE" --pull "$url"
+          git add CHANGELOG.md
+          git commit --quiet --amend --no-edit
+          git push --force origin "HEAD:refs/heads/${BRANCH}"
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/pulls/${number}" -f title="$title" \
+            -F body=@"${RUNNER_TEMP}/body.md" > /dev/null
+          echo "::notice::${url} proposes version code ${CODE}."
