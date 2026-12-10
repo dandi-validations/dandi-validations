@@ -9,6 +9,7 @@ import pathlib
 import sys
 
 from ._capsule import prepare_capsule
+from ._check import check_submodules
 from ._collect import collect_capsules
 from ._git import repository_root
 from ._globals import (
@@ -278,6 +279,13 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Write one table per capsule tag, each in a directory named by the tag.",
     )
+
+    check_parser = commands.add_parser(
+        "check-submodules",
+        help="Check that every submodule of the Dandiset repositories' main resolves to its branch.",
+    )
+    check_parser.set_defaults(handler=_check_submodules)
+    _add_selection_arguments(parser=check_parser, source=False, required=False)
     return parser
 
 
@@ -362,6 +370,17 @@ def _collect(arguments: argparse.Namespace, /) -> int:
     )
     print("\n".join(str(path) for path in written))
     return 0
+
+
+def _check_submodules(arguments: argparse.Namespace, /) -> int:
+    problems = check_submodules(
+        dandiset_ids=_dandiset_ids(arguments=arguments, fall_back_to_s3=True, from_organization=True),
+        organization=arguments.organization,
+    )
+    lines = [f"{dandiset_id}: {problem}" for dandiset_id, found in problems.items() for problem in found]
+    if lines:
+        print("\n".join(lines))
+    return 1 if lines else 0
 
 
 def main(argv: list[str] | None = None, /) -> int:

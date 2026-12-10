@@ -63,7 +63,9 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
   An asset without both, such as a Zarr asset, cannot be streamed, and fails the run.
   The run also downloads the Dandiset's `dandiset.yaml` into the dataset, from the S3 version the claim names, since `dandi validate` finds the Dandiset's root by it.
   `dandi validate` does not read its content, and the dataset is minted without it.
-- **main** holds one git submodule per tag branch that has content, in `derivatives/capsules/`, pointing at this same repository and branch, pinned to the branch's latest commit. If a branch is deleted, the next run removes its submodule.
+- **main** holds one git submodule per tag branch that has content, in `derivatives/capsules/`, pointing at this same repository and branch, pinned to the branch's latest commit. If a branch is deleted, the next run that is not skipped removes its submodule.
+  Until then, `git submodule update --init` cannot get that capsule.
+  The daily **Check submodules** workflow reports such a submodule, and **Dispatch one validation** with `force` removes it.
   git records a commit for a submodule, never a branch, so GitHub opens a capsule at the commit `main` pins, which is its branch's latest as of its last run.
   A capsule keeps its path from then on, so links to it stay valid when newer capsules arrive.
   Repositories formed before version 0.10.0 held their submodules directly in `derivatives/`, those formed before version 0.8.0 in `capsules/`, and the first ones at `main`'s root. Their next run moves them.
@@ -183,6 +185,7 @@ To update the image by hand, e.g. to move a pin of `pixi.toml`:
 | **Make all repositories** | Creates and syncs the repository of every non-empty, open Dandiset, as the DANDI API lists them, without starting any validation. It stops when the API cannot be reached, and does not list S3 in its place, since S3 also lists empty Dandisets. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. Neither touches capsule branches or submodules. |
 | **Dispatch one validation** | Starts the Validate workflow of one Dandiset repository, for its draft or a published version. The run is named after the Dandiset. |
 | **Dispatch all validations** | Starts the Validate workflow of every Dandiset repository, for its draft. It makes no repository, so a Dandiset that lacks one needs Make all repositories first. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. |
+| **Check submodules** | Checks every day that each submodule of every Dandiset repository's `main` resolves to its branch. That branch must exist and hold the commit `main` pins. It emails when one does not. Its `dandisets` input narrows it to the Dandisets listed. |
 | **Tests** | The tests, around one example (Dandiset 000006, see [`tests/README.md`](tests/README.md)). What its repository holds after a validation, branch by branch, is committed in `tests/expected_output/`, and one real job runs end to end and is compared with it. |
 
 The **Collect records** workflow runs in [dandi-validations/dandi-validations-records](https://github.com/dandi-validations/dandi-validations-records).
