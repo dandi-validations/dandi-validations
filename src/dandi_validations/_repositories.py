@@ -78,6 +78,53 @@ DandisetSource = typing.Literal["api", "s3"]
 DANDISET_SOURCES: tuple[DandisetSource, ...] = typing.get_args(DandisetSource)
 DEFAULT_DANDISET_SOURCE: DandisetSource = "api"
 
+# How often a listing asks for a page while its server answers that it is unavailable, and how long
+# it first waits to ask again. The wait doubles each time, so the attempts span 75 seconds.
+_LISTING_ATTEMPTS = 5
+_LISTING_FIRST_WAIT = 5
+
+
+def _is_unavailable(response: requests.Response, /) -> bool:
+    return response.status_code >= 500 or response.status_code == 429
+
+
+def _get_listing_page(*, session: requests.Session, url: str, params: dict | None) -> requests.Response:
+    """
+    Get a page of a listing, asking again while the server answers that it is unavailable.
+
+    A server that answers 429 or 5xx, as the DANDI API's router does when a request takes too long,
+    is asked again. Any other failure, including one to reach the server, is raised at once.
+
+    Parameters
+    ----------
+    session : requests.Session
+        The session to ask with.
+    url : str
+        The page's URL.
+    params : dict or None
+        The query of the page.
+
+    Returns
+    -------
+    requests.Response
+        The page.
+
+    Raises
+    ------
+    requests.RequestException
+        If the server cannot be reached, refuses the request, or is still unavailable at the last attempt.
+
+    """
+    for attempt in range(1, _LISTING_ATTEMPTS + 1):
+        response = session.get(url, params=params, timeout=120)
+        if attempt == _LISTING_ATTEMPTS or not _is_unavailable(response):
+            break
+        wait = _LISTING_FIRST_WAIT * 2 ** (attempt - 1)
+        _log.warning("%s answered %d %s; asking again in %d seconds.", url, response.status_code, response.reason, wait)
+        time.sleep(wait)
+    response.raise_for_status()
+    return response
+
 
 def _list_dandisets_from_api() -> list[str]:
     """
@@ -94,8 +141,7 @@ def _list_dandisets_from_api() -> list[str]:
     params: dict | None = {"page_size": 1000, "empty": "false", "embargoed": "false", "ordering": "id"}
     identifiers = []
     while url:
-        response = session.get(url, params=params, timeout=120)
-        response.raise_for_status()
+        response = _get_listing_page(session=session, url=url, params=params)
         content = response.json()
         for dandiset in content["results"]:
             draft = dandiset.get("draft_version") or {}
@@ -123,8 +169,7 @@ def _list_dandisets_from_s3() -> list[str]:
     params = {"list-type": "2", "prefix": "dandisets/", "delimiter": "/"}
     identifiers = []
     while True:
-        response = session.get(f"{S3_BASE_URL}/", params=params, timeout=120)
-        response.raise_for_status()
+        response = _get_listing_page(session=session, url=f"{S3_BASE_URL}/", params=params)
         # The archive's own bucket listing, which carries no entity declarations.
         root = ET.fromstring(response.content)  # noqa: S314
         for prefix in root.findall("s3:CommonPrefixes/s3:Prefix", _S3_NAMESPACE):
@@ -154,6 +199,8 @@ def list_dandisets(*, source: DandisetSource = DEFAULT_DANDISET_SOURCE, fall_bac
     fall_back_to_s3 : bool, default=False
         Whether S3 stands in for the DANDI API when the API cannot be reached. The listing is then
         wider than the one asked for, so a caller that creates something from it leaves this off.
+        Either source is asked again for 75 seconds while it answers that it is unavailable
+        (429 or 5xx) before it counts as not reached.
 
     Returns
     -------
