@@ -11,11 +11,13 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 from .conftest import PACKAGE_DIRECTORY, TESTS_DIRECTORY
 
 REPOSITORY_ROOT = TESTS_DIRECTORY.parent
 LINTER = REPOSITORY_ROOT / "scripts" / "lint_run_steps.py"
+PRE_COMMIT_CONFIGURATION = REPOSITORY_ROOT / ".pre-commit-config.yaml"
 
 WORKFLOW = """\
 name: Example
@@ -125,3 +127,21 @@ def test_every_run_step_of_this_repository_passes() -> None:
     assert result.returncode == 0, result.stdout
     # The workflows, the two composite actions and the template's workflow.
     assert len(files) >= 11
+
+
+@pytest.mark.ai_generated
+def test_both_shellcheck_hooks_pin_one_version() -> None:
+    # pre-commit.ci moves the `rev` of a hook, and not the `additional_dependencies` of a local one.
+    configuration = yaml.safe_load(PRE_COMMIT_CONFIGURATION.read_text())
+    (revision,) = [
+        repository["rev"] for repository in configuration["repos"] if repository["repo"].endswith("/shellcheck-py")
+    ]
+    (run_step_hook,) = [
+        hook
+        for repository in configuration["repos"]
+        if repository["repo"] == "local"
+        for hook in repository["hooks"]
+        if hook["id"] == "shellcheck-run-steps"
+    ]
+    pins = [dependency for dependency in run_step_hook["additional_dependencies"] if "shellcheck" in dependency]
+    assert pins == [f"shellcheck-py=={revision.removeprefix('v')}"]
