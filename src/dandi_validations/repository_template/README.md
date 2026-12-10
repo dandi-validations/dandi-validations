@@ -21,7 +21,7 @@ https://github.com/{{ organization }}/{{ dandiset_id }}/   (main)
 ├── dataset_description.json  ← the derivative dataset that collects the capsules
 └── derivatives/
     ├── latest/
-    │   └── {{ capsule_pattern }}/  ← submodule: the newest successful capsule, at the commit of that run
+    │   └── {{ capsule_pattern }}/  ← submodule: the newest successful capsule
     └── capsules/
         └── {{ capsule_pattern }}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run

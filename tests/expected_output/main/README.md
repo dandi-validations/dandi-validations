@@ -21,7 +21,7 @@ https://github.com/dandi-validations/000006/   (main)
 ├── dataset_description.json  ← the derivative dataset that collects the capsules
 └── derivatives/
     ├── latest/
-    │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule: the newest successful capsule, at the commit of that run
+    │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule: the newest successful capsule
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
