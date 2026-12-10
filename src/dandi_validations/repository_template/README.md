@@ -30,11 +30,11 @@ https://github.com/{{ organization }}/{{ dandiset_id }}/   (main)
             ├── code/  ← the exact code: submit.sh, run.sh with run_steps.py, and the parameters
             ├── logs/  ← all runtime records for success or failure: duct's usage and
             │            output, the image's versions, the GitHub Actions run
-            ├── derivatives/  ← present only when the validation completed: validation.jsonl, all the
-            │                   results, and validation_summary.txt, their counts (dandi validate --summary)
-            └── sourcedata/  ← the run's input, the manifest (assets.jsonld) as downloaded from S3, and in
-                               {{ dandiset_id }}/ its output: the dataset the run mints from it and
-                               validates, with the Dandiset's dandiset.yaml
+            ├── derivatives/  ← present only when the validation completed:
+            │                   validation.jsonl and all the results
+            └── sourcedata/  ← the run's input, the manifest (assets.jsonld) as downloaded from S3
+                               and in {{ dandiset_id }}/ its output:
+                               the dataset the run mints from it and validates against
 ```
 
 To look at the latest results:
