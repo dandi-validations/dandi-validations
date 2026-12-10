@@ -26,7 +26,7 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
             ├── .bidsignore  ← names envs/, which BIDS does not
-            ├── envs/dandi-validation/image  ← the image's registration (annexed, with its content on GHCR and in a release here)
+            ├── envs/dandi-validation/image  ← the image the code relies on
             ├── code/  ← pipeline-dandi+validate_desc-default_parameters.json, run.sh,
             │            run_steps.py, submit.sh,
             │            submitted_date-... (claim marker)
