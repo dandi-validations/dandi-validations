@@ -185,13 +185,13 @@ def test_reruns_replace_the_capsule_in_place(
 
 
 @pytest.mark.ai_generated
-def test_reruns_keep_the_image_registered_in_envs(
+def test_reruns_keep_the_image_registered_in_code(
     git_repository: pathlib.Path,
     assets_jsonld: bytes,
     dandiset_yaml_url: str,
 ) -> None:
     first = _formed(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
-    assert first.environments_directory == first.path / "envs"
+    assert first.environments_directory == first.path / "code" / "envs"
     # The run registers the image there, and may leave other files in code/.
     image = first.environments_directory / "dandi-validation" / "image"
     image.parent.mkdir(parents=True)
@@ -204,6 +204,7 @@ def test_reruns_keep_the_image_registered_in_envs(
     assert retry.capsule is not None
     assert image.read_text() == "the image"
     assert sorted(path.name for path in first.code_directory.iterdir()) == [
+        "envs",
         "pipeline-dandi+validate_desc-default_parameters.json",
         "run.sh",
         "run_steps.py",

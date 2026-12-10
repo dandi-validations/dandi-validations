@@ -14,8 +14,7 @@ It has one directory per branch:
 
 - [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `derivatives/capsules/`, and its second one in `derivatives/latest/`.
 - [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
-  - `envs/` holds the registration of the image, which the capsule's `.bidsignore` keeps the BIDS validator out of.
-  - `code/` holds the capsule's code and inputs.
+  - `code/` holds the capsule's code and inputs, and in `envs/` the registration of the image.
   - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`) and the output of `submit.sh` (`submit.log`).
   - `derivatives/` holds every result in `validation.jsonl`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).
     `dandi validate` writes the results in whatever order its workers finish, so they are compared sorted by file, then issue.
@@ -26,7 +25,7 @@ The first two run a job offline against local stand-ins for github.com, and comp
 The third checks the expected output itself.
 
 - `test_claimed_capsule_matches_expected_output` forms and claims the capsule without running it.
-  The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `envs/` and `sourcedata/000006/` in the capsule, and `derivatives/latest/` in `main`. The run itself registers the image in the capsule's `.datalad/config`, and the submodule of `derivatives/latest/` in `main`'s `.gitmodules`, so those files are only checked to be there.
+  The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `code/envs/` and `sourcedata/000006/` in the capsule, and `derivatives/latest/` in `main`. The run itself registers the image in the capsule's `.datalad/config`, and the submodule of `derivatives/latest/` in `main`'s `.gitmodules`, so those files are only checked to be there.
 - `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the image, so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which builds the image first.
 - `test_expected_output_is_a_valid_bids_dataset` lays the expected output out as a clone of `main` with its submodules checked out, and runs the BIDS validator (`bids-validator-deno`) on `main` and on the capsule in `derivatives/capsules/`, each on its own.
   The validator must report no error for either.
