@@ -14,12 +14,13 @@ import shutil
 import subprocess
 import tempfile
 import time
+import typing
 import xml.etree.ElementTree as ET
 
 import requests
 
 from ._branches import datalad_dataset_files
-from ._capsule import capsule_name
+from ._capsule import CAPSULES_DIRECTORY, LATEST, capsule_name
 from ._globals import (
     BIDS_VERSION,
     CODEBASE_URL,
@@ -37,7 +38,11 @@ from ._pipeline import REPOSITORY_TEMPLATE_DIRECTORY, load_pipeline
 from ._templates import render_template, template_placeholders
 
 __all__ = [
+    "DANDISET_SOURCES",
+    "DEFAULT_DANDISET_SOURCE",
     "DEFAULT_REMOTE_URL_TEMPLATE",
+    "DandisetListingError",
+    "DandisetSource",
     "GitHub",
     "InvalidDandisetError",
     "check_dandiset_ids",
@@ -58,6 +63,11 @@ DEFAULT_REMOTE_URL_TEMPLATE = "https://x-access-token:{token}@" + GITHUB_HOST + 
 
 _RENDERED_SUFFIXES = {".md", ".json", ".yml", ".yaml"}
 _S3_NAMESPACE = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
+
+# Where the archive's Dandisets are listed from (see list_dandisets).
+DandisetSource = typing.Literal["api", "s3"]
+DANDISET_SOURCES: tuple[DandisetSource, ...] = typing.get_args(DandisetSource)
+DEFAULT_DANDISET_SOURCE: DandisetSource = "api"
 
 
 def _list_dandisets_from_api() -> list[str]:
@@ -119,20 +129,32 @@ def _list_dandisets_from_s3() -> list[str]:
     return sorted(set(identifiers))
 
 
-def list_dandisets(source: str = "api", /) -> list[str]:
+class DandisetListingError(RuntimeError):
+    """Signal that the DANDI API could not list the Dandisets, where S3 was not to stand in for it."""
+
+
+def list_dandisets(*, source: DandisetSource = DEFAULT_DANDISET_SOURCE, fall_back_to_s3: bool = False) -> list[str]:
     """
     List the Dandisets to validate.
 
     Parameters
     ----------
-    source : str, default="api"
-        Where to list them from. The DANDI API (``api``) lists only non-empty, open Dandisets, and
-        falls back to S3 when it cannot be reached. S3 (``s3``) lists every Dandiset.
+    source : DandisetSource, default="api"
+        Where to list them from. The DANDI API (``api``) lists only non-empty, open Dandisets. S3
+        (``s3``) lists every Dandiset with a public manifest, empty ones included.
+    fall_back_to_s3 : bool, default=False
+        Whether S3 stands in for the DANDI API when the API cannot be reached. The listing is then
+        wider than the one asked for, so a caller that creates something from it leaves this off.
 
     Returns
     -------
     list[str]
         The identifiers of the Dandisets, sorted.
+
+    Raises
+    ------
+    DandisetListingError
+        If the DANDI API cannot be reached and S3 is not to stand in for it.
 
     """
     if source == "s3":
@@ -140,6 +162,12 @@ def list_dandisets(source: str = "api", /) -> list[str]:
     try:
         identifiers = _list_dandisets_from_api()
     except requests.RequestException as error:
+        if not fall_back_to_s3:
+            message = (
+                f"Listing Dandisets from the DANDI API failed ({error}). "
+                "S3 was not asked in its place, since its listing also holds empty Dandisets."
+            )
+            raise DandisetListingError(message) from error
         _log.warning("Listing Dandisets from the DANDI API failed (%s); falling back to S3.", error)
         identifiers = _list_dandisets_from_s3()
     return identifiers
@@ -149,7 +177,12 @@ class InvalidDandisetError(ValueError):
     """Signal Dandiset identifiers that are malformed, or that the archive does not list as public Dandisets."""
 
 
-def check_dandiset_ids(*, dandiset_ids: list[str], source: str = "api") -> list[str]:
+def check_dandiset_ids(
+    *,
+    dandiset_ids: list[str],
+    source: DandisetSource = DEFAULT_DANDISET_SOURCE,
+    fall_back_to_s3: bool = False,
+) -> list[str]:
     """
     Check that identifiers name public Dandisets of the archive.
 
@@ -157,9 +190,12 @@ def check_dandiset_ids(*, dandiset_ids: list[str], source: str = "api") -> list[
     ----------
     dandiset_ids : list[str]
         The identifiers to check.
-    source : str, default="api"
+    source : DandisetSource, default="api"
         Where to list the archive's Dandisets from, as for ``list_dandisets``. The DANDI API lists
         only non-empty, open Dandisets, so an empty one is refused like an embargoed one.
+    fall_back_to_s3 : bool, default=False
+        Whether S3 stands in for the DANDI API when the API cannot be reached, as for
+        ``list_dandisets``. An empty Dandiset is then accepted.
 
     Returns
     -------
@@ -170,6 +206,8 @@ def check_dandiset_ids(*, dandiset_ids: list[str], source: str = "api") -> list[
     ------
     InvalidDandisetError
         If an identifier is not six digits, or the archive lists no public Dandiset by it.
+    DandisetListingError
+        If the DANDI API cannot be reached and S3 is not to stand in for it.
 
     """
     requested = sorted(set(dandiset_ids))
@@ -177,7 +215,7 @@ def check_dandiset_ids(*, dandiset_ids: list[str], source: str = "api") -> list[
     if malformed:
         message = f"Not a six-digit Dandiset identifier: {', '.join(malformed)}."
         raise InvalidDandisetError(message)
-    listed = set(list_dandisets(source))
+    listed = set(list_dandisets(source=source, fall_back_to_s3=fall_back_to_s3))
     unlisted = [identifier for identifier in requested if identifier not in listed]
     if unlisted:
         message = (
@@ -379,6 +417,8 @@ def render_repository_template(*, dandiset_id: str, codebase_ref: str) -> dict[s
         "organization": ORGANIZATION,
         "codebase_url": CODEBASE_URL,
         "codebase_ref": codebase_ref,
+        "capsules_directory": CAPSULES_DIRECTORY,
+        "latest_directory": LATEST,
         "capsule_pattern": capsule_name(pipeline_name=pipeline.name, capsule_tag="{tag}"),
         "image": pipeline.container_image,
         "main_branch": DEFAULT_BRANCH,

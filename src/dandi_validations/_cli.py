@@ -21,7 +21,10 @@ from ._globals import (
 )
 from ._manifest import ManifestNotFoundError
 from ._repositories import (
+    DANDISET_SOURCES,
+    DEFAULT_DANDISET_SOURCE,
     DEFAULT_REMOTE_URL_TEMPLATE,
+    DandisetListingError,
     GitHub,
     InvalidDandisetError,
     check_dandiset_ids,
@@ -84,19 +87,24 @@ def _limit(text: str, /) -> int:
     return limit
 
 
-def _dandiset_ids(*, arguments: argparse.Namespace, from_organization: bool = False) -> list[str]:
+def _dandiset_ids(
+    *,
+    arguments: argparse.Namespace,
+    fall_back_to_s3: bool,
+    from_organization: bool = False,
+) -> list[str]:
     requested = arguments.dandiset_ids
-    source = getattr(arguments, "source", "api")
+    source = getattr(arguments, "source", DEFAULT_DANDISET_SOURCE)
     if requested is None or requested == [ALL_DANDISETS]:
         if from_organization:
             identifiers = GitHub(token=_token(), organization=arguments.organization).list_dandiset_repositories()
         else:
-            identifiers = list_dandisets(source)
+            identifiers = list_dandisets(source=source, fall_back_to_s3=fall_back_to_s3)
     elif ALL_DANDISETS in requested:
         message = f"`{ALL_DANDISETS}` stands for every Dandiset, so it is given alone."
         raise InvalidDandisetError(message)
     else:
-        identifiers = check_dandiset_ids(dandiset_ids=requested, source=source)
+        identifiers = check_dandiset_ids(dandiset_ids=requested, source=source, fall_back_to_s3=fall_back_to_s3)
     if arguments.limit is not None:
         identifiers = identifiers[: arguments.limit]
     return identifiers
@@ -121,8 +129,8 @@ def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool, r
     if source:
         parser.add_argument(
             "--source",
-            choices=["api", "s3"],
-            default="api",
+            choices=DANDISET_SOURCES,
+            default=DEFAULT_DANDISET_SOURCE,
             help="Where to list Dandisets from (the API lists only non-empty, open ones).",
         )
 
@@ -303,7 +311,7 @@ def _prepare(arguments: argparse.Namespace, /) -> int:
 
 
 def _list_dandisets(arguments: argparse.Namespace, /) -> int:
-    print("\n".join(_dandiset_ids(arguments=arguments)))
+    print("\n".join(_dandiset_ids(arguments=arguments, fall_back_to_s3=True)))
     return 0
 
 
@@ -320,8 +328,10 @@ def _version_code(arguments: argparse.Namespace, /) -> int:
 def _ensure_repositories(arguments: argparse.Namespace, /) -> int:
     # The token is checked before the archive is asked about the selection.
     token = _token()
+    # A repository is created only for a Dandiset that the source asked for lists: S3 also lists
+    # empty Dandisets, so it never stands in for the DANDI API here.
     outcomes = ensure_repositories(
-        dandiset_ids=_dandiset_ids(arguments=arguments),
+        dandiset_ids=_dandiset_ids(arguments=arguments, fall_back_to_s3=False),
         token=token,
         codebase_ref=arguments.codebase_ref,
         organization=arguments.organization,
@@ -334,7 +344,7 @@ def _ensure_repositories(arguments: argparse.Namespace, /) -> int:
 def _dispatch(arguments: argparse.Namespace, /) -> int:
     token = _token()
     outcomes = dispatch_validations(
-        dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
+        dandiset_ids=_dandiset_ids(arguments=arguments, fall_back_to_s3=True, from_organization=True),
         token=token,
         organization=arguments.organization,
         force=arguments.force,
@@ -345,7 +355,7 @@ def _dispatch(arguments: argparse.Namespace, /) -> int:
 
 def _collect(arguments: argparse.Namespace, /) -> int:
     written = collect_capsules(
-        dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
+        dandiset_ids=_dandiset_ids(arguments=arguments, fall_back_to_s3=True, from_organization=True),
         output_directory=arguments.output_directory,
         organization=arguments.organization,
         by_capsule_tag=arguments.by_capsule_tag,
@@ -373,8 +383,8 @@ def main(argv: list[str] | None = None, /) -> int:
     logging.basicConfig(level=arguments.verbosity.upper(), format="%(levelname)s %(name)s: %(message)s")
     try:
         exit_code: int = arguments.handler(arguments)
-    except (InvalidDandisetError, ManifestNotFoundError, VersionCodeError) as error:
-        # What a caller got wrong, or what the archive does not have, is said in one line.
+    except (DandisetListingError, InvalidDandisetError, ManifestNotFoundError, VersionCodeError) as error:
+        # What a caller got wrong, or what the archive does not have or cannot say, is said in one line.
         print(f"error: {error}", file=sys.stderr)
         return 1
     return exit_code

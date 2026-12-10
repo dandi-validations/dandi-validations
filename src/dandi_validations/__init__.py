@@ -42,6 +42,7 @@ from ._manifest import (
 from ._pipeline import Pipeline, load_pipeline
 from ._registry import resolve_digest
 from ._repositories import (
+    DandisetListingError,
     GitHub,
     InvalidDandisetError,
     check_dandiset_ids,
@@ -63,6 +64,7 @@ from ._version_code import (
 
 __all__ = [
     "Capsule",
+    "DandisetListingError",
     "GitHub",
     "InvalidDandisetError",
     "ManifestFile",
