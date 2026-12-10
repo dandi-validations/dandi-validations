@@ -68,15 +68,63 @@ def list_dandiset_repositories(organization: str, /) -> list[str]:
     return sorted(names)
 
 
+# The gear beside About, whose label GitHub has worded as "Edit repository metadata".
+EDIT_BUTTON_LABEL = re.compile(r"^edit repository", re.IGNORECASE)
+# What a failure lists of the page, so that a changed page can be matched again.
+_INVENTORY_SCRIPT = """
+(root) => [...new Set([...root.querySelectorAll(
+    'button, summary, [role="button"], [role="dialog"], dialog, input[type="checkbox"]'
+)]
+    .filter((element) => element.checkVisibility())
+    .map((element) => {
+        const label = element.getAttribute('aria-label') || element.labels?.[0]?.innerText || element.innerText || '';
+        const kind = element.type === 'checkbox' ? 'checkbox' : element.getAttribute('role') || element.localName;
+        return `${kind} "${label.trim().replace(/\\s+/g, ' ').slice(0, 60)}"`;
+    }))].slice(0, 80).join('; ')
+"""
+
+
+def _inventory(root: playwright.sync_api.Page | playwright.sync_api.Locator, /) -> str:
+    handle = root.locator("body") if isinstance(root, playwright.sync_api.Page) else root
+    inventory: str = handle.evaluate(_INVENTORY_SCRIPT)
+    return inventory
+
+
+def _signed_in_user(page: playwright.sync_api.Page, /) -> str | None:
+    # GitHub names the user in this tag, which is empty when nobody is signed in.
+    tag = page.locator('meta[name="user-login"]')
+    if tag.count() == 0:
+        return None
+    return tag.first.get_attribute("content") or ""
+
+
 def _open_about_dialog(page: playwright.sync_api.Page, /) -> playwright.sync_api.Locator:
-    page.get_by_label("Edit repository metadata").first.click()
-    dialog = page.get_by_role("dialog").filter(has_text="Include in the home page")
-    dialog.wait_for()
+    # GitHub may also render a hidden copy of the About section for narrow windows.
+    gear = page.get_by_label(EDIT_BUTTON_LABEL).filter(visible=True).first
+    try:
+        gear.click()
+    except playwright.sync_api.TimeoutError as error:
+        message = f"found no visible button labelled 'Edit repository ...'. The page shows: {_inventory(page)}"
+        raise RuntimeError(message) from error
+    dialog = page.get_by_role("dialog").filter(has_text="Include in the home page").filter(visible=True)
+    try:
+        dialog.wait_for()
+    except playwright.sync_api.TimeoutError as error:
+        message = f"found no dialog with 'Include in the home page'. The page shows: {_inventory(page)}"
+        raise RuntimeError(message) from error
     return dialog
 
 
+def _checkbox(*, dialog: playwright.sync_api.Locator, section: str) -> playwright.sync_api.Locator:
+    checkbox = dialog.get_by_role("checkbox", name=section, exact=True)
+    if checkbox.count() != 1:
+        message = f"found {checkbox.count()} '{section}' checkboxes. The dialog shows: {_inventory(dialog)}"
+        raise RuntimeError(message)
+    return checkbox
+
+
 def _ticked_sections(dialog: playwright.sync_api.Locator, /) -> list[str]:
-    return [section for section in SECTIONS if dialog.get_by_role("checkbox", name=section, exact=True).is_checked()]
+    return [section for section in SECTIONS if _checkbox(dialog=dialog, section=section).is_checked()]
 
 
 def hide_sections(*, page: playwright.sync_api.Page, repository: str) -> bool:
@@ -98,18 +146,26 @@ def hide_sections(*, page: playwright.sync_api.Page, repository: str) -> bool:
     Raises
     ------
     RuntimeError
-        If a section is still ticked after saving.
+        If the browser is not signed in, if the page does not show what this expects, or if a
+        section is still ticked after saving.
 
     """
     page.goto(f"{WEB_URL}/{repository}")
+    if _signed_in_user(page) == "":
+        message = "not signed in to GitHub"
+        raise RuntimeError(message)
     dialog = _open_about_dialog(page)
     ticked = _ticked_sections(dialog)
     if not ticked:
         page.keyboard.press("Escape")
         return False
     for section in ticked:
-        dialog.get_by_role("checkbox", name=section, exact=True).uncheck()
-    dialog.get_by_role("button", name="Save changes").click()
+        _checkbox(dialog=dialog, section=section).uncheck()
+    save = dialog.get_by_role("button", name="Save changes")
+    if save.count() != 1:
+        message = f"found {save.count()} 'Save changes' buttons. The dialog shows: {_inventory(dialog)}"
+        raise RuntimeError(message)
+    save.click()
     dialog.wait_for(state="hidden")
 
     page.reload()
@@ -119,6 +175,37 @@ def hide_sections(*, page: playwright.sync_api.Page, repository: str) -> bool:
         message = f"{', '.join(still_ticked)} still ticked after saving"
         raise RuntimeError(message)
     return True
+
+
+def log_in(*, browser: playwright.sync_api.Browser, session: pathlib.Path) -> int:
+    """
+    Have the person sign in to GitHub in a browser window, and keep the session in a file.
+
+    Parameters
+    ----------
+    browser : playwright.sync_api.Browser
+        A browser with a window.
+    session : pathlib.Path
+        The file to keep the session in, which holds its cookies.
+
+    Returns
+    -------
+    int
+        The exit status: 0 if signed in, and 1 otherwise.
+
+    """
+    context = browser.new_context()
+    page = context.new_page()
+    page.goto(f"{WEB_URL}/login")
+    input("Sign in to GitHub in the browser window, then press Enter here. ")
+    page.goto(WEB_URL)
+    user = _signed_in_user(page)
+    if user == "":
+        print("The browser is not signed in to GitHub. Run again, and press Enter once it shows you signed in.")
+        return 1
+    context.storage_state(path=session)
+    print(f"Signed in as {user}." if user else "Kept the session.")
+    return 0
 
 
 def sweep(*, context: playwright.sync_api.BrowserContext, names: list[str], record: pathlib.Path, delay: float) -> int:
@@ -189,7 +276,7 @@ def main() -> int:
     parser.add_argument(
         "--login",
         action="store_true",
-        help="Open a browser to sign in to GitHub, and do nothing else.",
+        help="Open a browser to sign in to GitHub, keep the session in --session, and do nothing else.",
     )
     parser.add_argument(
         "--repositories",
@@ -200,10 +287,10 @@ def main() -> int:
     parser.add_argument("--headed", action="store_true", help="Show the browser.")
     parser.add_argument("--delay", type=float, default=1.0, help="Seconds to wait after each repository.")
     parser.add_argument(
-        "--profile",
+        "--session",
         type=pathlib.Path,
         required=True,
-        help="The browser's profile directory, which holds the GitHub session.",
+        help="The file that holds the GitHub session, which --login writes and a sweep reads.",
     )
     parser.add_argument(
         "--record",
@@ -214,25 +301,19 @@ def main() -> int:
     arguments = parser.parse_args()
 
     with playwright.sync_api.sync_playwright() as driver:
-        context = driver.chromium.launch_persistent_context(
-            arguments.profile,
-            headless=not (arguments.headed or arguments.login),
-        )
+        browser = driver.chromium.launch(headless=not (arguments.headed or arguments.login))
         try:
             if arguments.login:
-                page = context.pages[0] if context.pages else context.new_page()
-                page.goto(f"{WEB_URL}/login")
-                input("Sign in to GitHub in the browser window, then press Enter here. ")
-                status = 0
+                status = log_in(browser=browser, session=arguments.session)
             else:
                 status = sweep(
-                    context=context,
+                    context=browser.new_context(storage_state=arguments.session),
                     names=_select(arguments),
                     record=arguments.record,
                     delay=arguments.delay,
                 )
         finally:
-            context.close()
+            browser.close()
     return status
 
 

@@ -2,7 +2,7 @@
 # Hide the Releases and Packages sections from the home page of every Dandiset repository.
 #
 # Needs only bash and curl, as a fresh Ubuntu on WSL has them. uv, Python, Playwright, Chromium
-# and the browser profile that holds the GitHub session all go into a scratch directory, which is
+# and the file that holds the GitHub session all go into a scratch directory, which is
 # removed when this script ends, however it ends. Only system libraries stay: libatomic1, which
 # Playwright needs, and Chromium's. If some are missing, they are installed with apt, which asks
 # for your password.
@@ -52,5 +52,5 @@ if ! "$python" -c "$browser_check" 2> /dev/null; then
     "$python" -m playwright install-deps chromium
 fi
 
-"$python" "$here/run.py" --profile "$sandbox/profile" --login
-"$python" "$here/run.py" --profile "$sandbox/profile" "$@"
+"$python" "$here/run.py" --session "$sandbox/session.json" --login
+"$python" "$here/run.py" --session "$sandbox/session.json" "$@"
