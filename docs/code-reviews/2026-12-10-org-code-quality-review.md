@@ -26,7 +26,8 @@ The hub is in good shape inside its own walls: a golden example of a whole repos
 What is missing sits between repositories: a merge reaches every repository at once and starts a new capsule in each, and nothing reports a repository that fails, drifts or cannot be validated at all.
 
 Statements are marked OBSERVED (seen in a file, a log or an API answer), INFERRED or NOT DETERMINED where the difference matters.
-No change has been applied to either repository.
+No change had been applied to either repository when this was written.
+The Status of [ORG-1](#org-1) says what was applied to the hub afterwards.
 
 ## Summary
 
@@ -60,6 +61,7 @@ No change has been applied to either repository.
 
 1. Let the EndToEnd job use the setup action, and check the rendered Validate workflow in the hub's own CI ([ORG-1](#org-1)).
    Both are changes to tests and workflows, with no version bump.
+   The first, and the tests of the second, were applied on 2026-12-10, as the Status of ORG-1 says.
 2. Stamp the hub's commit and version into what the sync writes, and correct the template's text before it is copied hundreds of times ([ORG-5](#org-5)).
 3. Make the three quiet paths loud: no S3 fallback for a sweep that creates repositories, a `collect` that says what it could not read, and a `dispatch` that survives a connection error ([ORG-4](#org-4)).
 
@@ -191,7 +193,7 @@ The Testing mean is the hub's score alone.
 Impact is the blast radius through the graph, from 1 (one repository) to 3 (every repository).
 Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how often the code changes.
 
-### ORG-1: Merging to `main` deploys to every repository, and no test runs the path they enter by <a id="org-1"></a>
+### ORG-1: Merging to `main` deploys to every repository, and no test runs the path they enter by (PARTLY APPLIED) <a id="org-1"></a>
 
 - **Evidence.**
   Every Dandiset repository's workflow reads `uses: dandi-validations/dandi-validations/.github/actions/setup@main` (`000003` `.github/workflows/validate.yml:43`).
@@ -228,6 +230,13 @@ Likelihood is from 1 to 3, by evidence of recurrence, test coverage and how ofte
   3. Name one Dandiset repository the canary, validate it from the merged commit, and let a sweep require the canary's last run to be green.
   4. Tag hub releases and sync the fleet with `--ref <tag>`, so that `main` can move without moving the fleet.
      This is also the lever for [ORG-2](#org-2).
+- **Status.**
+  Partly applied on 2026-12-10 in [#40](https://github.com/dandi-validations/dandi-validations/pull/40), with the first group of the depth review.
+  Step 1 is done: the EndToEnd job uses `./.github/actions/setup`, and passed with it in run 48461024901.
+  It passes a commit, so the action's lookup of a ref's name, which every Dandiset repository takes with `main`, still does not run in the hub.
+  Of step 2, the flag test and the dispatch payload are tied to the rendered template.
+  The rendered workflow is still not checked with actionlint or the workflow schema.
+  Steps 3 and 4 are open, so a merge to `main` still reaches every repository at its next run.
 
 ### ORG-2: Every hub version starts a new capsule in every repository, and nothing ever removes one <a id="org-2"></a>
 

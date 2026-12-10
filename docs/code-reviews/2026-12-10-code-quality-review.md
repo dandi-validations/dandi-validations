@@ -21,7 +21,8 @@
 This is the depth review that the [organization review of the same day](2026-12-10-org-code-quality-review.md) calls for, run by `review-org-code-quality` v0.6.0 on its one hub.
 It covers the Python package (`src/dandi_validations/`, 16 modules and `capsule_code/run_steps.py`, 4,668 lines), its tests (13 modules and `conftest.py`, 2,832 lines), the shell (three scripts and the template of `submit.sh`, 386 lines), the workflows, composite actions and the template's workflow (759 lines) and the container recipe.
 The project's rules, its READMEs, its changelog and the earlier review were read as well.
-No changes have been applied.
+No changes had been applied when this was written.
+The first group of the recommended order was applied afterwards, and the Status line of each of its findings says how.
 
 Confidence ratings are about the safety of a change, meaning whether it preserves behavior.
 They do not rate whether a finding is real.
@@ -171,7 +172,7 @@ Every item was checked again against the current code, by the searches its own V
 
 ### Architecture
 
-#### ARC-1: The Validate interface is written in a dozen places, and its two joints are checked against hand copies <a id="arc-1"></a>
+#### ARC-1: The Validate interface is written in a dozen places, and its two joints are checked against hand copies (APPLIED) <a id="arc-1"></a>
 
 - **Location**:
   - the template's inputs, environment and command: `src/dandi_validations/repository_template/dot-github/workflows/validate.yml:15-23`, `:48-50`, `:52-58`
@@ -198,8 +199,17 @@ Every item was checked again against the current code, by the searches its own V
 - **Verification**: `python -m pytest -q tests/test_cli.py tests/test_repositories.py`.
   The Appendix check passed on the unchanged code.
   It failed when an input was added to the payload, and failed again when a flag was added to the template's command.
+- **Status**: Applied on 2026-12-10 in [#40](https://github.com/dandi-validations/dandi-validations/pull/40), with one change from the proposal.
+  The flag test no longer keeps a literal command.
+  It takes the command from the rendered template: bash expands the template's `run:` step under the two environment variables that the step declares, with a shell function of the command's name that prints its arguments.
+  So the test runs what a Dandiset repository's runner would run, and holds no copy of the flags to keep in step.
+  The command is the one the literal held, and the two test IDs are unchanged.
+  The payload has a test of its own, `test_dispatch_sends_the_inputs_that_the_validate_workflow_declares`, which also finds the workflow by the file name that `dispatch` sends.
+  Each was seen to fail in a throwaway clone: with an input added to the payload, with a flag that the command line does not take added to the template, and with an environment variable of the step renamed.
+  The second half of the Appendix check looks for the template's flags among the literals of `tests/test_cli.py`, which no longer holds them all.
+  That half now fails, and the two tests stand in its place.
 
-#### ARC-2: The shellcheck version is pinned twice, and only one pin is kept current <a id="arc-2"></a>
+#### ARC-2: The shellcheck version is pinned twice, and only one pin is kept current (APPLIED) <a id="arc-2"></a>
 
 - **Location**: `.pre-commit-config.yaml:83-86` (`rev: v0.11.0.1`), `:107` (`shellcheck-py==0.11.0.1`), and the comment at `:94-96`.
 - **Issue**: The `.sh` files are linted by the shellcheck-py hook at its `rev`.
@@ -214,6 +224,9 @@ Every item was checked again against the current code, by the searches its own V
   It adds a test.
 - **Verification**: `python -m pytest -q tests/test_lint_run_steps.py`.
   The second check of the Appendix passed on the unchanged file and failed once one pin was edited.
+- **Status**: Applied on 2026-12-10 in [#40](https://github.com/dandi-validations/dandi-validations/pull/40), as proposed, as `test_both_shellcheck_hooks_pin_one_version`.
+  It failed in a throwaway clone once one pin was edited.
+  The module skips its tests where no shellcheck is installed, this one among them.
 
 #### ARC-3: Where Dandisets are listed from is a closed set spelled in two modules <a id="arc-3"></a>
 
@@ -248,7 +261,7 @@ The reference index and the lint-ignore check found nothing, and what looks dead
 
 ### Duplication
 
-#### DUP-1: The EndToEnd job repeats the setup action, so the action itself is never run here <a id="dup-1"></a>
+#### DUP-1: The EndToEnd job repeats the setup action, so the action itself is never run here (APPLIED) <a id="dup-1"></a>
 
 - **Location**: `.github/workflows/tests.yml:48-63`, `.github/actions/setup/action.yml:25-64`.
 - **Issue**: The setup action is the first thing every Dandiset repository runs.
@@ -280,8 +293,11 @@ The reference index and the lint-ignore check found nothing, and what looks dead
   It changes how a CI job prepares itself, not what the tests check.
   No project command reveals this locally, since the job runs only on GitHub.
 - **Verification**: the EndToEnd job of the pull request that makes the change must report "End-to-end tests passed." with `2 passed`, as run 48426263806 does today.
+- **Status**: Applied on 2026-12-10 in [#40](https://github.com/dandi-validations/dandi-validations/pull/40), as proposed.
+  The EndToEnd job of the pull request ran the action and then reported "End-to-end tests passed." with `2 passed`, in run 48461024901 at 18e5ae6.
+  The job passes a commit, so the lookup of a ref's name ([NV-7](#nv-7)), which the Dandiset repositories take with `main`, is the one branch of the action that still does not run here.
 
-#### DUP-2: Five workflows repeat the same three steps, and two repeat a selection block <a id="dup-2"></a>
+#### DUP-2: Five workflows repeat the same three steps, and two repeat a selection block (APPLIED) <a id="dup-2"></a>
 
 - **Location**:
   - checkout, Python 3.14 and `python -m pip install .`: `.github/workflows/build_container.yml:44-53`, `dispatch_validation.yml:42-51`, `dispatch_validations.yml:47-56`, `make_repositories.yml:50-59`, `make_repository.yml:44-53`
@@ -304,6 +320,20 @@ The reference index and the lint-ignore check found nothing, and what looks dead
   A composite action names its own `shell:`, and `shell: bash` adds `-o pipefail` to the `bash -e` these one-line steps run under today, which changes nothing for a single command.
   No project command reveals this, since the workflows run only on GitHub.
 - **Verification**: `pre-commit run actionlint --all-files` and `pre-commit run shellcheck-run-steps --all-files`, then one manual run of Dispatch one validation and of Make one repository for an existing Dandiset, which are idempotent.
+- **Status**: Applied on 2026-12-10 in [#40](https://github.com/dandi-validations/dandi-validations/pull/40), with one addition.
+  The action is `.github/actions/install`, and it takes no input, since no caller would set one.
+  The five workflows use it after their checkout.
+  The addition is that the Unit job uses it as well, and then installs the test extra, so that every pull request runs the action before a workflow on `main` does.
+  Python 3.14 is now named at two places under `.github/`, the two actions that set it up.
+  The selection block stays in both workflows.
+  The hooks `actionlint`, `check-github-workflows` and `shellcheck-run-steps` pass.
+  The Unit job of the pull request passed with the action, in run 48461024901 at 18e5ae6.
+  None of the five workflows was run.
+  The two manual runs that the Verification names are still to be made, by a maintainer, since they act on the Dandiset repositories.
+  Four of the five start only by hand.
+  The fifth, Build and publish container, also starts on a push to `main` that changes its file, so merging the pull request runs it.
+  Its last run on `main`, 48380844955, found the version code published and skipped every build and publish step.
+  Nothing that the code is made from has changed since, so the run after the merge should do the same.
 
 ### Consolidation
 
@@ -311,7 +341,7 @@ None.
 
 ### Cleanup
 
-#### CL-1: The README names a base image the Dockerfile left <a id="cl-1"></a>
+#### CL-1: The README names a base image the Dockerfile left (APPLIED) <a id="cl-1"></a>
 
 - **Location**: `README.md:142`, `containers/dandi-validation/Dockerfile:29`.
 - **Issue**: The README says that "a plain `ubuntu:24.04` receives only the environment".
@@ -321,8 +351,9 @@ None.
 - **Confidence it's safe**: **High**.
   It is one sentence of documentation.
 - **Verification**: `pre-commit run --all-files`.
+- **Status**: Applied on 2026-12-10 in [#40](https://github.com/dandi-validations/dandi-validations/pull/40), as proposed.
 
-#### CL-2: The `branch_or_commit` input does not say what it selects <a id="cl-2"></a>
+#### CL-2: The `branch_or_commit` input does not say what it selects (APPLIED) <a id="cl-2"></a>
 
 - **Location**: `.github/workflows/make_repository.yml:20-23`, `make_repositories.yml:26-29`.
 - **Issue**: The input's description is "Branch name or commit hash".
@@ -335,6 +366,9 @@ None.
 - **Confidence it's safe**: **High**.
   A description is shown in the form and read by nothing.
 - **Verification**: `pre-commit run check-github-workflows --all-files` and `pre-commit run actionlint --all-files`.
+- **Status**: Applied on 2026-12-10 in [#40](https://github.com/dandi-validations/dandi-validations/pull/40), in other words than the example.
+  The description reads "Ref of this repository (branch or commit) that the Dandiset repositories' Validate workflow uses".
+  It names a branch or a commit, as the input's name does, and leaves out tags, since the repository's only tags are those of the SIF releases.
 
 ## Needs verification
 
@@ -492,6 +526,9 @@ The baseline holds throughout: `python -m pytest -q` reports 157 passed, 2 skipp
    Then CL-1 and CL-2.
    Then DUP-1, and DUP-2 after it, since both touch the workflows.
    Verify with `python -m pytest -q`, `pre-commit run --all-files`, and the Tests run of the pull request, whose EndToEnd job is the check for DUP-1.
+   Applied on 2026-12-10 in [#40](https://github.com/dandi-validations/dandi-validations/pull/40).
+   `python -m pytest -q` then reports 159 passed, 2 skipped, the two added being the payload test of ARC-1 and the test of ARC-2, and the 20 hooks pass.
+   The Tests run of the pull request, 48461024901 at 18e5ae6, agrees: its Unit job gave 159 passed, 2 skipped, and its EndToEnd job gave 2 passed and "End-to-end tests passed."
 2. **`src/`, with the next release that changes behavior.**
    ARC-3.
    Verify with the commands under it.
@@ -588,6 +625,12 @@ NV-5 is the one to take before a large dispatch, and NV-1 before a sweep with `-
   Test coverage, since no coverage tool is configured.
   The behavior behind NV-1, NV-2, NV-7, NV-12 and NV-13, which were read and not provoked.
   Which Dandiset repositories exist, which NV-9 turns on.
+- **Applied changes.**
+  The review ran with Apply changes off.
+  The first group was applied afterwards, on 2026-12-10, when the requester asked for it, on a branch restarted from `main` at ff7b23e, where this report had merged.
+  The tests and the 20 hooks then ran in the working tree, with the environment of the baseline.
+  The deliberate breaks ran in the throwaway clone, and each was undone.
+  The diff was then read with the checks of this review: the names it introduces, parallel lists, and the linter on the touched files.
 - **Where this report lives.**
   `docs/code-reviews/2026-12-10-code-quality-review.md`.
   The next review should link it as its previous one.
@@ -599,6 +642,8 @@ NV-5 is the one to take before a large dispatch, and NV-1 before a sweep with `-
 Run it from the repository's root with the package and the `test` extra installed.
 It passed on 697c78a.
 It failed with an `AssertionError` once `"params": "default"` was added to the payload at `_repositories.py:586`, and again once `--params default` was added to the template's command.
+Since ARC-1 was applied, its second assertion fails, because the flag test takes its flags from the template and no longer holds them as literals.
+The two tests that the Status of [ARC-1](#arc-1) names stand in its place.
 
 ```python
 """Check that the Validate workflow of the template, the dispatcher and the flag test agree."""
