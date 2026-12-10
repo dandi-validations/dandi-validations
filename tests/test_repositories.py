@@ -229,6 +229,7 @@ def archive_without_api(monkeypatch: pytest.MonkeyPatch) -> _Archive:
     ("source", "expected"),
     # S3 also holds the empty Dandiset, which the DANDI API leaves out.
     [("api", ["000003", "000006"]), ("s3", ["000003", "000005", "000006"])],
+    ids=["the DANDI API", "S3"],
 )
 def test_dandisets_are_listed_from_the_source_asked_for(
     archive: _Archive,
