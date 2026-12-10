@@ -31,7 +31,7 @@ The overview is in the [README](../README.md).
    No API can change them, so `scripts/hide_home_page_sections.py` unticks them in a browser signed in as an owner of the organization.
    Its docstring says how to run it on your own computer.
    GitHub shows both sections on every new repository, so run it again after Make all repositories creates some.
-6. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** sends its email with.
+6. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** and **Check submodules** send their emails with.
    Without them, a failed daily run is only marked as failed on GitHub.
 
 ## Command line
@@ -48,6 +48,7 @@ dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
 dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
 dandi-validations collect --output records --tags                     # one table per capsule tag
+dandi-validations check-submodules                                    # every submodule of main resolves to its branch
 ```
 
 To run jobs locally end to end (needs Docker and Apptainer, and `pip install ".[test]"`):

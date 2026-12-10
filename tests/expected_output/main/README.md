@@ -25,9 +25,8 @@ https://github.com/dandi-validations/000006/   (main)
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-            ├── .bidsignore  ← names envs/, which BIDS does not
-            ├── envs/dandi-validation/image  ← the image the code relies on
             ├── code/  ← the exact code: submit.sh, run.sh with run_steps.py, and the parameters
+            │   └── envs/dandi-validation/image  ← the image the code relies on
             ├── logs/  ← all runtime records for success or failure: duct's usage and
             │            output, the image's versions, the GitHub Actions run
             ├── derivatives/  ← present only when the validation completed:

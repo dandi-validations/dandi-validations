@@ -14,8 +14,8 @@ them. Every other name is private to its module, whose ``__all__`` lists what it
 
 - ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does.
 - ``prepare_capsule`` and ``capsule_status`` form and read capsules.
-- ``list_dandisets``, ``check_dandiset_ids``, ``ensure_repositories``, ``dispatch_validations`` and
-  ``collect_capsules`` select Dandisets and manage their repositories.
+- ``list_dandisets``, ``check_dandiset_ids``, ``ensure_repositories``, ``dispatch_validations``,
+  ``collect_capsules`` and ``check_submodules`` select Dandisets and manage their repositories.
 - ``build_version_code`` and ``parse_version_code`` handle the images' tags, and
   ``build_capsule_tag`` the capsules' tags.
 """
@@ -30,6 +30,7 @@ from ._capsule import (
     read_provenance,
 )
 from ._capsule_table import capsule_row
+from ._check import check_submodules
 from ._collect import collect_capsules, write_records
 from ._manifest import (
     ManifestFile,
@@ -78,6 +79,7 @@ __all__ = [
     "capsule_row",
     "capsule_status",
     "check_dandiset_ids",
+    "check_submodules",
     "checkout_capsule",
     "collect_capsules",
     "commit_and_publish",
