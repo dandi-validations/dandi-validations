@@ -16,6 +16,9 @@ name: Build and publish container
 # src/dandi_validations/pipeline.json, which is what every Dandiset repository's jobs run.
 # An image is never rebuilt, so one code always names one image: a code that is already published
 # is left alone if it was built from the same lock, and is an error otherwise.
+#
+# Update container opens the pull request that changes both when a validator has a new release,
+# so merging it runs this workflow.
 
 on:
   workflow_dispatch:
