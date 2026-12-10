@@ -18,7 +18,7 @@ on:
         type: string
         required: true
       branch_or_commit:
-        description: Branch name or commit hash
+        description: Ref of this repository (branch or commit) that the Dandiset repositories' Validate workflow uses
         type: string
         default: main
       dispatch:
