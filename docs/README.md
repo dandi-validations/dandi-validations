@@ -8,7 +8,7 @@ The overview is in the [README](../README.md).
   - Resource owner as the `dandi-validations` organization.
   - Access to all its repositories.
   - Read and write permissions for:
-    - Administration (to create repositories).
+    - Administration (to create repositories and turn off their pull requests).
     - Contents (to push the template, and the branch of each new image).
     - Workflows (to push workflow files).
     - Actions (to dispatch workflows).
@@ -27,7 +27,11 @@ The overview is in the [README](../README.md).
    Make all repositories lists the Dandisets from the DANDI API and stops when the API cannot be reached, so it is run again once the API answers.
    Each takes `dandisets`, which is `all` by default or lists Dandiset IDs separated by spaces or commas (e.g., `000003, 000005`).
    Each also takes a `limit`, a whole number of at least 1, which keeps the first that many in order of Dandiset ID, so raising it over a few runs rolls out in stages.
-5. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** and **Check submodules** send their emails with.
+5. [Optional] Hide the Releases and Packages sections from the home page of each Dandiset repository.
+   No API can change them, so `scripts/hide_home_page_sections/run.sh` unticks them in a browser signed in as an owner of the organization.
+   Its [README](../scripts/hide_home_page_sections/README.md) says how to clone, run and clean up on your own computer, which needs only bash and curl.
+   GitHub shows both sections on every new repository, so run it again after Make all repositories creates some.
+6. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** and **Check submodules** send their emails with.
    Without them, a failed daily run is only marked as failed on GitHub.
 
 ## Command line

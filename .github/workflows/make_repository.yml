@@ -4,7 +4,8 @@ run-name: Make the repository of Dandiset ${{ inputs.dandiset_id }}
 # Creates dandi-validations/{dandiset_id} for one Dandiset if it lacks one, and syncs the managed
 # files (the Validate workflow, README, dataset_description.json, ...) into it. It can also start
 # the repository's validation of the Dandiset's draft. For a published version, run Dispatch one
-# validation afterwards.
+# validation afterwards. It also turns off the repository's pull requests, issues, projects and
+# wiki.
 #
 # Needs the `_GITHUB_API_KEY` secret: a fine-grained personal access token (classic tokens are
 # refused) for the organization's repositories, with Administration, Contents, Workflows and

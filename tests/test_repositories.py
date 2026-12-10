@@ -44,6 +44,7 @@ class _FakeGitHub(GitHub):
         self.existing = set(existing)
         self.without_workflow = without_workflow or set()
         self.created: list[str] = []
+        self.configured: list[str] = []
         self.dispatched: list[tuple] = []
 
     def repository_exists(self, name: str, /) -> bool:
@@ -52,6 +53,9 @@ class _FakeGitHub(GitHub):
     def create_repository(self, name: str, /) -> None:
         self.created.append(name)
         self.existing.add(name)
+
+    def configure_repository(self, name: str, /) -> None:
+        self.configured.append(name)
 
     def dispatch_workflow(self, *, repository: str, workflow: str, ref: str, inputs: dict) -> None:
         if repository not in self.existing or repository in self.without_workflow:
@@ -98,6 +102,8 @@ def test_ensure_repositories(tmp_path: pathlib.Path) -> None:
     )
     assert outcomes == {"000001": "updated", "000002": "created"}
     assert github.created == ["000002"]
+    # Creating a repository configures it, and an existing one is configured again.
+    assert github.configured == ["000001"]
 
     outcomes = ensure_repositories(
         dandiset_ids=["000001", "000003"],
@@ -111,6 +117,46 @@ def test_ensure_repositories(tmp_path: pathlib.Path) -> None:
     # The bogus URL makes the clone fail, and the error must not leak the token from the URL.
     assert outcomes["000001"].startswith("error")
     assert FAKE_CREDENTIAL not in outcomes["000001"]
+
+
+class _RecordedRequests:
+    """Stand in for ``requests.Session.request``, recording each request and answering it with success."""
+
+    def __init__(self) -> None:
+        self.requests: list[tuple[str, str, object]] = []
+
+    def __call__(self, method: str, url: str, **keywords: object) -> requests.Response:
+        self.requests.append((method, url, keywords.get("json")))
+        response = requests.Response()
+        response.status_code = 201 if method == "POST" else 200
+        response._content = b"{}"
+        return response
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("method", "expected"),
+    [
+        (
+            "create_repository",
+            [("POST", "/orgs/dandi-validations/repos"), ("PATCH", "/repos/dandi-validations/000002")],
+        ),
+        ("configure_repository", [("PATCH", "/repos/dandi-validations/000002")]),
+    ],
+)
+def test_repositories_take_no_pull_requests(
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    expected: list[tuple[str, str]],
+) -> None:
+    recorded = _RecordedRequests()
+    monkeypatch.setattr(requests.Session, "request", recorded)
+    github = GitHub(token=FAKE_CREDENTIAL, api_url="https://api.github.test")
+    getattr(github, method)("000002")
+
+    assert [(verb, url.removeprefix(github.api_url)) for verb, url, _ in recorded.requests] == expected
+    *_, (_, _, settings) = recorded.requests
+    assert settings == {"has_issues": False, "has_projects": False, "has_wiki": False, "has_pull_requests": False}
 
 
 @pytest.mark.ai_generated
