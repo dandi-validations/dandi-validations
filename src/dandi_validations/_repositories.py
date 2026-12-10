@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import typing
 import xml.etree.ElementTree as ET
 
 import requests
@@ -37,7 +38,10 @@ from ._pipeline import REPOSITORY_TEMPLATE_DIRECTORY, load_pipeline
 from ._templates import render_template, template_placeholders
 
 __all__ = [
+    "DANDISET_SOURCES",
+    "DEFAULT_DANDISET_SOURCE",
     "DEFAULT_REMOTE_URL_TEMPLATE",
+    "DandisetSource",
     "GitHub",
     "InvalidDandisetError",
     "check_dandiset_ids",
@@ -58,6 +62,11 @@ DEFAULT_REMOTE_URL_TEMPLATE = "https://x-access-token:{token}@" + GITHUB_HOST + 
 
 _RENDERED_SUFFIXES = {".md", ".json", ".yml", ".yaml"}
 _S3_NAMESPACE = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
+
+# Where the archive's Dandisets are listed from (see list_dandisets).
+DandisetSource = typing.Literal["api", "s3"]
+DANDISET_SOURCES: tuple[DandisetSource, ...] = typing.get_args(DandisetSource)
+DEFAULT_DANDISET_SOURCE: DandisetSource = "api"
 
 
 def _list_dandisets_from_api() -> list[str]:
@@ -119,13 +128,13 @@ def _list_dandisets_from_s3() -> list[str]:
     return sorted(set(identifiers))
 
 
-def list_dandisets(source: str = "api", /) -> list[str]:
+def list_dandisets(source: DandisetSource = DEFAULT_DANDISET_SOURCE, /) -> list[str]:
     """
     List the Dandisets to validate.
 
     Parameters
     ----------
-    source : str, default="api"
+    source : DandisetSource, default="api"
         Where to list them from. The DANDI API (``api``) lists only non-empty, open Dandisets, and
         falls back to S3 when it cannot be reached. S3 (``s3``) lists every Dandiset.
 
@@ -149,7 +158,7 @@ class InvalidDandisetError(ValueError):
     """Signal Dandiset identifiers that are malformed, or that the archive does not list as public Dandisets."""
 
 
-def check_dandiset_ids(*, dandiset_ids: list[str], source: str = "api") -> list[str]:
+def check_dandiset_ids(*, dandiset_ids: list[str], source: DandisetSource = DEFAULT_DANDISET_SOURCE) -> list[str]:
     """
     Check that identifiers name public Dandisets of the archive.
 
@@ -157,7 +166,7 @@ def check_dandiset_ids(*, dandiset_ids: list[str], source: str = "api") -> list[
     ----------
     dandiset_ids : list[str]
         The identifiers to check.
-    source : str, default="api"
+    source : DandisetSource, default="api"
         Where to list the archive's Dandisets from, as for ``list_dandisets``. The DANDI API lists
         only non-empty, open Dandisets, so an empty one is refused like an embargoed one.
 

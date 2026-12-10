@@ -21,6 +21,8 @@ from ._globals import (
 )
 from ._manifest import ManifestNotFoundError
 from ._repositories import (
+    DANDISET_SOURCES,
+    DEFAULT_DANDISET_SOURCE,
     DEFAULT_REMOTE_URL_TEMPLATE,
     GitHub,
     InvalidDandisetError,
@@ -86,7 +88,7 @@ def _limit(text: str, /) -> int:
 
 def _dandiset_ids(*, arguments: argparse.Namespace, from_organization: bool = False) -> list[str]:
     requested = arguments.dandiset_ids
-    source = getattr(arguments, "source", "api")
+    source = getattr(arguments, "source", DEFAULT_DANDISET_SOURCE)
     if requested is None or requested == [ALL_DANDISETS]:
         if from_organization:
             identifiers = GitHub(token=_token(), organization=arguments.organization).list_dandiset_repositories()
@@ -121,8 +123,8 @@ def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool, r
     if source:
         parser.add_argument(
             "--source",
-            choices=["api", "s3"],
-            default="api",
+            choices=DANDISET_SOURCES,
+            default=DEFAULT_DANDISET_SOURCE,
             help="Where to list Dandisets from (the API lists only non-empty, open ones).",
         )
 
