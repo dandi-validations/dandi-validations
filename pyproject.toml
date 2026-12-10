@@ -121,7 +121,7 @@ ignore-one-line-docstrings = true
 "src/dandi_validations/capsule_code/run_steps.py" = ["T201", "INP001"]
 # The linter of `run:` steps and the script that hides home page sections are scripts too
 "scripts/lint_run_steps.py" = ["T201", "INP001"]
-"scripts/hide_home_page_sections.py" = ["T201", "INP001"]
+"scripts/hide_home_page_sections/run.py" = ["T201", "INP001"]
 # Tests rely on `assert` (S101), commonly access private members (SLF001),
 # and omit per-module, per-function and per-package docstrings (D100, D103, D104)
 "tests/**/*.py" = [

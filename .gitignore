@@ -12,3 +12,5 @@ dist/
 .duct/
 .pixi/
 .mypy_cache/
+# What scripts/hide_home_page_sections/run.sh has finished, which only its clone keeps
+scripts/hide_home_page_sections/hidden.txt

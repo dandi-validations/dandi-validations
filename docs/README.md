@@ -28,8 +28,8 @@ The overview is in the [README](../README.md).
    Each takes `dandisets`, which is `all` by default or lists Dandiset IDs separated by spaces or commas (e.g., `000003, 000005`).
    Each also takes a `limit`, a whole number of at least 1, which keeps the first that many in order of Dandiset ID, so raising it over a few runs rolls out in stages.
 5. [Optional] Hide the Releases and Packages sections from the home page of each Dandiset repository.
-   No API can change them, so `scripts/hide_home_page_sections.py` unticks them in a browser signed in as an owner of the organization.
-   Its docstring says how to run it on your own computer.
+   No API can change them, so `scripts/hide_home_page_sections/run.sh` unticks them in a browser signed in as an owner of the organization.
+   Its [README](../scripts/hide_home_page_sections/README.md) says how to clone, run and clean up on your own computer, which needs only bash and curl.
    GitHub shows both sections on every new repository, so run it again after Make all repositories creates some.
 6. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** and **Check submodules** send their emails with.
    Without them, a failed daily run is only marked as failed on GitHub.

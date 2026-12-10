@@ -62,7 +62,7 @@ _GITHUB_API_URL = f"https://api.{GITHUB_HOST}"
 DEFAULT_REMOTE_URL_TEMPLATE = "https://x-access-token:{token}@" + GITHUB_HOST + "/{organization}/{repository}.git"
 
 # What GitHub.configure_repository sets on every Dandiset repository. The REST API has no field for
-# the Releases and Packages of the home page (see scripts/hide_home_page_sections.py).
+# the Releases and Packages of the home page (see scripts/hide_home_page_sections/).
 _REPOSITORY_SETTINGS = {
     "has_issues": False,
     "has_projects": False,

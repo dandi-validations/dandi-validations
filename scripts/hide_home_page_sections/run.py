@@ -2,32 +2,14 @@
 Hide the Releases and Packages sections from the home page of every Dandiset repository.
 
 GitHub keeps them as the "Include in the home page" checkboxes of a repository's About dialog,
-which no API can change (https://github.com/cli/cli/issues/8755). This script ticks them off in a
-browser instead, signed in as an owner of the organization. Run it on your own computer. The
-browser keeps your GitHub session in a profile directory there, so delete that directory when
-you are done.
+which no API can change (https://github.com/cli/cli/issues/8755). This script unticks them in a
+browser instead, signed in as an owner of the organization. ``run.sh`` beside it installs what
+it needs in a scratch directory, runs it and cleans up. README.md beside it says how to run that.
 
-Once::
-
-    pip install playwright requests
-    python -m playwright install chromium
-    python scripts/hide_home_page_sections.py --login
-
-``--login`` opens a browser window. Sign in to GitHub there, then press Enter in the terminal.
-
-Try one repository while watching the browser::
-
-    python scripts/hide_home_page_sections.py --repositories 000003 --headed
-
-Then sweep every Dandiset repository::
-
-    python scripts/hide_home_page_sections.py
-
-A sweep records each repository it finished and skips those when run again, so a sweep that
-stopped can be started again. It also stops after a few failures in a row. These mean that the
-session expired or that GitHub changed the dialog. Repositories created since need another sweep,
-since GitHub ticks both sections for a new repository. The repositories are listed without a
-token unless ``GITHUB_TOKEN`` is set.
+A sweep records each repository it finished in ``hidden.txt`` beside it, and skips those when run
+again, so a sweep that stopped can be started again. It stops after a few failures in a row,
+which mean that the session expired or that GitHub changed the dialog. The repositories are
+listed without a token unless ``GITHUB_TOKEN`` is set.
 """
 
 import argparse
@@ -43,7 +25,7 @@ import requests
 ORGANIZATION = "dandi-validations"
 SECTIONS = ("Releases", "Packages")
 DANDISET_ID_RE = re.compile(r"^\d{6}$")
-STATE_DIRECTORY = pathlib.Path.home() / ".cache" / "dandi-validations"
+RECORD = pathlib.Path(__file__).parent / "hidden.txt"
 FAILURES_IN_A_ROW_TO_STOP = 5
 API_URL = "https://api.github.com"
 WEB_URL = "https://github.com"
@@ -175,7 +157,7 @@ def sweep(*, context: playwright.sync_api.BrowserContext, names: list[str], reco
                 print(progress, "failed,", str(error).splitlines()[0])
                 if failures_in_a_row >= FAILURES_IN_A_ROW_TO_STOP:
                     print(
-                        f"Stopped after {failures_in_a_row} failures in a row. Sign in again with --login, "
+                        f"Stopped after {failures_in_a_row} failures in a row. Run again to sign in again, "
                         "or watch one repository with --headed to see whether GitHub changed the dialog.",
                     )
                     break
@@ -220,13 +202,13 @@ def main() -> int:
     parser.add_argument(
         "--profile",
         type=pathlib.Path,
-        default=STATE_DIRECTORY / "browser-profile",
+        required=True,
         help="The browser's profile directory, which holds the GitHub session.",
     )
     parser.add_argument(
         "--record",
         type=pathlib.Path,
-        default=STATE_DIRECTORY / "home-page-sections-hidden.txt",
+        default=RECORD,
         help="The file that lists the repositories done.",
     )
     arguments = parser.parse_args()
