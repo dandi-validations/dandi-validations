@@ -21,12 +21,12 @@ https://github.com/dandi-validations/000006/   (main)
 ├── dataset_description.json  ← the derivative dataset that collects the capsules
 └── derivatives/
     ├── latest/
-    │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule: the newest successful capsule, at the commit of that run
+    │   └── pipeline-dandi+validate_tag-{tag}/  ← submodule: the newest successful capsule
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
             ├── .bidsignore  ← names envs/, which BIDS does not
-            ├── envs/dandi-validation/image  ← the image's registration (annexed, on GHCR and in a release of https://github.com/dandi-validations/dandi-validations)
+            ├── envs/dandi-validation/image  ← the image the code relies on
             ├── code/  ← the exact code: submit.sh, run.sh with run_steps.py, and the parameters
             ├── logs/  ← all runtime records for success or failure: duct's usage and
             │            output, the image's versions, the GitHub Actions run
@@ -37,27 +37,12 @@ https://github.com/dandi-validations/000006/   (main)
                                validates, with the Dandiset's dandiset.yaml
 ```
 
-The [BIDS validator](https://github.com/bids-standard/bids-validator) accepts this repository, and each capsule in `derivatives/capsules/` too, on its own (`bids-validator-deno derivatives/capsules/pipeline-dandi+validate_tag-{tag}`).
-A capsule registers its image in `envs/`, which BIDS does not name, so its `.bidsignore` names it.
-Capsules formed by versions 0.8.0 to 0.9.2 of DANDI Validations register their image in `code/envs/` instead.
-Those formed before version 0.8.0 register it in `envs/` without a `.bidsignore`.
-
-A capsule keeps its path in `derivatives/capsules/` for good, so links to it stay valid when newer capsules arrive.
-Repositories formed before version 0.10.0 of DANDI Validations held the capsules directly in `derivatives/`, and their next run moved them.
-`derivatives/latest/` moves only when a run succeeds, and never back to an older version of DANDI Validations.
-So a pending or failed run, of a newer version or of the same capsule, does not hide the results before it.
-git records a commit for a submodule, never a branch, so GitHub opens each one at the commit `main` pins.
-The one in `derivatives/latest/` opens the newest results, and each one in `derivatives/capsules/` opens its branch as of its last run.
-
-A capsule holds the latest validation of the Dandiset with its image and version of DANDI Validations.
-It is not run again while the Dandiset's files are unchanged.
-When they change, the next run replaces its contents in a new commit on its branch, whose history keeps every earlier run and its `datalad containers-run` record.
 To look at the latest results:
 
 ```bash
 git clone https://github.com/dandi-validations/000006
 cd 000006
-git submodule update --init derivatives/latest  # the newest successful capsule, without the content of the Dandiset's files
+git submodule update --init derivatives/latest
 dandi validate --load derivatives/latest/*/derivatives/validation.jsonl --summary
 ```
 
@@ -70,12 +55,10 @@ datalad clone https://github.com/dandi-validations/000006
 cd 000006
 datalad get -n derivatives/capsules/pipeline-dandi+validate_tag-{tag}
 cd derivatives/capsules/pipeline-dandi+validate_tag-{tag}
-datalad rerun "$(git log --format=%H --grep='DATALAD RUNCMD' -1)"  # downloads the image first
+datalad rerun "$(git log --format=%H --grep='DATALAD RUNCMD' -1)"
 ```
 
 ---
-
-This repository's shared files are managed by [dandi-validations/dandi-validations](https://github.com/dandi-validations/dandi-validations).
 
 [^sourcedata]: The run records the manifest as its input and the dataset as one of its outputs, both in the capsule's `sourcedata/`.
 The manifest is annexed with the URL of the S3 version it was downloaded from.

@@ -43,6 +43,7 @@
 
 ### 📝 Documentation
 
+- Trimmed the README of each Dandiset repository to the version edited by hand in 000003. It describes the image in a capsule's `envs/` as the image the code relies on. It no longer explains the BIDS validator, the capsules' paths or when a capsule is run again, and no longer names the repository that manages its shared files. A sync writes it into each existing repository. ([#42](https://github.com/dandi-validations/dandi-validations/pull/42))
 - Licensed the project under MIT, where its metadata declared Apache-2.0 without a license file. `LICENSE` is shipped in built distributions, and the repository follows the REUSE specification: `REUSE.toml` names the copyright holder and license of every file, `LICENSES/` holds the license texts, and the `reuse` hook checks it. The DANDI logo (CC BY 3.0) and the metadata of Dandiset 000006 in the tests (CC BY 4.0) are declared as what they are. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
 
 ### 🔩 Dependency Updates
