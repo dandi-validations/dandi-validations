@@ -139,7 +139,9 @@ def test_collect_writes_a_table_per_capsule_tag(world: World, tmp_path: pathlib.
     result = _command_line("collect", "--dandisets", EXAMPLE_DANDISET_ID, "--output", str(records), "--tags")
     assert result.returncode == 0, result.stderr
     tag_directory = records / load_pipeline().capsule_tag
-    assert result.stdout.splitlines() == [str(tag_directory / "capsules.tsv"), str(tag_directory / "capsules.json")]
+    assert result.stdout.splitlines() == [
+        str(tag_directory / name) for name in ("capsules.tsv", "capsules.json", "issues.tsv", "issues.json")
+    ]
     rows = (tag_directory / "capsules.tsv").read_text().splitlines()
     assert [row.split("\t")[0] for row in rows] == ["dandiset_id", EXAMPLE_DANDISET_ID]
 

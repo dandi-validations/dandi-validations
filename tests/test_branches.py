@@ -589,7 +589,9 @@ def test_collect_reads_capsules_through_mains_submodules(world: World, tmp_path:
         "assets": "6",
     }
     assert json.loads((tmp_path / "records" / "capsules.json").read_text())["status"]["Levels"]
-    assert [path.name for path in written] == ["capsules.tsv", "capsules.json"]
+    assert [path.name for path in written] == ["capsules.tsv", "capsules.json", "issues.tsv", "issues.json"]
+    # A stalled capsule has no results, so there is no issue to count.
+    assert len((tmp_path / "records" / "issues.tsv").read_text().splitlines()) == 1
 
     # The capsule's second submodule, in derivatives/latest/, is not another capsule.
     _succeed(runner=world.runner, capsule=capsule)

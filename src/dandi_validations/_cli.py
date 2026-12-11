@@ -256,13 +256,13 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="output_directory",
         type=pathlib.Path,
         default=pathlib.Path("records"),
-        help="Where to write capsules.tsv and capsules.json (default: records).",
+        help="Where to write capsules.tsv, issues.tsv and their sidecars (default: records).",
     )
     collect_parser.add_argument(
         "--tags",
         dest="by_capsule_tag",
         action="store_true",
-        help="Write one table per capsule tag, each in a directory named by the tag.",
+        help="Write one pair of tables per capsule tag, each in a directory named by the tag.",
     )
 
     check_parser = commands.add_parser(

@@ -1,8 +1,9 @@
 """
-Collect the capsules of every Dandiset repository into a capsule table.
+Collect the capsules of every Dandiset repository into a capsule table and an issue table.
 
 Each repository's main is cloned shallowly, then each capsule branch its submodules point at.
-Every capsule becomes one row of ``capsules.tsv``, which dandi-validations-records keeps.
+Every capsule becomes one row of ``capsules.tsv``, and its results count towards the issues of
+``issues.tsv``, which dandi-validations-records keeps.
 """
 
 import concurrent.futures
@@ -15,6 +16,7 @@ from ._branches import registered_submodules
 from ._capsule import CAPSULE_NAME_RE, LATEST, LEGACY_LATEST
 from ._capsule_table import capsule_row, capsule_table_bytes, capsule_table_sidecar_bytes
 from ._globals import GITHUB_URL, ORGANIZATION
+from ._issue_table import capsule_issues, issue_table_bytes, issue_table_sidecar_bytes
 
 __all__ = [
     "collect_capsules",
@@ -43,7 +45,12 @@ def _submodule_branches(main: pathlib.Path, /) -> dict[str, str]:
     return {entry["path"]: entry["branch"] for entry in settings.values() if "path" in entry and "branch" in entry}
 
 
-def _collect_repository(*, dandiset_id: str, work_directory: pathlib.Path, organization: str) -> list[dict]:
+def _collect_repository(
+    *,
+    dandiset_id: str,
+    work_directory: pathlib.Path,
+    organization: str,
+) -> tuple[list[dict], list[dict]]:
     """
     Tabulate the capsules of one Dandiset repository.
 
@@ -58,14 +65,15 @@ def _collect_repository(*, dandiset_id: str, work_directory: pathlib.Path, organ
 
     Returns
     -------
-    list[dict]
-        One row per capsule, or none when the repository cannot be cloned.
+    tuple[list[dict], list[dict]]
+        One row per capsule, and the issues of each capsule, or neither when the repository cannot be
+        cloned.
 
     """
     main = work_directory / dandiset_id
     url = _CLONE_URL_TEMPLATE.format(organization=organization, repository=dandiset_id)
     if not _clone(url=url, destination=main):
-        return []
+        return [], []
     capsules = []
     for path, branch in sorted(_submodule_branches(main).items()):
         destination = main / path
@@ -77,13 +85,21 @@ def _collect_repository(*, dandiset_id: str, work_directory: pathlib.Path, organ
             destination.rmdir()
         if _clone(url=url, destination=destination, branch=branch):
             capsules.append(destination)
-    return [capsule_row(capsule) for capsule in capsules]
+    rows = [capsule_row(capsule) for capsule in capsules]
+    issues = [found for capsule in capsules for found in capsule_issues(capsule)]
+    return rows, issues
 
 
-def _write_table(*, rows: list[dict], output_directory: pathlib.Path) -> list[pathlib.Path]:
+def _write_tables(*, rows: list[dict], issues: list[dict], output_directory: pathlib.Path) -> list[pathlib.Path]:
     output_directory.mkdir(parents=True, exist_ok=True)
     rows = sorted(rows, key=lambda row: (row.get("dandiset_id", ""), row["capsule"]))
-    contents = {"capsules.tsv": capsule_table_bytes(rows), "capsules.json": capsule_table_sidecar_bytes()}
+    validated = len({row.get("dandiset_id") for row in rows if row.get("status") == "successful"})
+    contents = {
+        "capsules.tsv": capsule_table_bytes(rows),
+        "capsules.json": capsule_table_sidecar_bytes(),
+        "issues.tsv": issue_table_bytes(issues=issues, validated=validated),
+        "issues.json": issue_table_sidecar_bytes(),
+    }
     written = []
     for name, content in contents.items():
         path = output_directory / name
@@ -101,19 +117,22 @@ def write_records(
     *,
     rows: list[dict],
     output_directory: pathlib.Path,
+    issues: list[dict] | None = None,
     by_capsule_tag: bool = False,
 ) -> list[pathlib.Path]:
     """
-    Write the capsule table and its sidecar.
+    Write the capsule table, the issue table and their sidecars.
 
     Parameters
     ----------
     rows : list[dict]
         The capsule rows.
     output_directory : pathlib.Path
-        Where to write ``capsules.tsv`` and ``capsules.json``.
+        Where to write ``capsules.tsv``, ``issues.tsv`` and their sidecars.
+    issues : list[dict], optional
+        The issues of those capsules, from ``capsule_issues``. Without them, the issue table has no rows.
     by_capsule_tag : bool, default=False
-        Whether to write one table per capsule tag instead, each in a directory named by the tag.
+        Whether to write one pair of tables per capsule tag instead, each in a directory named by the tag.
 
     Returns
     -------
@@ -121,14 +140,17 @@ def write_records(
         The files written.
 
     """
+    issues = issues or []
     if not by_capsule_tag:
-        return _write_table(rows=rows, output_directory=output_directory)
-    groups: dict[str, list[dict]] = {}
+        return _write_tables(rows=rows, issues=issues, output_directory=output_directory)
+    groups: dict[str, tuple[list[dict], list[dict]]] = {}
     for row in rows:
-        groups.setdefault(_capsule_tag(row), []).append(row)
+        groups.setdefault(_capsule_tag(row), ([], []))[0].append(row)
+    for found in issues:
+        groups.setdefault(_capsule_tag(found), ([], []))[1].append(found)
     written = []
-    for tag, tag_rows in sorted(groups.items()):
-        written += _write_table(rows=tag_rows, output_directory=output_directory / tag)
+    for tag, (tag_rows, tag_issues) in sorted(groups.items()):
+        written += _write_tables(rows=tag_rows, issues=tag_issues, output_directory=output_directory / tag)
     return written
 
 
@@ -140,19 +162,19 @@ def collect_capsules(
     by_capsule_tag: bool = False,
 ) -> list[pathlib.Path]:
     """
-    Tabulate the capsules of many Dandiset repositories into one capsule table, or one per capsule tag.
+    Tabulate the capsules of many Dandiset repositories and their issues, or do so per capsule tag.
 
     Parameters
     ----------
     dandiset_ids : list[str]
         The Dandisets whose repositories to read.
     output_directory : pathlib.Path
-        Where to write ``capsules.tsv`` and ``capsules.json``.
+        Where to write ``capsules.tsv``, ``issues.tsv`` and their sidecars.
     organization : str, default="dandi-validations"
         The organization that holds the repositories.
     by_capsule_tag : bool, default=False
-        Whether to write one table per capsule tag, each in a directory of ``output_directory`` named
-        by the tag.
+        Whether to write one pair of tables per capsule tag, each in a directory of ``output_directory``
+        named by the tag.
 
     Returns
     -------
@@ -163,7 +185,7 @@ def collect_capsules(
     with tempfile.TemporaryDirectory(prefix="dandi-validations-collect-") as temporary_directory:
         work_directory = pathlib.Path(temporary_directory)
         with concurrent.futures.ThreadPoolExecutor(max_workers=_WORKERS) as executor:
-            tables = list(
+            collected = list(
                 executor.map(
                     lambda dandiset_id: _collect_repository(
                         dandiset_id=dandiset_id,
@@ -173,5 +195,6 @@ def collect_capsules(
                     dandiset_ids,
                 ),
             )
-    rows = [row for table in tables for row in table]
-    return write_records(rows=rows, output_directory=output_directory, by_capsule_tag=by_capsule_tag)
+    rows = [row for repository_rows, _ in collected for row in repository_rows]
+    issues = [found for _, repository_issues in collected for found in repository_issues]
+    return write_records(rows=rows, output_directory=output_directory, issues=issues, by_capsule_tag=by_capsule_tag)

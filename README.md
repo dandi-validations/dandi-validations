@@ -188,7 +188,8 @@ To update the image by hand, e.g. to move a pin of `pixi.toml`:
 
 The **Collect records** workflow runs in [dandi-validations/dandi-validations-records](https://github.com/dandi-validations/dandi-validations-records).
 Every 6 hours, it runs this repository's `dandi-validations collect --tags`, which reads every capsule of every Dandiset repository through `main`'s submodules, wherever they are.
-Each capsule tag's records go to the branch of that repository named by the tag: `capsules.tsv`, one row per Dandiset, described by `capsules.json`.
+Each capsule tag's records go to the branch of that repository named by the tag: `capsules.tsv`, one row per Dandiset, described by `capsules.json`, and `issues.tsv`, one row per issue that the capsules found, described by `issues.json`.
+The issues are sorted by how many Dandisets have each, so the first rows are the most common.
 Its `main` holds only the workflow.
 
 ## Setting up, the command line and development

@@ -47,7 +47,7 @@ dandi-validations run --dandiset 000006 --push origin                 # what the
 dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
 dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
-dandi-validations collect --output records --tags                     # one table per capsule tag
+dandi-validations collect --output records --tags                     # capsule and issue tables per capsule tag
 dandi-validations check-submodules                                    # every submodule of main resolves to its branch
 ```
 
