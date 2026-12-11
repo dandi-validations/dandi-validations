@@ -1,0 +1,51 @@
+[INFO] Making sure inputs are available (this may take some time) 
+[INFO] == Command start (output follows) ===== 
+INFO:    squashfuse not found, will not be able to mount SIF or other squashfs files
+INFO:    fuse2fs not found, will not be able to mount EXT3 filesystems
+INFO:    gocryptfs not found, will not be able to use gocryptfs
+INFO:    Converting SIF file to temporary sandbox...
+2026-12-11 21:22:41,667 [    INFO] Validating 6 files
+2026-12-11 21:22:50,671 [ WARNING] Failed to retrieve NWB Inspector version due to HTTPError: 500 Server Error: Internal Server Error for url: https://rig.mit.edu/et/projects/NeurodataWithoutBorders/nwbinspector
+2026-12-11 21:22:51,182 [ WARNING] Failed to retrieve NWB Inspector version due to HTTPError: 500 Server Error: Internal Server Error for url: https://rig.mit.edu/et/projects/NeurodataWithoutBorders/nwbinspector
+2026-12-11 21:22:51,396 [ WARNING] Failed to retrieve NWB Inspector version due to HTTPError: 500 Server Error: Internal Server Error for url: https://rig.mit.edu/et/projects/NeurodataWithoutBorders/nwbinspector
+/opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
+  stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
+2026-12-11 21:22:51,643 [    INFO] [1/6] sub-anm369962/sub-anm369962_ses-20170313.nwb: 17 issues
+2026-12-11 21:22:51,689 [ WARNING] Failed to retrieve NWB Inspector version due to HTTPError: 500 Server Error: Internal Server Error for url: https://rig.mit.edu/et/projects/NeurodataWithoutBorders/nwbinspector
+2026-12-11 21:22:51,853 [ WARNING] Failed to retrieve NWB Inspector version due to HTTPError: 500 Server Error: Internal Server Error for url: https://rig.mit.edu/et/projects/NeurodataWithoutBorders/nwbinspector
+/opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
+  stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
+2026-12-11 21:22:51,899 [    INFO] [2/6] sub-anm369962/sub-anm369962_ses-20170309.nwb: 17 issues
+/opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
+  stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
+2026-12-11 21:22:52,175 [    INFO] [3/6] sub-anm369962/sub-anm369962_ses-20170310.nwb: 17 issues
+2026-12-11 21:22:52,175 [ WARNING] Failed to retrieve NWB Inspector version due to HTTPError: 500 Server Error: Internal Server Error for url: https://rig.mit.edu/et/projects/NeurodataWithoutBorders/nwbinspector
+/opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
+  stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
+2026-12-11 21:22:52,212 [    INFO] [4/6] sub-anm369963/sub-anm369963_ses-20170228.nwb: 17 issues
+/opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
+  stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
+2026-12-11 21:22:52,606 [    INFO] [5/6] sub-anm369963/sub-anm369963_ses-20170226.nwb: 17 issues
+/opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
+  stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
+2026-12-11 21:22:52,882 [    INFO] [6/6] sub-anm369963/sub-anm369963_ses-20170227.nwb: 17 issues
+2026-12-11 21:22:53,832 [    INFO] Validation output written to ./intermediate/validation.jsonl
+
+--- Validation Summary ---
+Total issues: 108
+By severity:
+  ERROR: 66
+  WARNING: 36
+  INFO: 6
+By validator:
+  nwbinspector: 54
+  pynwb: 48
+  dandi: 6
+By standard:
+  N/A: 54
+  NWB: 48
+  DANDI-LAYOUT: 6
+2026-12-11 21:22:53,832 [    INFO] Logs saved in /home/runner/.local/state/dandi-cli/log/2026.12.11-21.22.39Z-5424.log
+2026-12-11 21:22:54,745 [    INFO] Logs saved in /home/runner/.local/state/dandi-cli/log/2026.12.11-21.22.54Z-8191.log
+INFO:    Cleaning up image...
+[INFO] == Command exit (modification check follows) ===== 
