@@ -6,6 +6,7 @@ organization (``dandi-validations/{dandiset_id}``) and keeps their shared files 
 there, each repository runs its own validation job on its own GitHub Actions runner.
 """
 
+import concurrent.futures
 import json
 import logging
 import pathlib
@@ -14,7 +15,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-import typing
 import xml.etree.ElementTree as ET
 
 import requests
@@ -22,9 +22,9 @@ import requests
 from ._branches import datalad_dataset_files
 from ._capsule import CAPSULES_DIRECTORY, LATEST, capsule_name
 from ._globals import (
+    ASSETS_JSONLD_URL_TEMPLATE,
     BIDS_VERSION,
     CODEBASE_URL,
-    DANDI_API_URL,
     DANDI_ARCHIVE_URL,
     DANDISET_ID_RE,
     DEFAULT_BRANCH,
@@ -32,17 +32,15 @@ from ._globals import (
     GITHUB_HOST,
     ORGANIZATION,
     S3_BASE_URL,
+    USER_AGENT,
     VALIDATE_WORKFLOW_FILE,
 )
 from ._pipeline import REPOSITORY_TEMPLATE_DIRECTORY, load_pipeline
 from ._templates import render_template, template_placeholders
 
 __all__ = [
-    "DANDISET_SOURCES",
-    "DEFAULT_DANDISET_SOURCE",
     "DEFAULT_REMOTE_URL_TEMPLATE",
     "DandisetListingError",
-    "DandisetSource",
     "GitHub",
     "InvalidDandisetError",
     "check_dandiset_ids",
@@ -73,87 +71,97 @@ _REPOSITORY_SETTINGS = {
 _RENDERED_SUFFIXES = {".md", ".json", ".yml", ".yaml"}
 _S3_NAMESPACE = {"s3": "http://s3.amazonaws.com/doc/2006-03-01/"}
 
-# Where the archive's Dandisets are listed from (see list_dandisets).
-DandisetSource = typing.Literal["api", "s3"]
-DANDISET_SOURCES: tuple[DandisetSource, ...] = typing.get_args(DandisetSource)
-DEFAULT_DANDISET_SOURCE: DandisetSource = "api"
-
-
-def _list_dandisets_from_api() -> list[str]:
-    """
-    List the non-empty, non-embargoed Dandisets, from the DANDI API.
-
-    Returns
-    -------
-    list[str]
-        The identifiers of the Dandisets, sorted.
-
-    """
-    session = requests.Session()
-    url = f"{DANDI_API_URL}/dandisets/"
-    params: dict | None = {"page_size": 1000, "empty": "false", "embargoed": "false", "ordering": "id"}
-    identifiers = []
-    while url:
-        response = session.get(url, params=params, timeout=120)
-        response.raise_for_status()
-        content = response.json()
-        for dandiset in content["results"]:
-            draft = dandiset.get("draft_version") or {}
-            if draft.get("asset_count", 1) == 0:
-                continue
-            if dandiset.get("embargo_status", "OPEN") != "OPEN":
-                continue
-            identifiers.append(dandiset["identifier"])
-        url = content.get("next")
-        params = None
-    return sorted(set(identifiers))
-
-
-def _list_dandisets_from_s3() -> list[str]:
-    """
-    List every Dandiset with a public manifest prefix in the archive's bucket, empty ones included.
-
-    Returns
-    -------
-    list[str]
-        The identifiers of the Dandisets, sorted.
-
-    """
-    session = requests.Session()
-    params = {"list-type": "2", "prefix": "dandisets/", "delimiter": "/"}
-    identifiers = []
-    while True:
-        response = session.get(f"{S3_BASE_URL}/", params=params, timeout=120)
-        response.raise_for_status()
-        # The archive's own bucket listing, which carries no entity declarations.
-        root = ET.fromstring(response.content)  # noqa: S314
-        for prefix in root.findall("s3:CommonPrefixes/s3:Prefix", _S3_NAMESPACE):
-            identifier = (prefix.text or "").strip("/").split("/")[-1]
-            if DANDISET_ID_RE.match(identifier):
-                identifiers.append(identifier)
-        token = root.find("s3:NextContinuationToken", _S3_NAMESPACE)
-        if token is None or token.text is None:
-            break
-        params = {**params, "continuation-token": token.text}
-    return sorted(set(identifiers))
+# A Dandiset's draft manifest, which the bucket's listing gives the size of. An empty Dandiset's is `[]`.
+_DRAFT_MANIFEST_KEY_RE = re.compile(r"dandisets/(?P<dandiset_id>\d{6})/draft/assets\.jsonld")
+_EMPTY_MANIFEST_SIZE = len(b"[]")
+_HEADERS = {"User-Agent": USER_AGENT}
+# As many manifests are checked at once as requests keeps connections open to one host.
+_CONCURRENT_CHECKS = requests.adapters.DEFAULT_POOLSIZE
 
 
 class DandisetListingError(RuntimeError):
-    """Signal that the DANDI API could not list the Dandisets, where S3 was not to stand in for it."""
+    """Signal that the archive's S3 bucket could not be asked which Dandisets it holds."""
 
 
-def list_dandisets(*, source: DandisetSource = DEFAULT_DANDISET_SOURCE, fall_back_to_s3: bool = False) -> list[str]:
+def _draft_manifest_sizes(session: requests.Session, /) -> dict[str, int]:
     """
-    List the Dandisets to validate.
+    Give the size of each Dandiset's draft manifest, from one listing of the archive's bucket.
 
     Parameters
     ----------
-    source : DandisetSource, default="api"
-        Where to list them from. The DANDI API (``api``) lists only non-empty, open Dandisets. S3
-        (``s3``) lists every Dandiset with a public manifest, empty ones included.
-    fall_back_to_s3 : bool, default=False
-        Whether S3 stands in for the DANDI API when the API cannot be reached. The listing is then
-        wider than the one asked for, so a caller that creates something from it leaves this off.
+    session : requests.Session
+        The session to ask with.
+
+    Returns
+    -------
+    dict[str, int]
+        The size in bytes of each draft ``assets.jsonld``, by the identifier of its Dandiset.
+
+    """
+    params = {"list-type": "2", "prefix": "dandisets/"}
+    sizes = {}
+    while True:
+        response = session.get(f"{S3_BASE_URL}/", params=params, headers=_HEADERS, timeout=120)
+        response.raise_for_status()
+        # The archive's own bucket listing, which carries no entity declarations.
+        root = ET.fromstring(response.content)  # noqa: S314
+        for item in root.findall("s3:Contents", _S3_NAMESPACE):
+            match = _DRAFT_MANIFEST_KEY_RE.fullmatch(item.findtext("s3:Key", "", _S3_NAMESPACE))
+            if match:
+                sizes[match["dandiset_id"]] = int(item.findtext("s3:Size", "0", _S3_NAMESPACE))
+        token = root.findtext("s3:NextContinuationToken", None, _S3_NAMESPACE)
+        if token is None:
+            break
+        params = {**params, "continuation-token": token}
+    return sizes
+
+
+def _has_public_assets(*, session: requests.Session, dandiset_id: str) -> bool:
+    url = ASSETS_JSONLD_URL_TEMPLATE.format(dandiset_id=dandiset_id, dandiset_version=DEFAULT_DANDISET_VERSION)
+    response = session.head(url, headers=_HEADERS, timeout=60)
+    # The bucket lists an embargoed Dandiset's manifest but refuses to serve it.
+    if response.status_code in (403, 404):
+        return False
+    response.raise_for_status()
+    return int(response.headers.get("Content-Length", 0)) > _EMPTY_MANIFEST_SIZE
+
+
+def _with_public_assets(*, session: requests.Session, dandiset_ids: list[str]) -> list[str]:
+    """
+    Keep the Dandisets whose draft manifest the archive's bucket serves publicly, with an asset in it.
+
+    Parameters
+    ----------
+    session : requests.Session
+        The session to ask with.
+    dandiset_ids : list[str]
+        The identifiers to check.
+
+    Returns
+    -------
+    list[str]
+        Those kept, in the order given.
+
+    """
+    with concurrent.futures.ThreadPoolExecutor(max_workers=_CONCURRENT_CHECKS) as executor:
+        checks = list(
+            executor.map(
+                lambda dandiset_id: _has_public_assets(session=session, dandiset_id=dandiset_id),
+                dandiset_ids,
+            ),
+        )
+    return [dandiset_id for dandiset_id, has_assets in zip(dandiset_ids, checks, strict=True) if has_assets]
+
+
+def list_dandisets() -> list[str]:
+    """
+    List the Dandisets to validate, from the archive's S3 bucket alone.
+
+    A Dandiset is listed when the bucket serves its draft ``assets.jsonld`` publicly, with at least
+    one asset in it. One listing of the bucket gives the size of every draft manifest, which leaves
+    out the empty Dandisets, since theirs is ``[]``. The headers of each other manifest leave out
+    the embargoed Dandisets, whose manifests the bucket refuses to serve. The bucket also keeps the
+    public manifests of some deleted Dandisets. Nothing in it tells those apart, so they are listed.
 
     Returns
     -------
@@ -163,22 +171,17 @@ def list_dandisets(*, source: DandisetSource = DEFAULT_DANDISET_SOURCE, fall_bac
     Raises
     ------
     DandisetListingError
-        If the DANDI API cannot be reached and S3 is not to stand in for it.
+        If the bucket cannot be reached, or fails to answer.
 
     """
-    if source == "s3":
-        return _list_dandisets_from_s3()
+    session = requests.Session()
     try:
-        identifiers = _list_dandisets_from_api()
+        sizes = _draft_manifest_sizes(session)
+        candidates = sorted(dandiset_id for dandiset_id, size in sizes.items() if size > _EMPTY_MANIFEST_SIZE)
+        identifiers = _with_public_assets(session=session, dandiset_ids=candidates)
     except requests.RequestException as error:
-        if not fall_back_to_s3:
-            message = (
-                f"Listing Dandisets from the DANDI API failed ({error}). "
-                "S3 was not asked in its place, since its listing also holds empty Dandisets."
-            )
-            raise DandisetListingError(message) from error
-        _log.warning("Listing Dandisets from the DANDI API failed (%s); falling back to S3.", error)
-        identifiers = _list_dandisets_from_s3()
+        message = f"Listing Dandisets from the archive's S3 bucket failed ({error})."
+        raise DandisetListingError(message) from error
     return identifiers
 
 
@@ -186,25 +189,16 @@ class InvalidDandisetError(ValueError):
     """Signal Dandiset identifiers that are malformed, or that the archive does not list as public Dandisets."""
 
 
-def check_dandiset_ids(
-    *,
-    dandiset_ids: list[str],
-    source: DandisetSource = DEFAULT_DANDISET_SOURCE,
-    fall_back_to_s3: bool = False,
-) -> list[str]:
+def check_dandiset_ids(dandiset_ids: list[str], /) -> list[str]:
     """
-    Check that identifiers name public Dandisets of the archive.
+    Check that identifiers name public Dandisets of the archive, as ``list_dandisets`` would list them.
+
+    Only the draft manifest of each identifier is asked for, so the bucket is not listed.
 
     Parameters
     ----------
     dandiset_ids : list[str]
         The identifiers to check.
-    source : DandisetSource, default="api"
-        Where to list the archive's Dandisets from, as for ``list_dandisets``. The DANDI API lists
-        only non-empty, open Dandisets, so an empty one is refused like an embargoed one.
-    fall_back_to_s3 : bool, default=False
-        Whether S3 stands in for the DANDI API when the API cannot be reached, as for
-        ``list_dandisets``. An empty Dandiset is then accepted.
 
     Returns
     -------
@@ -216,7 +210,7 @@ def check_dandiset_ids(
     InvalidDandisetError
         If an identifier is not six digits, or the archive lists no public Dandiset by it.
     DandisetListingError
-        If the DANDI API cannot be reached and S3 is not to stand in for it.
+        If the archive's S3 bucket cannot be reached, or fails to answer.
 
     """
     requested = sorted(set(dandiset_ids))
@@ -224,8 +218,12 @@ def check_dandiset_ids(
     if malformed:
         message = f"Not a six-digit Dandiset identifier: {', '.join(malformed)}."
         raise InvalidDandisetError(message)
-    listed = set(list_dandisets(source=source, fall_back_to_s3=fall_back_to_s3))
-    unlisted = [identifier for identifier in requested if identifier not in listed]
+    try:
+        public = set(_with_public_assets(session=requests.Session(), dandiset_ids=requested))
+    except requests.RequestException as error:
+        message = f"Checking Dandisets against the archive's S3 bucket failed ({error})."
+        raise DandisetListingError(message) from error
+    unlisted = [identifier for identifier in requested if identifier not in public]
     if unlisted:
         message = (
             f"The archive lists no public Dandiset {', '.join(unlisted)}. "

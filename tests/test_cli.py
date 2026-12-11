@@ -33,7 +33,7 @@ def _command_line(
 
 @pytest.fixture
 def offline() -> dict[str, str]:
-    """Give an environment in which the command line reaches neither the DANDI API nor S3."""
+    """Give an environment in which the command line cannot reach the archive's S3 bucket."""
     # Its proxy is a local port that nothing listens on, which refuses every request at once.
     with socket.socket() as placeholder:
         placeholder.bind(("127.0.0.1", 0))
@@ -43,32 +43,36 @@ def offline() -> dict[str, str]:
 
 
 @pytest.mark.ai_generated
-@pytest.mark.parametrize("selection", ["all", EXAMPLE_DANDISET_ID], ids=["every Dandiset", "one Dandiset"])
-def test_ensure_repos_stops_when_the_api_cannot_be_reached(selection: str, offline: dict[str, str]) -> None:
-    result = _command_line("ensure-repos", "--dandisets", selection, environment=offline)
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (("ensure-repos", "--dandisets", "all"), "Listing"),
+        (("ensure-repos", "--dandisets", EXAMPLE_DANDISET_ID), "Checking"),
+        (("list-dandisets", "--dandisets", "all"), "Listing"),
+        (("list-dandisets", "--dandisets", EXAMPLE_DANDISET_ID), "Checking"),
+        (("dispatch", "--dandisets", EXAMPLE_DANDISET_ID), "Checking"),
+        (("collect", "--dandisets", EXAMPLE_DANDISET_ID), "Checking"),
+    ],
+    ids=[
+        "make every repository",
+        "make one repository",
+        "list every Dandiset",
+        "list one Dandiset",
+        "dispatch",
+        "collect",
+    ],
+)
+def test_a_command_stops_in_one_line_when_s3_cannot_be_reached(
+    command: tuple[str, ...],
+    expected: str,
+    offline: dict[str, str],
+) -> None:
+    result = _command_line(*command, environment=offline)
     assert result.returncode == 1
     assert result.stdout == ""
-    # One line, so S3 was not asked in the API's place: that would add a warning.
     (line,) = result.stderr.splitlines()
-    assert line.startswith("error: Listing Dandisets from the DANDI API failed")
-
-
-@pytest.mark.ai_generated
-@pytest.mark.parametrize(
-    "command",
-    [
-        ("list-dandisets", "--dandisets", "all"),
-        ("list-dandisets", "--dandisets", EXAMPLE_DANDISET_ID),
-        ("dispatch", "--dandisets", EXAMPLE_DANDISET_ID),
-        ("collect", "--dandisets", EXAMPLE_DANDISET_ID),
-    ],
-    ids=["list every Dandiset", "list one Dandiset", "dispatch", "collect"],
-)
-def test_a_command_that_creates_no_repository_turns_to_s3(command: tuple[str, ...], offline: dict[str, str]) -> None:
-    result = _command_line(*command, environment=offline)
-    # S3 cannot be reached here either, so the command fails after it turned to it.
-    assert "falling back to S3" in result.stderr
-    assert result.returncode != 0
+    assert line.startswith(f"error: {expected} Dandisets")
+    assert "the archive's S3 bucket failed" in line
 
 
 @pytest.mark.ai_generated

@@ -24,7 +24,7 @@ The overview is in the [README](../README.md).
 3. [Optional] Manually run **Make one repository** (e.g., `dandiset_id: 000003`) with its dispatch option, or run **Dispatch one validation** afterwards.
 4. [Optional] Manually run **Make all repositories**, then **Dispatch all validations**, to make and validate the repository of every Dandiset.
    Dispatch all validations only reaches repositories that exist, so it validates nothing for a Dandiset until its repository is made.
-   Make all repositories lists the Dandisets from the DANDI API and stops when the API cannot be reached, so it is run again once the API answers.
+   Make all repositories lists the Dandisets from the archive's S3 bucket and stops when the bucket cannot be reached, so it is run again once the bucket answers.
    Each takes `dandisets`, which is `all` by default or lists Dandiset IDs separated by spaces or commas (e.g., `000003, 000005`).
    Each also takes a `limit`, a whole number of at least 1, which keeps the first that many in order of Dandiset ID, so raising it over a few runs rolls out in stages.
 5. [Optional] Hide the Releases and Packages sections from the home page of each Dandiset repository.
@@ -40,7 +40,7 @@ From the root of this repository:
 
 ```bash
 pip install .
-dandi-validations list-dandisets --source s3 --limit 5
+dandi-validations list-dandisets --limit 5
 dandi-validations version-code --lock containers/dandi-validation/pixi.lock
 dandi-validations prepare --dandiset 000006 --path /path/to/dataset   # form a capsule only
 dandi-validations run --dandiset 000006 --push origin                 # what the Validate workflow runs

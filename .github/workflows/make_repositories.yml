@@ -1,9 +1,10 @@
 name: Make all repositories
 run-name: Make all repositories (${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }})
 
-# Creates dandi-validations/{dandiset_id} for every non-empty, open Dandiset that lacks one, and
-# syncs the managed files (the Validate workflow, README, dataset_description.json, ...) into
-# every one, as bids-dandisets/scripts does for its organization. It starts no validation: run
+# Creates dandi-validations/{dandiset_id} for every Dandiset that lacks one and whose draft
+# manifest the archive's S3 bucket serves publicly with at least one asset. It syncs the managed
+# files (the Validate workflow, README, dataset_description.json, ...) into every one, as
+# bids-dandisets/scripts does for its organization. It starts no validation: run
 # Dispatch all validations for that. Its `dandisets` input narrows it to the Dandisets listed. To
 # make one Dandiset's repository, and optionally validate it, run Make one repository instead.
 # It also turns off the pull requests, issues, projects and wiki of every one, so that it undoes

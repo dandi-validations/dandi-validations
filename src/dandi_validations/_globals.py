@@ -9,7 +9,6 @@ __all__ = [
     "CODEBASE_URL",
     "DANDISET_ID_RE",
     "DANDISET_YAML_URL_TEMPLATE",
-    "DANDI_API_URL",
     "DANDI_ARCHIVE_URL",
     "DEFAULT_BRANCH",
     "DEFAULT_DANDISET_VERSION",
@@ -32,7 +31,6 @@ USER_AGENT = "dandi-validations"
 DEFAULT_BRANCH = "main"
 VALIDATE_WORKFLOW_FILE = "validate.yml"
 
-DANDI_API_URL = "https://api.dandiarchive.org/api"
 DANDI_ARCHIVE_URL = "https://dandiarchive.org"
 S3_BASE_URL = "https://dandiarchive.s3.amazonaws.com"
 
