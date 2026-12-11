@@ -22,8 +22,6 @@ from ._globals import (
 )
 from ._manifest import ManifestNotFoundError
 from ._repositories import (
-    DANDISET_SOURCES,
-    DEFAULT_DANDISET_SOURCE,
     DEFAULT_REMOTE_URL_TEMPLATE,
     DandisetListingError,
     GitHub,
@@ -88,30 +86,24 @@ def _limit(text: str, /) -> int:
     return limit
 
 
-def _dandiset_ids(
-    *,
-    arguments: argparse.Namespace,
-    fall_back_to_s3: bool,
-    from_organization: bool = False,
-) -> list[str]:
+def _dandiset_ids(*, arguments: argparse.Namespace, from_organization: bool = False) -> list[str]:
     requested = arguments.dandiset_ids
-    source = getattr(arguments, "source", DEFAULT_DANDISET_SOURCE)
     if requested is None or requested == [ALL_DANDISETS]:
         if from_organization:
             identifiers = GitHub(token=_token(), organization=arguments.organization).list_dandiset_repositories()
         else:
-            identifiers = list_dandisets(source=source, fall_back_to_s3=fall_back_to_s3)
+            identifiers = list_dandisets()
     elif ALL_DANDISETS in requested:
         message = f"`{ALL_DANDISETS}` stands for every Dandiset, so it is given alone."
         raise InvalidDandisetError(message)
     else:
-        identifiers = check_dandiset_ids(dandiset_ids=requested, source=source, fall_back_to_s3=fall_back_to_s3)
+        identifiers = check_dandiset_ids(requested)
     if arguments.limit is not None:
         identifiers = identifiers[: arguments.limit]
     return identifiers
 
 
-def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool, required: bool) -> None:
+def _add_selection_arguments(*, parser: argparse.ArgumentParser, required: bool) -> None:
     # A command that changes something takes no selection for granted: it is told which Dandisets,
     # or `all`. One that only reads takes every Dandiset when it is told nothing.
     selection_help = f"These Dandisets, which the archive must list as public, or `{ALL_DANDISETS}`."
@@ -127,13 +119,6 @@ def _add_selection_arguments(*, parser: argparse.ArgumentParser, source: bool, r
     )
     parser.add_argument("--limit", type=_limit, default=None, help="At most this many Dandisets, at least 1.")
     parser.add_argument("--organization", default=ORGANIZATION)
-    if source:
-        parser.add_argument(
-            "--source",
-            choices=DANDISET_SOURCES,
-            default=DEFAULT_DANDISET_SOURCE,
-            help="Where to list Dandisets from (the API lists only non-empty, open ones).",
-        )
 
 
 def _add_capsule_arguments(parser: argparse.ArgumentParser, /) -> None:
@@ -208,7 +193,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     list_parser = commands.add_parser("list-dandisets", help="List the Dandisets to validate.")
     list_parser.set_defaults(handler=_list_dandisets)
-    _add_selection_arguments(parser=list_parser, source=True, required=False)
+    _add_selection_arguments(parser=list_parser, required=False)
 
     code_parser = commands.add_parser(
         "version-code",
@@ -228,7 +213,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Create missing Dandiset repositories, turn off their pull requests and sync the template into them.",
     )
     ensure_parser.set_defaults(handler=_ensure_repositories)
-    _add_selection_arguments(parser=ensure_parser, source=True, required=True)
+    _add_selection_arguments(parser=ensure_parser, required=True)
     ensure_parser.add_argument(
         "--ref",
         dest="codebase_ref",
@@ -250,7 +235,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     dispatch_parser = commands.add_parser("dispatch", help="Start the Validate workflow of Dandiset repositories.")
     dispatch_parser.set_defaults(handler=_dispatch)
-    _add_selection_arguments(parser=dispatch_parser, source=False, required=True)
+    _add_selection_arguments(parser=dispatch_parser, required=True)
     dispatch_parser.add_argument(
         "--force",
         action="store_true",
@@ -265,7 +250,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     collect_parser = commands.add_parser("collect", help="Collect the capsules of every Dandiset repository.")
     collect_parser.set_defaults(handler=_collect)
-    _add_selection_arguments(parser=collect_parser, source=False, required=False)
+    _add_selection_arguments(parser=collect_parser, required=False)
     collect_parser.add_argument(
         "--output",
         dest="output_directory",
@@ -285,7 +270,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Check that every submodule of the Dandiset repositories' main resolves to its branch.",
     )
     check_parser.set_defaults(handler=_check_submodules)
-    _add_selection_arguments(parser=check_parser, source=False, required=False)
+    _add_selection_arguments(parser=check_parser, required=False)
     return parser
 
 
@@ -319,7 +304,7 @@ def _prepare(arguments: argparse.Namespace, /) -> int:
 
 
 def _list_dandisets(arguments: argparse.Namespace, /) -> int:
-    print("\n".join(_dandiset_ids(arguments=arguments, fall_back_to_s3=True)))
+    print("\n".join(_dandiset_ids(arguments=arguments)))
     return 0
 
 
@@ -336,10 +321,8 @@ def _version_code(arguments: argparse.Namespace, /) -> int:
 def _ensure_repositories(arguments: argparse.Namespace, /) -> int:
     # The token is checked before the archive is asked about the selection.
     token = _token()
-    # A repository is created only for a Dandiset that the source asked for lists: S3 also lists
-    # empty Dandisets, so it never stands in for the DANDI API here.
     outcomes = ensure_repositories(
-        dandiset_ids=_dandiset_ids(arguments=arguments, fall_back_to_s3=False),
+        dandiset_ids=_dandiset_ids(arguments=arguments),
         token=token,
         codebase_ref=arguments.codebase_ref,
         organization=arguments.organization,
@@ -352,7 +335,7 @@ def _ensure_repositories(arguments: argparse.Namespace, /) -> int:
 def _dispatch(arguments: argparse.Namespace, /) -> int:
     token = _token()
     outcomes = dispatch_validations(
-        dandiset_ids=_dandiset_ids(arguments=arguments, fall_back_to_s3=True, from_organization=True),
+        dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
         token=token,
         organization=arguments.organization,
         force=arguments.force,
@@ -363,7 +346,7 @@ def _dispatch(arguments: argparse.Namespace, /) -> int:
 
 def _collect(arguments: argparse.Namespace, /) -> int:
     written = collect_capsules(
-        dandiset_ids=_dandiset_ids(arguments=arguments, fall_back_to_s3=True, from_organization=True),
+        dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
         output_directory=arguments.output_directory,
         organization=arguments.organization,
         by_capsule_tag=arguments.by_capsule_tag,
@@ -374,7 +357,7 @@ def _collect(arguments: argparse.Namespace, /) -> int:
 
 def _check_submodules(arguments: argparse.Namespace, /) -> int:
     problems = check_submodules(
-        dandiset_ids=_dandiset_ids(arguments=arguments, fall_back_to_s3=True, from_organization=True),
+        dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
         organization=arguments.organization,
     )
     lines = [f"{dandiset_id}: {problem}" for dandiset_id, found in problems.items() for problem in found]

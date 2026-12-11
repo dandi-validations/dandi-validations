@@ -1,7 +1,7 @@
+import collections.abc
 import json
 import pathlib
 import subprocess
-import typing
 
 import pytest
 import requests
@@ -198,124 +198,124 @@ def test_dispatch_explains_what_is_missing(existing: set[str], without_workflow:
     assert github.dispatched == []
 
 
-class _ArchivePage:
-    """Answer a listing of Dandisets as the DANDI API does."""
+def _page(*keys: tuple[str, int], next_page: str | None = None) -> bytes:
+    contents = "".join(f"<Contents><Key>{key}</Key><Size>{size}</Size></Contents>" for key, size in keys)
+    more = f"<NextContinuationToken>{next_page}</NextContinuationToken>" if next_page else ""
+    return f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">{contents}{more}</ListBucketResult>'.encode()
 
-    def __init__(self, dandisets: list[dict], /) -> None:
-        self._dandisets = dandisets
+
+# The archive's bucket under dandisets/, listed in two pages. Only each draft's assets.jsonld counts.
+_LISTING_PAGES = [
+    _page(
+        ("dandisets/000003/0.210812.1448/assets.jsonld", 1_900),
+        ("dandisets/000003/draft/assets.jsonld", 2_048),
+        ("dandisets/000003/draft/dandiset.yaml", 700),
+        # Embargoed: listed, but not served.
+        ("dandisets/000004/draft/assets.jsonld", 4_096),
+        next_page="page-2",
+    ),
+    _page(
+        # Empty: its manifest is `[]`.
+        ("dandisets/000005/draft/assets.jsonld", 2),
+        ("dandisets/000006/draft/assets.jsonld", 53_000),
+    ),
+]
+# The size of each draft manifest that the bucket serves publicly.
+_PUBLIC_MANIFESTS = {"000003": 2_048, "000005": 2, "000006": 53_000}
+
+
+class _Answer:
+    """Answer a request as S3 does."""
+
+    def __init__(self, *, status_code: int = 200, content: bytes = b"", headers: dict[str, str] | None = None) -> None:
+        self.status_code = status_code
+        self.content = content
+        self.headers = headers or {}
 
     def raise_for_status(self) -> None:
-        """Pass, as the listing succeeded."""
-
-    def json(self) -> dict:
-        """Give the one page of the listing."""
-        return {"results": self._dandisets, "next": None}
-
-
-class _BucketListing:
-    """Answer a listing of the archive's bucket as S3 does, with the Dandisets whose manifests are public."""
-
-    content = (
-        b'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
-        b"<CommonPrefixes><Prefix>dandisets/000003/</Prefix></CommonPrefixes>"
-        b"<CommonPrefixes><Prefix>dandisets/000005/</Prefix></CommonPrefixes>"
-        b"<CommonPrefixes><Prefix>dandisets/000006/</Prefix></CommonPrefixes>"
-        b"</ListBucketResult>"
-    )
-
-    def raise_for_status(self) -> None:
-        """Pass, as the listing succeeded."""
+        """Raise for a failure, as requests does."""
+        if self.status_code >= 400:
+            message = f"{self.status_code} Error"
+            raise requests.HTTPError(message)
 
 
 class _Archive:
-    """Stand in for the session that asks the DANDI API and S3, and count what each is asked."""
+    """Stand in for the session that asks the archive's S3 bucket, and record what it is asked."""
 
-    def __init__(self, *, api_is_down: bool = False) -> None:
-        self.api_is_down = api_is_down
-        self.requests = 0
-        self.s3_requests = 0
+    def __init__(self, *, reachable: bool = True) -> None:
+        self.reachable = reachable
+        self.listings: list[dict] = []
+        self.heads: list[str] = []
 
-    def get(self, url: str, **_: object) -> _ArchivePage | _BucketListing:
-        """List an open Dandiset, an embargoed one and an empty one, or what S3 holds of them."""
-        if "s3.amazonaws.com" in url:
-            self.s3_requests += 1
-            return _BucketListing()
-        self.requests += 1
-        if self.api_is_down:
-            message = "503 Server Error: Service Unavailable"
-            raise requests.HTTPError(message)
-        return _ArchivePage(
-            [
-                {"identifier": "000003", "embargo_status": "OPEN", "draft_version": {"asset_count": 5}},
-                {"identifier": "000004", "embargo_status": "EMBARGOED", "draft_version": {"asset_count": 5}},
-                {"identifier": "000005", "embargo_status": "OPEN", "draft_version": {"asset_count": 0}},
-                {"identifier": "000006", "embargo_status": "OPEN", "draft_version": {"asset_count": 53}},
-            ],
-        )
+    def get(self, url: str, *, params: dict, **_: object) -> _Answer:
+        """List the bucket's keys under ``dandisets/``, a page at a time."""
+        self.listings.append(params)
+        if not self.reachable:
+            message = "Connection refused"
+            raise requests.ConnectionError(message)
+        assert url == "https://dandiarchive.s3.amazonaws.com/"
+        page = {None: 0, "page-2": 1}[params.get("continuation-token")]
+        return _Answer(content=_LISTING_PAGES[page])
+
+    def head(self, url: str, **_: object) -> _Answer:
+        """Give the headers of a public draft manifest, or refuse any other."""
+        dandiset_id = url.removeprefix("https://dandiarchive.s3.amazonaws.com/dandisets/").split("/")[0]
+        self.heads.append(dandiset_id)
+        if not self.reachable:
+            message = "Connection refused"
+            raise requests.ConnectionError(message)
+        assert url == f"https://dandiarchive.s3.amazonaws.com/dandisets/{dandiset_id}/draft/assets.jsonld"
+        if dandiset_id not in _PUBLIC_MANIFESTS:
+            return _Answer(status_code=403)
+        return _Answer(headers={"Content-Length": str(_PUBLIC_MANIFESTS[dandiset_id])})
 
 
 @pytest.fixture
 def archive(monkeypatch: pytest.MonkeyPatch) -> _Archive:
-    """Answer for the DANDI API."""
+    """Answer for the archive's S3 bucket."""
     stand_in = _Archive()
     monkeypatch.setattr(requests, "Session", lambda: stand_in)
     return stand_in
 
 
 @pytest.fixture
-def archive_without_api(monkeypatch: pytest.MonkeyPatch) -> _Archive:
-    """Answer for S3 while the DANDI API cannot be reached."""
-    stand_in = _Archive(api_is_down=True)
+def unreachable_archive(monkeypatch: pytest.MonkeyPatch) -> _Archive:
+    """Refuse every request to the archive's S3 bucket."""
+    stand_in = _Archive(reachable=False)
     monkeypatch.setattr(requests, "Session", lambda: stand_in)
     return stand_in
 
 
 @pytest.mark.ai_generated
+def test_dandisets_with_public_assets_are_listed(archive: _Archive) -> None:
+    # 000004 is embargoed and 000005 is empty.
+    assert list_dandisets() == ["000003", "000006"]
+    assert [params.get("continuation-token") for params in archive.listings] == [None, "page-2"]
+    # The empty one is left out by its size, so its manifest is not asked for.
+    assert sorted(archive.heads) == ["000003", "000004", "000006"]
+
+
+@pytest.mark.ai_generated
 @pytest.mark.parametrize(
-    ("source", "expected"),
-    # S3 also holds the empty Dandiset, which the DANDI API leaves out.
-    [("api", ["000003", "000006"]), ("s3", ["000003", "000005", "000006"])],
-    ids=["the DANDI API", "S3"],
+    "ask",
+    [list_dandisets, lambda: check_dandiset_ids(["000003"])],
+    ids=["listing", "selection"],
 )
-def test_dandisets_are_listed_from_the_source_asked_for(
-    archive: _Archive,
-    source: typing.Literal["api", "s3"],
-    expected: list[str],
+def test_dandisets_are_not_listed_or_checked_without_s3(
+    unreachable_archive: _Archive,
+    ask: collections.abc.Callable[[], list[str]],
 ) -> None:
-    assert list_dandisets(source=source) == expected
-    assert (archive.requests, archive.s3_requests) == ((1, 0) if source == "api" else (0, 1))
-
-
-@pytest.mark.ai_generated
-def test_a_listing_stops_when_the_api_cannot_be_reached(archive_without_api: _Archive) -> None:
-    with pytest.raises(DandisetListingError, match="Listing Dandisets from the DANDI API failed"):
-        list_dandisets()
-    assert archive_without_api.s3_requests == 0
-
-
-@pytest.mark.ai_generated
-def test_a_listing_falls_back_to_s3_when_allowed(
-    archive_without_api: _Archive,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    assert list_dandisets(fall_back_to_s3=True) == ["000003", "000005", "000006"]
-    assert archive_without_api.s3_requests == 1
-    assert "falling back to S3" in caplog.text
-
-
-@pytest.mark.ai_generated
-def test_a_selection_is_checked_against_s3_only_when_allowed(archive_without_api: _Archive) -> None:
-    # The empty Dandiset, which the DANDI API would refuse.
-    with pytest.raises(DandisetListingError):
-        check_dandiset_ids(dandiset_ids=["000005"])
-    assert archive_without_api.s3_requests == 0
-    assert check_dandiset_ids(dandiset_ids=["000005"], fall_back_to_s3=True) == ["000005"]
+    with pytest.raises(DandisetListingError, match=r"the archive's S3 bucket failed \(Connection refused\)"):
+        ask()
+    assert len(unreachable_archive.listings) + len(unreachable_archive.heads) == 1
 
 
 @pytest.mark.ai_generated
 def test_public_dandisets_are_selected_once_and_in_order(archive: _Archive) -> None:
-    assert check_dandiset_ids(dandiset_ids=["000006", "000003", "000006"]) == ["000003", "000006"]
-    assert archive.requests == 1
+    assert check_dandiset_ids(["000006", "000003", "000006"]) == ["000003", "000006"]
+    # A selection is checked by its own manifests, without a listing of the bucket.
+    assert archive.listings == []
+    assert sorted(archive.heads) == ["000003", "000006"]
 
 
 @pytest.mark.ai_generated
@@ -327,7 +327,7 @@ def test_public_dandisets_are_selected_once_and_in_order(archive: _Archive) -> N
 )
 def test_a_dandiset_that_the_archive_does_not_list_as_public_is_refused(dandiset_id: str) -> None:
     with pytest.raises(InvalidDandisetError, match=f"no public Dandiset {dandiset_id}") as refusal:
-        check_dandiset_ids(dandiset_ids=["000003", dandiset_id])
+        check_dandiset_ids(["000003", dandiset_id])
     # The one that is public is not named.
     assert "000003" not in str(refusal.value)
 
@@ -336,5 +336,6 @@ def test_a_dandiset_that_the_archive_does_not_list_as_public_is_refused(dandiset
 @pytest.mark.parametrize("dandiset_id", ["6", "0000060", "dandi", ""])
 def test_a_malformed_identifier_is_refused_without_asking_the_archive(archive: _Archive, dandiset_id: str) -> None:
     with pytest.raises(InvalidDandisetError, match="six-digit"):
-        check_dandiset_ids(dandiset_ids=["000003", dandiset_id])
-    assert archive.requests == 0
+        check_dandiset_ids(["000003", dandiset_id])
+    assert archive.listings == []
+    assert archive.heads == []
