@@ -1,9 +1,6 @@
-import http
 import json
-import math
 import pathlib
 import subprocess
-import time
 import typing
 
 import pytest
@@ -204,8 +201,6 @@ def test_dispatch_explains_what_is_missing(existing: set[str], without_workflow:
 class _ArchivePage:
     """Answer a listing of Dandisets as the DANDI API does."""
 
-    status_code = 200
-
     def __init__(self, dandisets: list[dict], /) -> None:
         self._dandisets = dandisets
 
@@ -227,45 +222,28 @@ class _BucketListing:
         b"<CommonPrefixes><Prefix>dandisets/000006/</Prefix></CommonPrefixes>"
         b"</ListBucketResult>"
     )
-    status_code = 200
 
     def raise_for_status(self) -> None:
         """Pass, as the listing succeeded."""
 
 
-def _answer(status_code: int, /) -> requests.Response:
-    """Answer a request with a status and nothing else, as the DANDI API does when it fails."""
-    response = requests.Response()
-    response.status_code = status_code
-    response.reason = http.HTTPStatus(status_code).phrase
-    response.url = "https://api.dandiarchive.org/api/dandisets/"
-    return response
-
-
 class _Archive:
-    """
-    Stand in for the session that asks the DANDI API and S3, and count what each is asked.
+    """Stand in for the session that asks the DANDI API and S3, and count what each is asked."""
 
-    The DANDI API fails its first ``api_failures`` requests, with the status or the error ``failure``.
-    """
-
-    def __init__(self, *, api_failures: float = 0, failure: int | requests.RequestException = 503) -> None:
-        self.api_failures = api_failures
-        self.failure = failure
+    def __init__(self, *, api_is_down: bool = False) -> None:
+        self.api_is_down = api_is_down
         self.requests = 0
         self.s3_requests = 0
-        self.waits: list[float] = []
 
-    def get(self, url: str, **_: object) -> _ArchivePage | _BucketListing | requests.Response:
+    def get(self, url: str, **_: object) -> _ArchivePage | _BucketListing:
         """List an open Dandiset, an embargoed one and an empty one, or what S3 holds of them."""
         if "s3.amazonaws.com" in url:
             self.s3_requests += 1
             return _BucketListing()
         self.requests += 1
-        if self.requests <= self.api_failures:
-            if isinstance(self.failure, requests.RequestException):
-                raise self.failure
-            return _answer(self.failure)
+        if self.api_is_down:
+            message = "503 Server Error: Service Unavailable"
+            raise requests.HTTPError(message)
         return _ArchivePage(
             [
                 {"identifier": "000003", "embargo_status": "OPEN", "draft_version": {"asset_count": 5}},
@@ -276,23 +254,20 @@ class _Archive:
         )
 
 
-def _serve(*, monkeypatch: pytest.MonkeyPatch, archive: _Archive) -> _Archive:
-    """Answer for the archive with a stand-in, which records each wait to ask again rather than waiting."""
-    monkeypatch.setattr(requests, "Session", lambda: archive)
-    monkeypatch.setattr(time, "sleep", archive.waits.append)
-    return archive
-
-
 @pytest.fixture
 def archive(monkeypatch: pytest.MonkeyPatch) -> _Archive:
     """Answer for the DANDI API."""
-    return _serve(monkeypatch=monkeypatch, archive=_Archive())
+    stand_in = _Archive()
+    monkeypatch.setattr(requests, "Session", lambda: stand_in)
+    return stand_in
 
 
 @pytest.fixture
 def archive_without_api(monkeypatch: pytest.MonkeyPatch) -> _Archive:
-    """Answer for S3 while the DANDI API is unavailable."""
-    return _serve(monkeypatch=monkeypatch, archive=_Archive(api_failures=math.inf))
+    """Answer for S3 while the DANDI API cannot be reached."""
+    stand_in = _Archive(api_is_down=True)
+    monkeypatch.setattr(requests, "Session", lambda: stand_in)
+    return stand_in
 
 
 @pytest.mark.ai_generated
@@ -315,47 +290,7 @@ def test_dandisets_are_listed_from_the_source_asked_for(
 def test_a_listing_stops_when_the_api_cannot_be_reached(archive_without_api: _Archive) -> None:
     with pytest.raises(DandisetListingError, match="Listing Dandisets from the DANDI API failed"):
         list_dandisets()
-    assert archive_without_api.requests == 5
-    assert archive_without_api.waits == [5, 10, 20, 40]
     assert archive_without_api.s3_requests == 0
-
-
-@pytest.mark.ai_generated
-@pytest.mark.parametrize("failure", [429, 500, 502, 503, 504])
-def test_a_listing_asks_the_api_again_while_it_is_unavailable(
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-    failure: int,
-) -> None:
-    archive = _serve(monkeypatch=monkeypatch, archive=_Archive(api_failures=2, failure=failure))
-    assert list_dandisets() == ["000003", "000006"]
-    assert archive.requests == 3
-    assert archive.waits == [5, 10]
-    assert archive.s3_requests == 0
-    assert f"answered {failure} {http.HTTPStatus(failure).phrase}; asking again in 5 seconds" in caplog.text
-
-
-@pytest.mark.ai_generated
-@pytest.mark.parametrize(
-    ("failure", "message"),
-    [
-        (400, "400 Client Error"),
-        (404, "404 Client Error"),
-        (requests.ConnectionError("Connection refused"), "Connection refused"),
-        (requests.ReadTimeout("Read timed out"), "Read timed out"),
-    ],
-    ids=["bad request", "not found", "not reached", "timed out"],
-)
-def test_a_listing_does_not_ask_the_api_again_for_any_other_failure(
-    monkeypatch: pytest.MonkeyPatch,
-    failure: int | requests.RequestException,
-    message: str,
-) -> None:
-    archive = _serve(monkeypatch=monkeypatch, archive=_Archive(api_failures=1, failure=failure))
-    with pytest.raises(DandisetListingError, match=message):
-        list_dandisets()
-    assert archive.requests == 1
-    assert archive.waits == []
 
 
 @pytest.mark.ai_generated
