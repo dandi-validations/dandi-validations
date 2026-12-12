@@ -107,6 +107,16 @@ def test_codebase_version_can_be_pinned(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 @pytest.mark.ai_generated
+def test_version_code_can_be_pinned(monkeypatch: pytest.MonkeyPatch) -> None:
+    code = "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0"
+    monkeypatch.setenv("DANDI_VALIDATIONS_VERSION_CODE", code)
+    pipeline = load_pipeline()
+    assert pipeline.version_code == code
+    assert pipeline.image_reference == f"{pipeline.container_image}:{code}"
+    assert pipeline.capsule_tag.startswith(f"{code}v")
+
+
+@pytest.mark.ai_generated
 def test_versions_from_pixi_lock() -> None:
     lock = (
         "packages:\n"

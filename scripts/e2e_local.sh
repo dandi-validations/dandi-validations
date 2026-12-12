@@ -1,17 +1,19 @@
 #!/bin/bash
-# End-to-end tests of a validation job, without GitHub or GHCR.
+# End-to-end tests of a validation job, without GitHub.
 #
-# Builds the dandi-validation image locally with Docker (tagged by its version code) and converts
-# it to a SIF with Apptainer. Then it runs the tests that need them, each of which runs one job
-# exactly as the Validate workflow does, against local stand-ins for GitHub.
+# Builds the dandi-validation image that pipeline.json pins locally with Docker (tagged by its
+# version code) and converts it to a SIF with Apptainer. It also pulls the SIF of the image that
+# the expected output is frozen with (EXAMPLE_VERSION_CODE of tests/conftest.py) from GHCR, where
+# it is published. Then it runs the tests that need them, each of which runs one job exactly as
+# the Validate workflow does, against local stand-ins for GitHub.
 #
-# - tests/test_expected_output.py runs the job on the frozen manifest of Dandiset 000006, the
-#   example of tests/, and compares the repository with tests/expected_output, branch by branch.
-#   The normalized repository is left in WORK_DIRECTORY/actual, and the logs that test only shows
-#   are printed in collapsed groups.
-# - tests/test_live_dandiset.py runs the job on the archive's current manifest of DANDISET_ID,
-#   which may be any public Dandiset. It checks that the capsule succeeded, that every asset was
-#   streamed and recorded, and that a second run skips.
+# - tests/test_expected_output.py runs the job with the frozen image on the frozen manifest of
+#   Dandiset 000006, the example of tests/, and compares the repository with tests/expected_output,
+#   branch by branch. A new image changes neither. The normalized repository is left in
+#   WORK_DIRECTORY/actual, and the logs that test only shows are printed in collapsed groups.
+# - tests/test_live_dandiset.py runs the job with the pinned image on the archive's current
+#   manifest of DANDISET_ID, which may be any public Dandiset. It checks that the capsule
+#   succeeded, that every asset was streamed and recorded, and that a second run skips.
 #
 # Needs: docker, apptainer, and this package installed (`pip install ".[test]"`), which brings
 # datalad, datalad-container, git-annex and con-duct.
@@ -45,7 +47,15 @@ if [ ! -s "$SIF" ]; then
     docker build --tag "${IMAGE}:${CODE}" "$CONTAINER_DIRECTORY"
     apptainer build --force "$SIF" "docker-daemon://${IMAGE}:${CODE}"
 fi
-# The image is not in a registry. The tests give its digest a fixed stand-in.
+# The pinned image need not be published yet. The tests give every image's digest a fixed stand-in.
+
+# The frozen image is published, so it is pulled as jobs pull it (see templates/submit.sh).
+FROZEN_CODE="$(cd "$REPOSITORY_ROOT" && python -c 'from tests.conftest import EXAMPLE_VERSION_CODE; print(EXAMPLE_VERSION_CODE)')"
+FROZEN_SIF="${DANDI_VALIDATIONS_IMAGE_CACHE}/${NAME}_${FROZEN_CODE}.sif"
+if [ ! -s "$FROZEN_SIF" ]; then
+    apptainer pull --force "${FROZEN_SIF}.partial" "oras://${IMAGE}:sif-${FROZEN_CODE}"
+    mv "${FROZEN_SIF}.partial" "$FROZEN_SIF"
+fi
 
 ACTUAL="${WORK_DIRECTORY}/actual"
 rm -rf "$ACTUAL"

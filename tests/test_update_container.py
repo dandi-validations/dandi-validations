@@ -44,8 +44,6 @@ def root(tmp_path: pathlib.Path) -> pathlib.Path:
     pipeline["container"]["version"] = PREVIOUS
     pipeline_path.write_text(json.dumps(pipeline, indent=2) + "\n")
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "dandi-validations"\nversion = "0.10.3"\n')
-    (tmp_path / "tests").mkdir()
-    (tmp_path / "tests" / "README.md").write_text(f"- [`{PREVIOUS}v0.1.0/`](expected_output/{PREVIOUS}v0.1.0)\n")
     return tmp_path
 
 
@@ -66,7 +64,6 @@ def test_propose_pins_the_code_and_bumps_the_version(root: pathlib.Path) -> None
     assert result.stdout == "0.10.4\n"
     assert pipeline_path.read_text() == expected_pipeline
     assert (root / "pyproject.toml").read_text() == '[project]\nname = "dandi-validations"\nversion = "0.10.4"\n'
-    assert (root / "tests" / "README.md").read_text() == f"- [`{CODE}v0.1.0/`](expected_output/{CODE}v0.1.0)\n"
 
 
 @pytest.mark.ai_generated
@@ -109,18 +106,9 @@ def test_title_names_what_changed(root: pathlib.Path, code: str, expected_title:
 
 
 @pytest.mark.ai_generated
-@pytest.mark.parametrize(
-    ("regenerated", "expected_line"),
-    [
-        (True, "- Regenerates `tests/expected_output/` with the new image"),
-        (False, "- ⚠️ Does **not** regenerate `tests/expected_output/`"),
-    ],
-    ids=["regenerated", "not regenerated"],
-)
-def test_body_shows_every_validator(root: pathlib.Path, regenerated: bool, expected_line: str) -> None:
+def test_body_shows_every_validator(root: pathlib.Path) -> None:
     assert _run("propose", "--code", CODE, root=root).returncode == 0
-    flags = ["--regenerated"] if regenerated else []
-    result = _run("body", "--previous", PREVIOUS, "--code", CODE, "--run", "https://run", *flags, root=root)
+    result = _run("body", "--previous", PREVIOUS, "--code", CODE, "--run", "https://run", root=root)
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     table = lines[lines.index("| Validator | Pinned now | New |") + 2 :][:6]
@@ -133,7 +121,7 @@ def test_body_shows_every_validator(root: pathlib.Path, regenerated: bool, expec
         "| bids-validator-deno | 3.0.2 | **3.1.0** |",
     ]
     assert "- Bumps dandi-validations to 0.10.4, which names the new capsules." in lines
-    assert [line for line in lines if line.startswith(expected_line)] != []
+    assert [line for line in lines if "tests/expected_output/" in line and "leaves it as it is" in line] != []
     assert f"`ghcr.io/dandi-validations/dandi-validation:{CODE}`" in result.stdout
 
 

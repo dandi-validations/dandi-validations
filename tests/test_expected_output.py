@@ -1,6 +1,9 @@
 """
 The expected output of a job on Dandiset 000006, whose S3 manifest is frozen in tests/example_dandiset.
 
+The job runs a frozen image too (EXAMPLE_VERSION_CODE of conftest.py), so a new image pinned in
+pipeline.json changes nothing here.
+
 ``tests/expected_output`` holds, branch by branch, what the Dandiset's repository holds after one
 validation. ``main/`` is the repository's main branch. The branch named by the capsule's tag holds
 the capsule, with ``code/``, ``logs/``, ``derivatives/`` and ``sourcedata/`` side by side. The jobs
