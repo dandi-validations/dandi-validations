@@ -12,8 +12,8 @@ run-name: Make all repositories (${{ github.event_name == 'schedule' && 'schedul
 # it.
 #
 # The schedule runs it every day at 03:41 UTC, for every Dandiset, with the template of main. The
-# repository of a new Dandiset is first validated by the next weekly run of Dispatch all
-# validations.
+# repository of a new Dandiset is first validated when Dispatch all validations reaches its
+# weekday, within a week.
 #
 # Needs the `_GITHUB_API_KEY` secret: a fine-grained personal access token (classic tokens are
 # refused) for the organization's repositories, with Administration, Contents, Workflows and

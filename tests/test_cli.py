@@ -210,6 +210,15 @@ def test_a_limit_keeps_the_first_dandisets_of_a_selection() -> None:
 
 @pytest.mark.ai_generated
 @pytest.mark.network
+@pytest.mark.parametrize(("weekday", "expected"), [("thursday", "000003\n"), ("Sunday", "000006\n")])
+def test_a_weekday_keeps_the_dandisets_whose_turn_comes_on_it(weekday: str, expected: str) -> None:
+    result = _command_line("list-dandisets", "--dandisets", "000003", "000006", "--weekday", weekday)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == expected
+
+
+@pytest.mark.ai_generated
+@pytest.mark.network
 def test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line() -> None:
     result = _command_line("list-dandisets", "--dandisets", "000006", "999999")
     assert result.returncode == 1
@@ -246,6 +255,9 @@ def test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line() -> None:
             ["ensure-repos", "--dandisets", "all", "--limit", "000003,000005"],
             "'000003,000005' is not a whole number of at least 1",
         ),
+        # A weekday is named in full.
+        (["dispatch", "--dandisets", "all", "--weekday", "mon"], "invalid choice: 'mon'"),
+        (["dispatch", "--dandisets", "all", "--weekday", "1"], "invalid choice: '1'"),
     ],
 )
 def test_a_selection_that_is_empty_or_malformed_is_a_usage_error(arguments: list[str], message: str) -> None:

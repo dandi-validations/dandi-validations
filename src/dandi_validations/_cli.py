@@ -23,10 +23,12 @@ from ._globals import (
 from ._manifest import ManifestNotFoundError
 from ._repositories import (
     DEFAULT_REMOTE_URL_TEMPLATE,
+    WEEKDAYS,
     DandisetListingError,
     GitHub,
     InvalidDandisetError,
     check_dandiset_ids,
+    dandisets_on_weekday,
     dispatch_validations,
     ensure_repositories,
     is_error,
@@ -98,6 +100,8 @@ def _dandiset_ids(*, arguments: argparse.Namespace, from_organization: bool = Fa
         raise InvalidDandisetError(message)
     else:
         identifiers = check_dandiset_ids(requested)
+    if arguments.weekday is not None:
+        identifiers = dandisets_on_weekday(dandiset_ids=identifiers, weekday=arguments.weekday)
     if arguments.limit is not None:
         identifiers = identifiers[: arguments.limit]
     return identifiers
@@ -116,6 +120,13 @@ def _add_selection_arguments(*, parser: argparse.ArgumentParser, required: bool)
         required=required,
         default=None,
         help=selection_help if required else f"{selection_help} Every Dandiset when not given.",
+    )
+    parser.add_argument(
+        "--weekday",
+        type=str.lower,
+        choices=WEEKDAYS,
+        default=None,
+        help="Only the Dandisets whose turn comes on this weekday: their number modulo 7 is its own, Monday's being 0.",
     )
     parser.add_argument("--limit", type=_limit, default=None, help="At most this many Dandisets, at least 1.")
     parser.add_argument("--organization", default=ORGANIZATION)

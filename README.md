@@ -166,7 +166,7 @@ If the SIF is unavailable, they convert the OCI image, pinned by digest.
   Its **EndToEnd** check builds the new image and runs it on a live Dandiset.
   `tests/expected_output/` is frozen with an older, published image, so the pull request leaves it as it is.
 - Merging the pull request runs **Build and publish container**, which mints the image.
-  The next Monday, **Dispatch all validations** validates every Dandiset into new capsules.
+  Over the next week, **Dispatch all validations** validates every Dandiset into new capsules, each on its own weekday.
 - dandi-cli comes from the commit of dandi/dandi-cli#1956 that `pixi.toml` pins, so a new release of dandi reaches the image only once that pin moves to a release.
   The other five validators come in through dandi's own requirements, so their releases reach it now.
 
@@ -183,14 +183,16 @@ To update the image by hand, e.g. to move a pin of `pixi.toml`:
 | **Make one repository** | Creates `https://github.com/dandi-validations/{dandiset_id}` for one Dandiset, if it lacks one, and syncs the template (`src/dandi_validations/repository_template/`) into its `main`. It can also dispatch its validation. The run is named after the Dandiset. It stops when the archive's S3 bucket, whose draft manifest says whether the Dandiset is public, cannot be reached. |
 | **Make all repositories** | Every day, creates and syncs the repository of every Dandiset whose draft manifest the archive's S3 bucket serves publicly with at least one asset, without starting any validation. That leaves out empty and embargoed Dandisets. The bucket still serves the manifests of some deleted Dandisets, so they are made too. It stops when the bucket cannot be reached. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. Neither touches capsule branches or submodules. |
 | **Dispatch one validation** | Starts the Validate workflow of one Dandiset repository, for its draft or a published version. The run is named after the Dandiset. |
-| **Dispatch all validations** | Every Monday, starts the Validate workflow of every Dandiset repository, for its draft. It makes no repository, so a Dandiset that lacks one needs Make all repositories first. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. |
+| **Dispatch all validations** | Every day, starts the Validate workflow of the Dandiset repositories whose turn comes that weekday, for their drafts, so it reaches each once a week. By hand, it starts that of every Dandiset repository unless its `weekday` input names one. It makes no repository, so a Dandiset that lacks one needs Make all repositories first. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. |
 | **Check submodules** | Checks every day that each submodule of every Dandiset repository's `main` resolves to its branch. That branch must exist and hold the commit `main` pins. It emails when one does not. Its `dandisets` input narrows it to the Dandisets listed. |
-| **Check activity** | Checks every day that something was committed to `main` in the last 50 days, and emails when not. GitHub turns off the schedules of a public repository after 60 days without activity, which would stop every workflow above that runs on its own. |
 | **Tests** | The tests, around one example (Dandiset 000006, see [`tests/README.md`](tests/README.md)). What its repository holds after a validation, branch by branch, is committed in `tests/expected_output/`, and one real job runs end to end and is compared with it. |
 
-Make all repositories runs at 03:41 UTC and Dispatch all validations on Mondays at 06:23 UTC.
-So a new Dandiset gets its repository within a day, and its first validation the Monday after.
-A Dandiset whose files change is validated again the Monday after, and so is every Dandiset after a new image or version of this code.
+Make all repositories runs every day at 03:41 UTC, and Dispatch all validations every day at 06:23 UTC.
+Each Dandiset's turn comes on one weekday, whose number is the Dandiset's number modulo 7, from Monday as 0.
+Dandiset 000003 is dispatched on Thursdays, for example, and 000006 on Sundays.
+So a new Dandiset gets its repository within a day, and its first validation within a week.
+A Dandiset whose files change is validated again on its next turn.
+A new image or version of this code reaches every Dandiset over a week, about a seventh of them each day, which keeps the queue on the organization's runners short.
 Make one repository with its dispatch option, or Dispatch one validation, validates one Dandiset sooner.
 
 The **Collect records** workflow runs in [dandi-validations/dandi-validations-records](https://github.com/dandi-validations/dandi-validations-records).

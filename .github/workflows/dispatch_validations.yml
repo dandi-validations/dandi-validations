@@ -10,18 +10,34 @@ run-name: Dispatch all validations (${{ github.event_name == 'schedule' && 'sche
 # fine-grained personal access token with Actions write access to the repositories (see
 # docs/README.md).
 #
-# The schedule runs it every Monday at 06:23 UTC, for every Dandiset repository. So a Dandiset
-# whose files changed, or every Dandiset after a new image or version of this code, is validated
-# on the Monday after.
+# The schedule runs it every day at 06:23 UTC, for the seventh of the Dandiset repositories whose
+# turn comes that weekday: those whose number modulo 7 is the day's number, from Monday as 0
+# (`dandi-validations dispatch --weekday`). So each Dandiset is dispatched once a week, on its own
+# weekday, and a new image or version of this code reaches every Dandiset over a week. Its
+# `weekday` input does the same by hand. A scheduled run that is re-run on a later day dispatches
+# that day's Dandisets, so a missed day is made up by hand with its weekday.
 
 on:
   schedule:
-    - cron: "23 6 * * 1"
+    - cron: "23 6 * * *"
   workflow_dispatch:
     inputs:
       dandisets:
         description: Dandiset IDs separated by spaces or commas, e.g. 000003 000005, or all
         type: string
+        default: all
+      weekday:
+        description: Only the Dandisets whose turn comes on this weekday, or all
+        type: choice
+        options:
+          - all
+          - monday
+          - tuesday
+          - wednesday
+          - thursday
+          - friday
+          - saturday
+          - sunday
         default: all
       limit:
         description: At most this many repositories (blank for no limit)
@@ -45,6 +61,7 @@ jobs:
     env:
       _GITHUB_API_KEY: ${{ secrets._GITHUB_API_KEY }}
       DANDISETS: ${{ github.event_name == 'schedule' && 'all' || inputs.dandisets }}
+      WEEKDAY: ${{ github.event_name == 'schedule' && 'today' || inputs.weekday }}
       LIMIT: ${{ inputs.limit }}
       FORCE: ${{ inputs.force && '--force' || '' }}
     steps:
@@ -59,5 +76,10 @@ jobs:
           set -euo pipefail
           read -ra ids <<< "${DANDISETS//,/ }"
           selection=(--dandisets "${ids[@]}")
+          if [ "$WEEKDAY" = today ]; then WEEKDAY="$(LC_ALL=C date -u +%A)"; fi
+          if [ "$WEEKDAY" != all ]; then
+            echo "Dispatching the Dandisets whose turn comes on ${WEEKDAY}."
+            selection+=(--weekday "$WEEKDAY")
+          fi
           if [ -n "$LIMIT" ]; then selection+=(--limit "$LIMIT"); fi
           dandi-validations dispatch "${selection[@]}" ${FORCE:+"$FORCE"}

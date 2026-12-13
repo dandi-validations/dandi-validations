@@ -22,7 +22,7 @@ The overview is in the [README](../README.md).
    Review it, and merge it once its checks pass.
    The workflow replaces it only when the version code changes again, so one that falls behind `main` is closed by hand, and the next run opens a new one.
 3. [Optional] Manually run **Make one repository** (e.g., `dandiset_id: 000003`) with its dispatch option, or run **Dispatch one validation** afterwards.
-4. **Make all repositories** runs every day and **Dispatch all validations** every Monday, so every Dandiset gets its repository and its validation without anyone running them.
+4. **Make all repositories** runs every day, and **Dispatch all validations** every day for the Dandisets whose turn comes that weekday, so every Dandiset gets its repository and a weekly validation without anyone running them.
    In a new organization, their first scheduled runs make and validate every Dandiset at once.
    To roll out in stages instead, turn both off first (Disable workflow, on each one's page under Actions).
    Then run them by hand with a rising `limit` until every Dandiset has its repository, and turn them back on.
@@ -30,17 +30,13 @@ The overview is in the [README](../README.md).
    Make all repositories lists the Dandisets from the archive's S3 bucket and stops when the bucket cannot be reached, so its next run makes up for it.
    Each takes `dandisets`, which is `all` by default or lists Dandiset IDs separated by spaces or commas (e.g., `000003, 000005`).
    Each also takes a `limit`, a whole number of at least 1, which keeps the first that many in order of Dandiset ID.
+   Dispatch all validations also takes a `weekday`, which keeps the Dandisets whose turn comes on it, so a day that was missed can be made up.
 5. [Optional] Hide the Releases and Packages sections from the home page of each Dandiset repository.
    No API can change them, so `scripts/hide_home_page_sections/run.sh` unticks them in a browser signed in as an owner of the organization.
    Its [README](../scripts/hide_home_page_sections/README.md) says how to clone, run and clean up on your own computer, which needs only bash and curl.
    GitHub shows both sections on every new repository, so run it again after Make all repositories creates some.
-6. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests**, **Check submodules** and **Check activity** send their emails with.
+6. Add the `MAIL_USERNAME` and `MAIL_PASSWORD` repository secrets, the login of the Gmail account that **Daily tests** and **Check submodules** send their emails with.
    Without them, a failed daily run is only marked as failed on GitHub.
-7. Keep `main` active.
-   GitHub turns off the schedules of a public repository after 60 days without activity, which would stop every workflow that runs on its own.
-   **Check activity** emails every day once nothing has been committed to `main` for 50 days.
-   Any commit to `main` starts the 60 days again.
-   A workflow that GitHub turned off is turned back on with Enable workflow, on its page under Actions.
 
 ## Command line
 
@@ -55,6 +51,7 @@ dandi-validations run --dandiset 000006 --push origin                 # what the
 dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
 dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
+dandi-validations dispatch --dandisets all --weekday monday           # those whose turn comes on Mondays
 dandi-validations collect --output records --tags                     # one table per capsule tag
 dandi-validations check-submodules                                    # every submodule of main resolves to its branch
 ```

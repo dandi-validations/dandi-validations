@@ -12,6 +12,7 @@ from dandi_validations import (
     GitHub,
     InvalidDandisetError,
     check_dandiset_ids,
+    dandisets_on_weekday,
     dispatch_validations,
     ensure_repositories,
     list_dandisets,
@@ -419,3 +420,31 @@ def test_a_malformed_identifier_is_refused_without_asking_the_archive(archive: _
         check_dandiset_ids(["000003", dandiset_id])
     assert archive.listings == []
     assert archive.heads == []
+
+
+WEEKDAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("weekday", "expected"),
+    [
+        ("monday", ["000007", "001344"]),
+        ("thursday", ["000003", "000010"]),
+        ("sunday", ["000006", "000013"]),
+        ("saturday", []),
+    ],
+)
+def test_a_dandiset_takes_its_turn_on_the_weekday_of_its_number_modulo_7(weekday: str, expected: list[str]) -> None:
+    dandiset_ids = ["000003", "000006", "000007", "000010", "000013", "001344"]
+    assert dandisets_on_weekday(dandiset_ids=dandiset_ids, weekday=weekday) == expected
+
+
+@pytest.mark.ai_generated
+def test_the_weekdays_share_out_every_dandiset_once_and_in_order() -> None:
+    dandiset_ids = [f"{number:06d}" for number in range(3, 120)]
+    selections = [dandisets_on_weekday(dandiset_ids=dandiset_ids, weekday=weekday) for weekday in WEEKDAY_NAMES]
+    assert sorted(dandiset_id for selection in selections for dandiset_id in selection) == dandiset_ids
+    assert all(selection == sorted(selection) for selection in selections)
+    # The shares of a week differ by at most one Dandiset when the numbers are consecutive.
+    assert max(map(len, selections)) - min(map(len, selections)) <= 1

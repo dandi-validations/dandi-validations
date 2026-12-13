@@ -281,7 +281,8 @@ def body(*, root: pathlib.Path, previous: str, code: str, run_url: str) -> str:
         "",
         (
             f"Merging it runs **Build and publish container**, which mints `{image}:{code}`. "
-            "The next Monday, **Dispatch all validations** validates every Dandiset into new capsules."
+            "Over the next week, **Dispatch all validations** validates every Dandiset into new capsules, "
+            "each on its own weekday."
         ),
         "",
         (

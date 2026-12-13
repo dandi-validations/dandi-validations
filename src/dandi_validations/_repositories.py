@@ -40,10 +40,12 @@ from ._templates import render_template, template_placeholders
 
 __all__ = [
     "DEFAULT_REMOTE_URL_TEMPLATE",
+    "WEEKDAYS",
     "DandisetListingError",
     "GitHub",
     "InvalidDandisetError",
     "check_dandiset_ids",
+    "dandisets_on_weekday",
     "dispatch_validations",
     "ensure_repositories",
     "is_error",
@@ -77,6 +79,9 @@ _EMPTY_MANIFEST_SIZE = len(b"[]")
 _HEADERS = {"User-Agent": USER_AGENT}
 # As many manifests are checked at once as requests keeps connections open to one host.
 _CONCURRENT_CHECKS = requests.adapters.DEFAULT_POOLSIZE
+
+# The days that a daily run takes turns over, numbered as datetime.date.weekday() numbers them.
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
 class DandisetListingError(RuntimeError):
@@ -231,6 +236,30 @@ def check_dandiset_ids(dandiset_ids: list[str], /) -> list[str]:
         )
         raise InvalidDandisetError(message)
     return requested
+
+
+def dandisets_on_weekday(*, dandiset_ids: list[str], weekday: str) -> list[str]:
+    """
+    Keep the Dandisets whose turn comes on a weekday, so that a daily run reaches each once a week.
+
+    A Dandiset's turn comes on the weekday whose number is the Dandiset's number modulo 7, counting
+    Monday as 0. Dandiset 000003 is validated on Thursdays, for example, and 000006 on Sundays.
+
+    Parameters
+    ----------
+    dandiset_ids : list[str]
+        The identifiers to select from.
+    weekday : str
+        One of ``WEEKDAYS``, in lower case.
+
+    Returns
+    -------
+    list[str]
+        Those whose turn comes on the weekday, in the order given.
+
+    """
+    day = WEEKDAYS.index(weekday)
+    return [dandiset_id for dandiset_id in dandiset_ids if int(dandiset_id) % len(WEEKDAYS) == day]
 
 
 def _raise_for_status(response: requests.Response, /) -> None:
