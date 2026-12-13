@@ -5,9 +5,8 @@ The workflow re-resolves the six validators in ``containers/dandi-validation/pix
 their version code changes, these commands prepare the pull request.
 
 - ``validators`` prints the six packages that make up the version code, in its order.
-- ``propose --code CODE`` pins the new code in ``pipeline.json``, bumps the patch version of
-  dandi-validations, which names the new capsules, and renames the capsule's directory in
-  ``tests/README.md``.
+- ``propose --code CODE`` pins the new code in ``pipeline.json`` and bumps the patch version of
+  dandi-validations, which names the new capsules.
 - ``title`` and ``body`` print the title and the description of the pull request.
 - ``changelog`` adds the pull request's entry to ``CHANGELOG.md``, once it has a number.
 
@@ -29,7 +28,6 @@ import dandi_validations
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[1]
 PIPELINE_PATH = pathlib.Path("src/dandi_validations/pipeline.json")
 PYPROJECT_PATH = pathlib.Path("pyproject.toml")
-TESTS_README_PATH = pathlib.Path("tests/README.md")
 CHANGELOG_PATH = pathlib.Path("CHANGELOG.md")
 LOCK_PATH = pathlib.Path("containers/dandi-validation/pixi.lock")
 
@@ -206,10 +204,6 @@ def propose(*, root: pathlib.Path, code: str) -> str:
 
     pyproject_path = root / PYPROJECT_PATH
     pyproject_path.write_text(bump_patch_version(pyproject_path.read_text()))
-
-    # The code names the capsule's branch, and with it its directory in the expected output.
-    readme_path = root / TESTS_README_PATH
-    readme_path.write_text(readme_path.read_text().replace(previous, code))
     return read_version(pyproject_path.read_text())
 
 
@@ -235,7 +229,7 @@ def title(*, previous: str, code: str) -> str:
     return f"Updated {_enumerate(updates)} in the dandi-validation image"
 
 
-def body(*, root: pathlib.Path, previous: str, code: str, regenerated: bool, run_url: str) -> str:
+def body(*, root: pathlib.Path, previous: str, code: str, run_url: str) -> str:
     """
     Describe the pull request.
 
@@ -247,8 +241,6 @@ def body(*, root: pathlib.Path, previous: str, code: str, regenerated: bool, run
         The version code pinned now.
     code : str
         The new version code.
-    regenerated : bool
-        Whether the expected output of the tests was regenerated with the new image.
     run_url : str
         The URL of the workflow run that prepared the update.
 
@@ -266,16 +258,6 @@ def body(*, root: pathlib.Path, previous: str, code: str, regenerated: bool, run
     ]
     image = json.loads((root / PIPELINE_PATH).read_text())["container"]["image"].lower()
     codebase_version = read_version((root / PYPROJECT_PATH).read_text())
-    if regenerated:
-        expected_output = (
-            "- Regenerates `tests/expected_output/` with the new image, which this run built from the lock."
-        )
-    else:
-        expected_output = (
-            f"- ⚠️ Does **not** regenerate `tests/expected_output/`, since the end-to-end run with the new image "
-            f"failed ([run]({run_url})). The EndToEnd job fails until it is regenerated with "
-            "`DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1`, as `tests/README.md` describes."
-        )
     lines = [
         f"A new release changes the version code of the `dandi-validation` image from `{previous}` to `{code}`.",
         "",
@@ -291,7 +273,11 @@ def body(*, root: pathlib.Path, previous: str, code: str, regenerated: bool, run
         ),
         f"- Sets `container.version` in `{PIPELINE_PATH}` to `{code}`.",
         f"- Bumps dandi-validations to {codebase_version}, which names the new capsules.",
-        expected_output,
+        "",
+        (
+            "Its **EndToEnd** check builds the new image and runs it on a live Dandiset. "
+            "`tests/expected_output/` is frozen with an older image, so this leaves it as it is."
+        ),
         "",
         (
             f"Merging it runs **Build and publish container**, which mints `{image}:{code}`. "
@@ -357,7 +343,6 @@ def _build_parser() -> argparse.ArgumentParser:
         command.add_argument("--previous", required=True, help="The version code pinned now.")
         command.add_argument("--code", required=True, help="The new version code.")
         if name == "body":
-            command.add_argument("--regenerated", action="store_true", help="The expected output was regenerated.")
             command.add_argument("--run", dest="run_url", required=True, help="The URL of the workflow run.")
         if name == "changelog":
             command.add_argument("--pull", dest="pull_request_url", required=True, help="The pull request's URL.")
@@ -379,7 +364,6 @@ def _run(arguments: argparse.Namespace, /) -> str:
                 root=root,
                 previous=arguments.previous,
                 code=arguments.code,
-                regenerated=arguments.regenerated,
                 run_url=arguments.run_url,
             ).rstrip("\n")
         case _:

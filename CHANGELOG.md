@@ -45,6 +45,7 @@
 - Turned the half of `scripts/e2e_local.sh` that nothing ran into `tests/test_live_dandiset.py`, which validates a Dandiset on the manifest the archive holds now. The EndToEnd job runs it on Dandiset 000006 beside the frozen example. ([#34](https://github.com/dandi-validations/dandi-validations/pull/34))
 - Added `scripts/lint_run_steps.py` and a local pre-commit hook for it, which check the shell of every `run:` step with shellcheck: in the workflows, in the composite actions and in the repository template's workflow. ([#34](https://github.com/dandi-validations/dandi-validations/pull/34))
 - Named the set of sources that Dandisets are listed from once, as `DandisetSource`, `DANDISET_SOURCES` and `DEFAULT_DANDISET_SOURCE`. `list_dandisets`, `check_dandiset_ids` and the command line each spelled `api` and `s3` before. What the command line takes and prints is unchanged. ([#41](https://github.com/dandi-validations/dandi-validations/pull/41))
+- Froze the image that the tests' expected output runs, as its version of dandi-validations already was, so a new image no longer changes `tests/expected_output/`. The new `DANDI_VALIDATIONS_VERSION_CODE` stands in for the version code that `pipeline.json` pins, and the Update container workflow no longer regenerates the expected output ([#53](https://github.com/dandi-validations/dandi-validations/pull/53))
 
 ### 📝 Documentation
 
