@@ -12,3 +12,7 @@ Paste this into a bash terminal (on WSL, one with WSLg), then sign in to GitHub 
 ```
 
 To try one repository first, add `--repositories 000003 --headed` after `run.sh`.
+
+Each repository it finishes is listed in `~/.local/state/dandi-validations/hide_home_page_sections.txt`, which stays after the clone is removed.
+Paste the same lines again to carry on from where a run stopped, or later to reach the repositories made since.
+To check every repository again, delete that file first.
