@@ -11,11 +11,17 @@ run-name: Make all repositories (${{ github.event_name == 'schedule' && 'schedul
 # any that someone turned back on. The run's name says whether the schedule or a person started
 # it.
 #
+# The schedule runs it every day at 03:41 UTC, for every Dandiset, with the template of main. The
+# repository of a new Dandiset is first validated by the next weekly run of Dispatch all
+# validations.
+#
 # Needs the `_GITHUB_API_KEY` secret: a fine-grained personal access token (classic tokens are
 # refused) for the organization's repositories, with Administration, Contents, Workflows and
 # Actions write access (see docs/README.md).
 
 on:
+  schedule:
+    - cron: "41 3 * * *"
   workflow_dispatch:
     inputs:
       dandisets:
@@ -30,8 +36,6 @@ on:
         description: Ref of this repository (branch or commit) that the Dandiset repositories' Validate workflow uses
         type: string
         default: main
-#  schedule:
-#    - cron: "41 3 * * *"
 
 concurrency:
   group: ${{ github.workflow }}

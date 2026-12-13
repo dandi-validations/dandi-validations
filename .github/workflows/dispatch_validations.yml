@@ -9,8 +9,14 @@ run-name: Dispatch all validations (${{ github.event_name == 'schedule' && 'sche
 # name says whether the schedule or a person started it. Needs the `_GITHUB_API_KEY` secret, a
 # fine-grained personal access token with Actions write access to the repositories (see
 # docs/README.md).
+#
+# The schedule runs it every Monday at 06:23 UTC, for every Dandiset repository. So a Dandiset
+# whose files changed, or every Dandiset after a new image or version of this code, is validated
+# on the Monday after.
 
 on:
+  schedule:
+    - cron: "23 6 * * 1"
   workflow_dispatch:
     inputs:
       dandisets:
@@ -25,8 +31,6 @@ on:
         description: Validate even if a job with the same inputs already succeeded
         type: boolean
         default: false
-#  schedule:
-#    - cron: "23 6 * * 1"
 
 concurrency:
   group: ${{ github.workflow }}
