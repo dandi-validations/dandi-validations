@@ -14,8 +14,9 @@ them. Every other name is private to its module, whose ``__all__`` lists what it
 
 - ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does.
 - ``prepare_capsule`` and ``capsule_status`` form and read capsules.
-- ``list_dandisets``, ``check_dandiset_ids``, ``ensure_repositories``, ``dispatch_validations``,
-  ``collect_capsules`` and ``check_submodules`` select Dandisets and manage their repositories.
+- ``list_dandisets``, ``check_dandiset_ids``, ``dandisets_on_weekday``, ``ensure_repositories``,
+  ``dispatch_validations``, ``collect_capsules`` and ``check_submodules`` select Dandisets and
+  manage their repositories.
 - ``build_version_code`` and ``parse_version_code`` handle the images' tags, and
   ``build_capsule_tag`` the capsules' tags.
 """
@@ -47,6 +48,7 @@ from ._repositories import (
     GitHub,
     InvalidDandisetError,
     check_dandiset_ids,
+    dandisets_on_weekday,
     dispatch_validations,
     ensure_repositories,
     list_dandisets,
@@ -83,6 +85,7 @@ __all__ = [
     "checkout_capsule",
     "collect_capsules",
     "commit_and_publish",
+    "dandisets_on_weekday",
     "dispatch_validations",
     "ensure_repositories",
     "fetch_assets_jsonld",
