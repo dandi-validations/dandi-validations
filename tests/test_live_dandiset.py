@@ -2,9 +2,10 @@
 One job, end to end, on a Dandiset as the archive holds it now.
 
 The expected output (see test_expected_output.py) is compared on a frozen copy of the manifest of
-one small example. This test runs the same job on the current manifest of a public Dandiset, read
-from S3, whose every file it streams. It checks what a reader of the Dandiset's repository relies
-on, since what a live Dandiset holds cannot be written out here.
+one small example, validated with a frozen image. This test runs the same job with the image that
+pipeline.json pins, on the current manifest of a public Dandiset, read from S3, whose every file
+it streams. It checks what a reader of the Dandiset's repository relies on, since what a live
+Dandiset holds cannot be written out here.
 
 It needs Apptainer and the image, and the Dandiset in ``$DANDI_VALIDATIONS_LIVE_DANDISET``.
 ``scripts/e2e_local.sh DANDISET_ID`` provides all three.

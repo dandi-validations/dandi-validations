@@ -27,6 +27,7 @@ TEMPLATES_DIRECTORY = _PACKAGE_DIRECTORY / "templates"
 CAPSULE_CODE_DIRECTORY = _PACKAGE_DIRECTORY / "capsule_code"
 REPOSITORY_TEMPLATE_DIRECTORY = _PACKAGE_DIRECTORY / "repository_template"
 _CODEBASE_VERSION_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_VERSION"
+_VERSION_CODE_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_VERSION_CODE"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -158,7 +159,8 @@ def load_pipeline() -> Pipeline:
     Read the pinned pipeline, run by the installed version of dandi-validations.
 
     The ``DANDI_VALIDATIONS_CODEBASE_VERSION`` environment variable stands in for the installed
-    version, e.g. so that the tests' expected output does not change with every release.
+    version, and ``DANDI_VALIDATIONS_VERSION_CODE`` for the pinned image's version code, e.g. so
+    that the tests' expected output does not change with every release or every new image.
 
     Returns
     -------
@@ -171,7 +173,7 @@ def load_pipeline() -> Pipeline:
         name=content["pipeline"],
         container_name=content["container"]["name"],
         container_image=content["container"]["image"].lower(),
-        version_code=content["container"]["version"],
+        version_code=os.environ.get(_VERSION_CODE_OVERRIDE_VARIABLE) or content["container"]["version"],
         dandi_cli_repository=content["dandi_cli"]["repository"],
         dandi_cli_commit=content["dandi_cli"]["commit"],
         dandi_cli_reference=content["dandi_cli"].get("reference", ""),

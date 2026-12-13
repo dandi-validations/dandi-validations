@@ -57,9 +57,9 @@ To run jobs locally end to end (needs Docker and Apptainer, and `pip install ".[
 bash scripts/e2e_local.sh 000006
 ```
 
-It builds the image and runs the two tests that need it.
-One validates the frozen example of `tests/` and compares the result with `tests/expected_output`.
-The other validates the Dandiset given, on the manifest the archive holds now, so any public Dandiset can be tried before a change is merged.
+It builds the image that `pipeline.json` pins, pulls the one the expected output is frozen with, and runs the two tests that need them.
+One validates the frozen example of `tests/` with the frozen image and compares the result with `tests/expected_output`.
+The other validates the Dandiset given with the pinned image, on the manifest the archive holds now, so any public Dandiset can be tried before a change is merged.
 
 ## Development
 
@@ -73,7 +73,8 @@ The **Tests** workflow runs the unit tests, and one job end to end, on every pul
 **Daily tests** runs both every day at 12:00 UTC, and emails when either fails.
 Between pull requests, that is what notices a new release of the BIDS validator that rejects the layout of the Dandiset repositories, or a change on S3 that breaks a run.
 **Update container** checks every day for a new release of the six validators, and opens a pull request for the new image (see [`scripts/update_container.py`](../scripts/update_container.py)).
-That pull request bumps the version, adds its changelog entry and regenerates the expected output, as any other must.
+That pull request bumps the version and adds its changelog entry, as any other must.
+The expected output of the tests is frozen with an older image, so it stays as it is.
 The [pre-commit](https://pre-commit.com) hooks run black, ruff, numpydoc validation, mypy, codespell, shellcheck, actionlint, sentence-lines, the workflow schema checks and `reuse lint`.
 shellcheck reads the `.sh` files, and through [`scripts/lint_run_steps.py`](../scripts/lint_run_steps.py) every `run:` step of the workflows, of the composite actions and of the repository template's workflow:
 

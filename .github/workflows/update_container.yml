@@ -10,8 +10,8 @@ name: Update container
 # container refuses a published code with a different lock. When the code is unchanged, or the
 # open pull request already proposes it, the run stops there. Otherwise Propose pins the new code
 # in pipeline.json and bumps the patch version of dandi-validations, which names the new capsules.
-# It then builds the image and regenerates tests/expected_output with it, as the EndToEnd job of
-# Tests runs it. The pull request still opens when that fails, and says so.
+# The pull request's EndToEnd job then builds the new image and runs it on a live Dandiset.
+# tests/expected_output is frozen with an older, published image, so a new one leaves it as it is.
 #
 # Propose runs the new releases, so it holds no secret. OpenPullRequest applies the patch it made,
 # and refuses one that changes any file but those above. It commits it to the branch
@@ -43,7 +43,7 @@ env:
 jobs:
   Propose:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     permissions:
       contents: read
       pull-requests: read
@@ -51,7 +51,6 @@ jobs:
       propose: ${{ steps.code.outputs.propose }}
       previous: ${{ steps.code.outputs.previous }}
       code: ${{ steps.code.outputs.code }}
-      regenerated: ${{ steps.regenerate.outputs.regenerated }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -127,39 +126,11 @@ jobs:
           CODE: ${{ steps.code.outputs.code }}
         run: python scripts/update_container.py propose --code "$CODE"
 
-      # The action that the EndToEnd job of Tests starts with. It installs this checkout again,
-      # which now pins the new code.
-      - name: Set up DANDI Validations
-        if: steps.code.outputs.propose == 'true'
-        uses: ./.github/actions/setup
-        with:
-          codebase-ref: ${{ github.sha }}
-
-      - name: Install the test extra
-        if: steps.code.outputs.propose == 'true'
-        run: python -m pip install ".[test]"
-
-      - name: Regenerate the expected output
-        id: regenerate
-        if: steps.code.outputs.propose == 'true'
-        env:
-          DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT: "1"
-        run: |
-          if bash scripts/e2e_local.sh 000006 "${RUNNER_TEMP}/e2e"; then
-            echo "regenerated=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::The end-to-end run with the new image failed, so the expected output is left as it was."
-            git checkout -- tests/expected_output
-            git clean -fdq -- tests/expected_output
-            echo "regenerated=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Make the patch
         if: steps.code.outputs.propose == 'true'
         run: |
           set -euo pipefail
-          git add -A -- "${CONTAINER_DIRECTORY}/pixi.lock" src/dandi_validations/pipeline.json pyproject.toml \
-            tests/README.md tests/expected_output
+          git add -- "${CONTAINER_DIRECTORY}/pixi.lock" src/dandi_validations/pipeline.json pyproject.toml
           git diff --cached --stat
           git diff --cached --binary > "${RUNNER_TEMP}/update.patch"
 
@@ -180,7 +151,6 @@ jobs:
     env:
       PREVIOUS: ${{ needs.Propose.outputs.previous }}
       CODE: ${{ needs.Propose.outputs.code }}
-      REGENERATED: ${{ needs.Propose.outputs.regenerated }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Check for the token
@@ -213,8 +183,8 @@ jobs:
           set -euo pipefail
           git apply --index "${RUNNER_TEMP}/update/update.patch"
           git diff --cached --stat
-          # Only the files that Propose changes. Both sides of a rename count.
-          allowed="^(${CONTAINER_DIRECTORY}/pixi\.lock|src/dandi_validations/pipeline\.json|pyproject\.toml|tests/README\.md|tests/expected_output/.+)$"
+          # Only the files that Propose changes.
+          allowed="^(${CONTAINER_DIRECTORY}/pixi\.lock|src/dandi_validations/pipeline\.json|pyproject\.toml)$"
           unexpected="$(git diff --cached --name-only --no-renames | grep -vE "$allowed" || true)"
           if [ -n "$unexpected" ]; then
             echo "::error::The patch changes files that Propose does not change: ${unexpected//$'\n'/, }"
@@ -229,9 +199,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           title="$(python scripts/update_container.py title --previous "$PREVIOUS" --code "$CODE")"
-          flags=()
-          if [ "$REGENERATED" = true ]; then flags+=(--regenerated); fi
-          python scripts/update_container.py body --previous "$PREVIOUS" --code "$CODE" --run "$RUN_URL" "${flags[@]}" \
+          python scripts/update_container.py body --previous "$PREVIOUS" --code "$CODE" --run "$RUN_URL" \
             > "${RUNNER_TEMP}/body.md"
           git commit --quiet --message "$title"
 

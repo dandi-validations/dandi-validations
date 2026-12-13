@@ -26,7 +26,7 @@ The third checks the expected output itself.
 
 - `test_claimed_capsule_matches_expected_output` forms and claims the capsule without running it.
   The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `code/envs/` and `sourcedata/000006/` in the capsule, and `derivatives/latest/` in `main`. The run itself registers the image in the capsule's `.datalad/config`, and the submodule of `derivatives/latest/` in `main`'s `.gitmodules`, so those files are only checked to be there.
-- `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the image, so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which builds the image first.
+- `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the example's image (see below), so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which pulls that image from GHCR first.
 - `test_expected_output_is_a_valid_bids_dataset` lays the expected output out as a clone of `main` with its submodules checked out, and runs the BIDS validator (`bids-validator-deno`) on `main` and on the capsule in `derivatives/capsules/`, each on its own.
   The validator must report no error for either.
   It needs the validator, which the `test` extra installs, and is skipped without it.
@@ -36,8 +36,9 @@ The third checks the expected output itself.
 [`test_live_dandiset.py`](test_live_dandiset.py) runs the same job on a Dandiset as the archive holds it now, which the expected output cannot show.
 It reads the Dandiset's current manifest from S3, streams every file it lists, and checks what a reader of the repository relies on: both submodules pinned to the capsule's branch, the capsule's files, the `datalad containers-run` record, a link and a recorded S3 URL for every asset, the URL of the manifest's S3 version, and a row of the capsule table that counts every file as streamed.
 A second run must skip.
+It runs the image that `pipeline.json` pins, not the example's, so it is the test that checks a new image.
 It is marked `container` and `network`, and is skipped without the image or without a Dandiset in `DANDI_VALIDATIONS_LIVE_DANDISET`.
-`scripts/e2e_local.sh DANDISET_ID` provides both, and the **EndToEnd** job runs it on Dandiset 000006.
+`scripts/e2e_local.sh DANDISET_ID` provides both, building the image from `pixi.lock`, and the **EndToEnd** job runs it on Dandiset 000006.
 
 ## How the expected output is shown
 
@@ -64,13 +65,13 @@ The rest is fixed in [`conftest.py`](conftest.py), which its `world` fixture app
 - the clock, 2026-11-05T20:31:05Z
 - the GitHub Actions run, run 1, attempt 1, of `dandi-validations/000006`
 - the image digest (`sha256:000...`) and the dandi-validations commit (`000...`)
-- the version of dandi-validations, its first release 0.1.0, so that a release doesn't rename the capsule's branch and directory here.
+- the version of dandi-validations, its first release 0.1.0, so that a release doesn't rename the capsule's branch and directory here
+- the image, the published `d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2` (`EXAMPLE_VERSION_CODE`), in place of the one `pipeline.json` pins, so that a new image doesn't rename the capsule's branch or change the results here.
 
 The keys in `sourcedata/` are the frozen example's, so they are shown as they are.
 The example's manifest is a copy that no S3 version serves, so no URL is recorded for it.
 
 To regenerate the expected output after an intended change, run the following and review the diff before committing it.
-A new image renames the capsule's branch, so first rename its directory here and its submodule files in `main/derivatives/capsules/` and `main/derivatives/latest/` with `git mv`, and update `main/.gitmodules`.
 Without the image, the first command updates everything but the run's outputs.
 
 ```bash
@@ -78,8 +79,9 @@ DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 python -m pytest tests/test_expec
 DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1 bash scripts/e2e_local.sh 000006
 ```
 
-For a new image, the **Update container** workflow runs the second command, which replaces the whole expected output, renamed directory included.
-It commits the result to the pull request of the image, and renames the capsule's directory in the link above.
+A new image in `pipeline.json` changes nothing here, so the pull requests of the **Update container** workflow leave the expected output as it is.
+To move the example to a newer image on purpose, set `EXAMPLE_VERSION_CODE` to one that is published and run the second command, which replaces the whole expected output, renamed directory included.
+Then replace the old code wherever this file names it.
 
 [`test_branches.py`](test_branches.py) checks, on the same example, how capsule branches and `main`'s submodules behave across jobs.
 It covers other runners, reruns, deleted branches, what `derivatives/latest/` holds, moving submodules and `latest` from where earlier versions held them into `derivatives/capsules/` and `derivatives/latest/`, the template sync, the collect step, and downloading a capsule's image and manifest from where they are published.
