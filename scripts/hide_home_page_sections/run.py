@@ -6,13 +6,15 @@ which no API can change (https://github.com/cli/cli/issues/8755). This script un
 browser instead, signed in as an owner of the organization. ``run.sh`` beside it installs what
 it needs in a scratch directory, runs it and cleans up. README.md beside it says how to run that.
 
-A sweep records each repository it finished in ``hidden.txt`` beside it, and skips those when run
-again, so a sweep that stopped can be started again. It stops after a few failures in a row,
+A sweep records each repository it finished in ``~/.local/state/dandi-validations/`` (under
+``XDG_STATE_HOME`` if set), outside the clone that README.md removes, and skips those when run
+again, so a sweep that stopped carries on from there. It stops after a few failures in a row,
 which mean that the session expired or that GitHub changed the dialog. The repositories are
 listed without a token unless ``GITHUB_TOKEN`` is set.
 """
 
 import argparse
+import contextlib
 import os
 import pathlib
 import re
@@ -25,7 +27,8 @@ import requests
 ORGANIZATION = "dandi-validations"
 SECTIONS = ("Releases", "Packages")
 DANDISET_ID_RE = re.compile(r"^\d{6}$")
-RECORD = pathlib.Path(__file__).parent / "hidden.txt"
+STATE_HOME = pathlib.Path(os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local" / "state")
+RECORD = STATE_HOME / "dandi-validations" / "hide_home_page_sections.txt"
 FAILURES_IN_A_ROW_TO_STOP = 5
 API_URL = "https://api.github.com"
 WEB_URL = "https://github.com"
@@ -229,23 +232,22 @@ def sweep(*, context: playwright.sync_api.BrowserContext, names: list[str], reco
         The exit status: 0 if every repository is done, and 1 otherwise.
 
     """
-    page = context.new_page()
-    page.set_default_timeout(20_000)
+    context.set_default_timeout(20_000)
     failures_in_a_row = 0
     failed = []
     with record.open("a") as done:
         for index, name in enumerate(names, start=1):
             progress = f"[{index}/{len(names)}] {name}:"
             try:
-                hidden = hide_sections(page=page, repository=f"{ORGANIZATION}/{name}")
+                hidden = _hide_sections_in_new_page(context=context, repository=f"{ORGANIZATION}/{name}")
             except (playwright.sync_api.Error, RuntimeError) as error:
                 failed.append(name)
                 failures_in_a_row += 1
                 print(progress, "failed,", str(error).splitlines()[0])
                 if failures_in_a_row >= FAILURES_IN_A_ROW_TO_STOP:
                     print(
-                        f"Stopped after {failures_in_a_row} failures in a row. Run again to sign in again, "
-                        "or watch one repository with --headed to see whether GitHub changed the dialog.",
+                        f"Stopped after {failures_in_a_row} failures in a row. Run again to sign in again and "
+                        "carry on, or watch one repository with --headed to see whether GitHub changed the dialog.",
                     )
                     break
                 continue
@@ -256,7 +258,18 @@ def sweep(*, context: playwright.sync_api.BrowserContext, names: list[str], reco
             time.sleep(delay)
     if failed:
         print(f"{len(failed)} failed: {' '.join(failed)}")
+    print(f"The repositories done are listed in {record}, which the next run skips.")
     return 1 if failed else 0
+
+
+def _hide_sections_in_new_page(*, context: playwright.sync_api.BrowserContext, repository: str) -> bool:
+    # A page that crashed fails every call after it, so each repository gets its own.
+    page = context.new_page()
+    try:
+        return hide_sections(page=page, repository=repository)
+    finally:
+        with contextlib.suppress(playwright.sync_api.Error):
+            page.close()
 
 
 def main() -> int:
@@ -296,7 +309,8 @@ def main() -> int:
         "--record",
         type=pathlib.Path,
         default=RECORD,
-        help="The file that lists the repositories done.",
+        help="The file that lists the repositories done, which stays after run.sh and its clone are gone "
+        "(default: %(default)s).",
     )
     arguments = parser.parse_args()
 
@@ -323,7 +337,10 @@ def _select(arguments: argparse.Namespace, /) -> list[str]:
         names = arguments.repositories
     else:
         done = set(arguments.record.read_text().split()) if arguments.record.exists() else set()
-        names = [name for name in list_dandiset_repositories(ORGANIZATION) if name not in done]
+        listed = list_dandiset_repositories(ORGANIZATION)
+        names = [name for name in listed if name not in done]
+        if len(names) < len(listed):
+            print(f"Skipping {len(listed) - len(names)} repositories done before, as listed in {arguments.record}.")
     return names[: arguments.limit]
 
 

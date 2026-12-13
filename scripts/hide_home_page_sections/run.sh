@@ -3,9 +3,10 @@
 #
 # Needs only bash and curl, as a fresh Ubuntu on WSL has them. uv, Python, Playwright, Chromium
 # and the file that holds the GitHub session all go into a scratch directory, which is
-# removed when this script ends, however it ends. Only system libraries stay: libatomic1, which
-# Playwright needs, and Chromium's. If some are missing, they are installed with apt, which asks
-# for your password.
+# removed when this script ends, however it ends. Only two things stay. One is the list of
+# repositories done, in ~/.local/state/dandi-validations/, which the next run skips. The other is
+# the system libraries: libatomic1, which Playwright needs, and Chromium's. If some are missing,
+# they are installed with apt, which asks for your password.
 #
 # It opens a browser window to sign in to GitHub (on WSL, through WSLg), then works through the
 # repositories in a headless browser. Its arguments go to run.py, e.g.
