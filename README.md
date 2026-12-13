@@ -163,7 +163,8 @@ If the SIF is unavailable, they convert the OCI image, pinned by digest.
 - It re-resolves only the six validators in `pixi.lock`, with `pixi update dandi dandischema nwbinspector pynwb hdmf bids-validator-deno`.
   A full `pixi update` would also move packages that the code does not name, which would change the lock without changing the code.
 - When the code changes, it opens a pull request that pins the new code in `pipeline.json` and bumps the patch version of dandi-validations, which names the new capsules.
-  It also builds the image and regenerates `tests/expected_output/` with it, or says in the pull request that it could not.
+  Its **EndToEnd** check builds the new image and runs it on a live Dandiset.
+  `tests/expected_output/` is frozen with an older, published image, so the pull request leaves it as it is.
 - Merging the pull request runs **Build and publish container**, which mints the image.
   **Dispatch all validations** then validates every Dandiset into new capsules.
 - dandi-cli comes from the commit of dandi/dandi-cli#1956 that `pixi.toml` pins, so a new release of dandi reaches the image only once that pin moves to a release.
@@ -178,7 +179,7 @@ To update the image by hand, e.g. to move a pin of `pixi.toml`:
 | Workflow | What it does |
 | --- | --- |
 | **Build and publish container** | Builds the image for the version code of `pixi.lock` and pushes the OCI image, its SIF and its lock to GHCR, unless that code is already published. |
-| **Update container** | Every day, re-resolves the six validators in `pixi.lock`. When a new release changes the version code, it opens a pull request for the new image, whose merge runs Build and publish container. The pull request pins the new code, bumps the version of dandi-validations and regenerates the expected output of the tests. A newer code replaces its branch. |
+| **Update container** | Every day, re-resolves the six validators in `pixi.lock`. When a new release changes the version code, it opens a pull request for the new image, whose merge runs Build and publish container. The pull request pins the new code and bumps the version of dandi-validations. A newer code replaces its branch. |
 | **Make one repository** | Creates `https://github.com/dandi-validations/{dandiset_id}` for one Dandiset, if it lacks one, and syncs the template (`src/dandi_validations/repository_template/`) into its `main`. It can also dispatch its validation. The run is named after the Dandiset. It stops when the archive's S3 bucket, whose draft manifest says whether the Dandiset is public, cannot be reached. |
 | **Make all repositories** | Creates and syncs the repository of every Dandiset whose draft manifest the archive's S3 bucket serves publicly with at least one asset, without starting any validation. That leaves out empty and embargoed Dandisets. The bucket still serves the manifests of some deleted Dandisets, so they are made too. It stops when the bucket cannot be reached. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. Neither touches capsule branches or submodules. |
 | **Dispatch one validation** | Starts the Validate workflow of one Dandiset repository, for its draft or a published version. The run is named after the Dandiset. |

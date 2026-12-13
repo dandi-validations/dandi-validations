@@ -21,6 +21,11 @@ PACKAGE_DIRECTORY = pathlib.Path(str(importlib.resources.files("dandi_validation
 EXAMPLE_DANDISET_ID = "000006"
 EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DANDISET_ID
 
+# The published image the example's expected output was made with, which stands in for the one that
+# pipeline.json pins, so that a new image doesn't rename or change the expected output.
+EXAMPLE_VERSION_CODE = "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
+VERSION_CODE_VARIABLE = "DANDI_VALIDATIONS_VERSION_CODE"
+
 BIDS_VALIDATOR = "bids-validator-deno"
 # Where scripts/e2e_local.sh leaves the image it builds, for the tests that run it.
 IMAGE_CACHE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_CACHE"
@@ -103,7 +108,9 @@ def validate_bids(dataset: pathlib.Path, /) -> list[str]:
 
 def require_image() -> str:
     """
-    Skip the test unless Apptainer and the pinned image are there, as ``scripts/e2e_local.sh`` provides them.
+    Skip the test unless Apptainer and the image jobs run are there, as ``scripts/e2e_local.sh`` provides them.
+
+    In the example's world, that is the example's image rather than the one pipeline.json pins.
 
     Returns
     -------
@@ -248,12 +255,15 @@ def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
     """
     Stand in for github.com for the example, with a copy of its frozen manifest, so jobs run offline.
 
+    Jobs run the example's image, not the one pipeline.json pins.
+
     Returns
     -------
     World
         The stand-ins, with the example's repository synced from the template and cloned.
 
     """
+    monkeypatch.setenv(VERSION_CODE_VARIABLE, EXAMPLE_VERSION_CODE)
     stand_ins = build_world(tmp_path=tmp_path, monkeypatch=monkeypatch, dandiset_id=EXAMPLE_DANDISET_ID)
     shutil.copytree(EXAMPLE_MANIFEST_DIRECTORY, stand_ins.manifest_directory)
     return stand_ins
