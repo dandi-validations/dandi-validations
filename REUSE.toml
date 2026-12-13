@@ -32,6 +32,14 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = ["2018 Kitware", "2026 Cody Baker"]
 SPDX-License-Identifier = "CC-BY-3.0 AND MIT"
 
+# The Contributor Covenant, version 1.4, as CodyCBakerPhD/historia adopted it. Its README
+# released its text under CC BY 4.0.
+[[annotations]]
+path = ".github/CODE_OF_CONDUCT.md"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "Contributor Covenant contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
 # The metadata of Dandiset 000006 as the DANDI Archive publishes it, which the tests use as their
 # example. Its dandiset.yaml names its contributors and its license. tests/README.md says how the
 # copy of its manifest was cut down.

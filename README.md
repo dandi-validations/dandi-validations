@@ -1,4 +1,15 @@
-# DANDI Validations
+<p align="center">
+  <img src="branding/dandi-validations-logo.svg" width="160" alt="DANDI Validations logo"/>
+</p>
+
+<h1 align="center">DANDI Validations</h1>
+
+<p align="center">
+  <a href="https://github.com/dandi-validations/dandi-validations/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/dandi-validations/dandi-validations/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="https://github.com/dandi-validations/dandi-validations/actions/workflows/daily_tests.yml"><img alt="Daily tests" src="https://github.com/dandi-validations/dandi-validations/actions/workflows/daily_tests.yml/badge.svg"></a>
+  <a href="https://github.com/dandi-validations/dandi-validations/actions/workflows/daily_link_checker.yml"><img alt="Daily link checker" src="https://github.com/dandi-validations/dandi-validations/actions/workflows/daily_link_checker.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-yellow.svg"></a>
+</p>
 
 Running DANDI validation via DataLad-FUSE streaming adapters and collecting their records across this organization's repositories.
 
@@ -186,6 +197,8 @@ To update the image by hand, e.g. to move a pin of `pixi.toml`:
 | **Dispatch all validations** | Every day, starts the Validate workflow of the Dandiset repositories whose turn comes that weekday, for their drafts, so it reaches each once a week. By hand, it starts that of every Dandiset repository unless its `weekday` input names one. It makes no repository, so a Dandiset that lacks one needs Make all repositories first. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. |
 | **Check submodules** | Checks every day that each submodule of every Dandiset repository's `main` resolves to its branch. That branch must exist and hold the commit `main` pins. It emails when one does not. Its `dandisets` input narrows it to the Dandisets listed. |
 | **Tests** | The tests, around one example (Dandiset 000006, see [`tests/README.md`](tests/README.md)). What its repository holds after a validation, branch by branch, is committed in `tests/expected_output/`, and one real job runs end to end and is compared with it. |
+| **Daily tests** | Runs Tests every day, and emails when it fails. |
+| **Daily link checker** | Checks every link in the Markdown of this repository every day, and emails when one is broken. |
 
 Make all repositories runs every day at 03:41 UTC, and Dispatch all validations every day at 06:23 UTC.
 Each Dandiset's turn comes on one weekday, whose number is the Dandiset's number modulo 7, from Monday as 0.
@@ -197,8 +210,8 @@ Make one repository with its dispatch option, or Dispatch one validation, valida
 
 The **Collect records** workflow runs in [dandi-validations/dandi-validations-records](https://github.com/dandi-validations/dandi-validations-records).
 Every 6 hours, it runs this repository's `dandi-validations collect --tags`, which reads every capsule of every Dandiset repository through `main`'s submodules, wherever they are.
-Each capsule tag's records go to the branch of that repository named by the tag: `capsules.tsv`, one row per Dandiset, described by `capsules.json`.
-Its `main` holds only the workflow.
+Each capsule tag's records go to the branch of that repository named by the tag: `capsules.tsv`, one row per Dandiset, described by `capsules.json`, and the issues counted over their results.
+Its `main` holds only the workflow and the scripts it runs.
 
 ## Setting up, the command line and development
 
@@ -210,9 +223,10 @@ dandi-validations is offered under the MIT license, whose text with its copyrigh
 
 The repository follows the [REUSE specification](https://reuse.software/), so that the license of every file can be read by a program.
 [`REUSE.toml`](REUSE.toml) names the copyright holder and the license of each file, and [`LICENSES/`](LICENSES) holds the text of each license.
-Everything is this project's own and under MIT, except two things.
+Everything is this project's own and under MIT, except three things.
 The DANDI logo in [`branding/`](branding) comes from [dandi/artwork](https://github.com/dandi/artwork) under CC BY 3.0.
 The metadata of Dandiset 000006 that the tests use as their example comes from the DANDI Archive under CC BY 4.0.
+The [Code of Conduct](.github/CODE_OF_CONDUCT.md) is the [Contributor Covenant](https://www.contributor-covenant.org/version/1/4/code-of-conduct/), version 1.4, under CC BY 4.0.
 
 A new file needs no header, since the first block of `REUSE.toml` covers it.
 A file that comes from somewhere else gets a block of its own there.
