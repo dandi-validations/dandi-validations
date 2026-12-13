@@ -159,6 +159,86 @@ def test_repositories_take_no_pull_requests(
     assert settings == {"has_issues": False, "has_projects": False, "has_wiki": False, "has_pull_requests": False}
 
 
+_REFUSAL = b'{"message":"Resource not accessible by personal access token","status":"403"}'
+
+
+class _RefusingRequests:
+    """Stand in for ``requests.Session.request``, refusing the requests of some methods as GitHub does."""
+
+    def __init__(self, *, refused: set[str], body: bytes = _REFUSAL) -> None:
+        self.refused = refused
+        self.body = body
+
+    def __call__(self, method: str, url: str, **_: object) -> requests.Response:
+        response = requests.Response()
+        response.request = requests.Request(method, url).prepare()
+        response.url = url
+        response.status_code, response._content = (403, self.body) if method in self.refused else (200, b"{}")
+        return response
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("body", "expected_reason"),
+    [
+        (_REFUSAL, "Resource not accessible by personal access token"),
+        (b"<html>Forbidden</html>", "<html>Forbidden</html>"),
+    ],
+    ids=["json", "not json"],
+)
+def test_a_refusal_names_the_request_and_github_reason(
+    monkeypatch: pytest.MonkeyPatch,
+    body: bytes,
+    expected_reason: str,
+) -> None:
+    monkeypatch.setattr(requests.Session, "request", _RefusingRequests(refused={"PATCH"}, body=body))
+    github = GitHub(token=FAKE_CREDENTIAL, api_url="https://api.github.test")
+    with pytest.raises(requests.HTTPError) as caught:
+        github.configure_repository("000002")
+
+    assert (
+        str(caught.value) == f"403 for PATCH https://api.github.test/repos/dandi-validations/000002: {expected_reason}"
+    )
+    assert caught.value.response.status_code == 403
+
+
+@pytest.mark.ai_generated
+def test_ensure_repositories_reports_the_refused_request(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+) -> None:
+    # The repository exists, so the GET succeeds, but a token without Administration write cannot configure it.
+    monkeypatch.setattr(requests.Session, "request", _RefusingRequests(refused={"PATCH"}))
+    github = GitHub(token=FAKE_CREDENTIAL, api_url="https://api.github.test")
+    outcomes = ensure_repositories(
+        dandiset_ids=["000002"],
+        token=FAKE_CREDENTIAL,
+        codebase_ref="main",
+        remote_url_template=f"file://{tmp_path}/remotes/{{repository}}.git",
+        github=github,
+    )
+    assert outcomes == {
+        "000002": (
+            "error: 403 for PATCH https://api.github.test/repos/dandi-validations/000002: "
+            "Resource not accessible by personal access token"
+        ),
+    }
+
+
+@pytest.mark.ai_generated
+def test_dispatch_reports_the_refused_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(requests.Session, "request", _RefusingRequests(refused={"POST"}))
+    github = GitHub(token=FAKE_CREDENTIAL, api_url="https://api.github.test")
+    outcomes = dispatch_validations(dandiset_ids=["000002"], token=FAKE_CREDENTIAL, github=github)
+    assert outcomes == {
+        "000002": (
+            "error: 403 for POST "
+            "https://api.github.test/repos/dandi-validations/000002/actions/workflows/validate.yml/dispatches: "
+            "Resource not accessible by personal access token"
+        ),
+    }
+
+
 @pytest.mark.ai_generated
 def test_dispatch_validations() -> None:
     github = _FakeGitHub(existing={"000001"})

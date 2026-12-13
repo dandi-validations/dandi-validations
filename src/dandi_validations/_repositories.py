@@ -233,6 +233,21 @@ def check_dandiset_ids(dandiset_ids: list[str], /) -> list[str]:
     return requested
 
 
+def _raise_for_status(response: requests.Response, /) -> None:
+    # requests names only the status and URL. Two calls share a URL (GET and PATCH of a
+    # repository), and GitHub says in its body why it refused, e.g. which permission is missing.
+    if response.ok:
+        return
+    try:
+        reason = response.json()["message"]
+    except ValueError, KeyError, TypeError:
+        reason = response.text[:200]
+    request = response.request
+    target = f"{request.method} {request.url}" if request is not None else response.url
+    message = f"{response.status_code} for {target}: {reason}"
+    raise requests.HTTPError(message, response=response)
+
+
 class GitHub:
     """
     Call the GitHub API for an organization.
@@ -307,7 +322,7 @@ class GitHub:
         response = self._request(method="GET", path=f"/repos/{self.organization}/{name}")
         if response.status_code == 404:
             return False
-        response.raise_for_status()
+        _raise_for_status(response)
         return True
 
     def create_repository(self, dandiset_id: str, /) -> None:
@@ -332,7 +347,7 @@ class GitHub:
             },
         )
         if not (response.status_code == 422 and "already exists" in response.text):
-            response.raise_for_status()
+            _raise_for_status(response)
         self.configure_repository(dandiset_id)
 
     def configure_repository(self, name: str, /) -> None:
@@ -352,7 +367,7 @@ class GitHub:
             path=f"/repos/{self.organization}/{name}",
             payload=_REPOSITORY_SETTINGS,
         )
-        response.raise_for_status()
+        _raise_for_status(response)
 
     def list_repository_names(self) -> list[str]:
         """
@@ -372,7 +387,7 @@ class GitHub:
                 path=f"/orgs/{self.organization}/repos",
                 params={"per_page": 100, "page": page, "type": "all"},
             )
-            response.raise_for_status()
+            _raise_for_status(response)
             batch = response.json()
             names.extend(repository["name"] for repository in batch)
             if len(batch) < 100:
@@ -413,7 +428,7 @@ class GitHub:
             path=f"/repos/{self.organization}/{repository}/actions/workflows/{workflow}/dispatches",
             payload={"ref": ref, "inputs": inputs},
         )
-        response.raise_for_status()
+        _raise_for_status(response)
 
 
 def render_repository_template(*, dandiset_id: str, codebase_ref: str) -> dict[str, bytes]:
@@ -680,8 +695,7 @@ def is_error(outcome: str, /) -> bool:
 def _dispatch_error(*, github: GitHub, dandiset_id: str, error: requests.HTTPError) -> str:
     response = error.response
     if response is None or response.status_code != 404:
-        status = "" if response is None else f"{response.status_code} {response.text[:200]}"
-        return f"{_ERROR_OUTCOME_PREFIX}{status or error}"
+        return f"{_ERROR_OUTCOME_PREFIX}{error}"
     repository = f"{github.organization}/{dandiset_id}"
     if not github.repository_exists(dandiset_id):
         message = (
