@@ -1,0 +1,70 @@
+name: Daily link checker
+
+# Checks every link in the Markdown of this repository every day, .github/ included, and emails
+# when one is broken, as CodyCBakerPhD/historia does. tests/ is left out: its expected output
+# repeats the repository template's links, which are checked where they are written.
+#
+# Needs the MAIL_USERNAME and MAIL_PASSWORD secrets, the login the email is sent with.
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+
+jobs:
+  LinkChecker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check links
+        id: check
+        uses: lycheeverse/lychee-action@v2
+        continue-on-error: true
+        with: &lychee
+          args: >
+            --verbose
+            --no-progress
+            --timeout 30
+            --max-retries 5
+            --retry-wait-time 5
+            --accept '100..=103,200..=299,429,502,504'
+            --exclude-path '^tests/'
+            '**/*.md'
+            '.github/*.md'
+          fail: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # lychee never retries a 5xx or a dropped connection, and 503 stays rejected because a dead site can
+      # answer it forever. A GitHub outage usually clears within minutes, so only a repeated failure counts.
+      - name: Wait before rechecking
+        if: steps.check.outcome == 'failure'
+        run: sleep 600
+
+      - name: Recheck links
+        if: steps.check.outcome == 'failure'
+        uses: lycheeverse/lychee-action@v2
+        with: *lychee
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  NotifyOnFailure:
+    runs-on: ubuntu-latest
+    permissions: {}
+    needs: [LinkChecker]
+    if: ${{ always() && needs.LinkChecker.result == 'failure' }}
+    steps:
+      - uses: dawidd6/action-send-mail@v24
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "CI Failure: DANDI Validations Daily Link Checker"
+          to: cody.c.baker.phd@gmail.com
+          from: DANDI Validations <dandi-validations@users.noreply.github.com>
+          body: "The daily link checker workflow failed, please check status at https://github.com/dandi-validations/dandi-validations/actions/workflows/daily_link_checker.yml"
