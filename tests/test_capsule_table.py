@@ -1,4 +1,6 @@
 import csv
+import gzip
+import hashlib
 import json
 import pathlib
 
@@ -62,9 +64,39 @@ def test_capsule_row(git_repository: pathlib.Path, assets_jsonld: bytes, dandise
         "files_with_issues": 2,
         "wall_clock_seconds": 41.9,
         "assets": 2,
+        "results_sha256": hashlib.sha256((capsule.derivatives_directory / "validation.jsonl").read_bytes()).hexdigest(),
+        "results_gzipped": "false",
     }
     assert {key: row[key] for key in expected} == expected
     assert row["claimed_by"].startswith(("local:", "https://"))
+
+
+@pytest.mark.ai_generated
+def test_capsule_row_says_whether_the_results_are_gzipped_too(
+    git_repository: pathlib.Path,
+    assets_jsonld: bytes,
+    dandiset_yaml_url: str,
+) -> None:
+    capsule = _successful_capsule(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
+    results = (capsule.derivatives_directory / "validation.jsonl").read_bytes()
+    (capsule.derivatives_directory / "validation.jsonl.gz").write_bytes(gzip.compress(results, mtime=0))
+    row = capsule_row(capsule.path)
+    assert row["results_gzipped"] == "true"
+    # The digest is of the results themselves, whichever of the two a reader downloads.
+    assert row["results_sha256"] == hashlib.sha256(results).hexdigest()
+
+
+@pytest.mark.ai_generated
+def test_capsule_row_without_results(
+    git_repository: pathlib.Path,
+    assets_jsonld: bytes,
+    dandiset_yaml_url: str,
+) -> None:
+    capsule = _successful_capsule(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
+    (capsule.derivatives_directory / "validation.jsonl").unlink()
+    table, _ = write_records(rows=[capsule_row(capsule.path)], output_directory=git_repository.parent / "records")
+    row = _read_table(table)[0]
+    assert (row["results_sha256"], row["results_gzipped"]) == ("n/a", "n/a")
 
 
 @pytest.mark.ai_generated
@@ -81,6 +113,7 @@ def test_write_records(tmp_path: pathlib.Path) -> None:
     sidecar = json.loads((tmp_path / "records" / "capsules.json").read_text())
     assert list(sidecar) == list(table[0])
     assert "Levels" in sidecar["status"]
+    assert list(sidecar["results_gzipped"]["Levels"]) == ["true", "false"]
 
 
 @pytest.mark.ai_generated

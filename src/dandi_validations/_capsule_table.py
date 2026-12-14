@@ -7,6 +7,7 @@ describes its columns.
 """
 
 import collections
+import hashlib
 import json
 import pathlib
 
@@ -64,8 +65,16 @@ _CAPSULE_TABLE_COLUMNS = {
     "files_streamed": "Files whose content was streamed (DANDI.FILE_CONTENT_STREAMED).",
     "files_missing_content": "Files that could not be streamed (DANDI.FILE_CONTENT_MISSING).",
     "files_with_issues": "Files with at least one CRITICAL, ERROR or WARNING result.",
+    "results_sha256": "SHA-256 of the results, `derivatives/validation.jsonl`.",
+    "results_gzipped": "Whether the capsule also holds its results gzipped, as `derivatives/validation.jsonl.gz`.",
+}
+_RESULTS_GZIPPED_LEVELS = {
+    "true": "The capsule holds `derivatives/validation.jsonl.gz`, which unpacks to `derivatives/validation.jsonl`.",
+    "false": "The capsule holds `derivatives/validation.jsonl` only, as capsules formed before version 0.14.0 do.",
 }
 
+_RESULTS = "validation.jsonl"
+_GZIPPED_RESULTS = f"{_RESULTS}.gz"
 _SEVERITIES = ("CRITICAL", "ERROR", "WARNING", "HINT", "INFO")
 _ISSUE_SEVERITIES = {"CRITICAL", "ERROR", "WARNING"}
 _STREAMED_ID = "DANDI.FILE_CONTENT_STREAMED"
@@ -107,6 +116,16 @@ def _count_results(results_file: pathlib.Path, /) -> dict[str, int]:
     return counts
 
 
+def _describe_results(derivatives_directory: pathlib.Path, /) -> dict[str, str]:
+    results_file = derivatives_directory / _RESULTS
+    if not results_file.exists():
+        return {}
+    with results_file.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    gzipped = (derivatives_directory / _GZIPPED_RESULTS).exists()
+    return {"results_sha256": digest, "results_gzipped": "true" if gzipped else "false"}
+
+
 def _claimed_by(capsule_directory: pathlib.Path, /) -> str:
     markers = sorted((capsule_directory / CODE).glob(f"{SUBMITTED_MARKER_PREFIX}*"))
     return markers[0].read_text().strip() if markers else ""
@@ -116,7 +135,9 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
     """
     Tabulate a capsule from its provenance, logs and results.
 
-    The counts of results are read from ``derivatives/validation.jsonl``.
+    The counts of results are read from ``derivatives/validation.jsonl``, which a reader can check
+    against the row's SHA-256 of it, and the row says whether its gzipped copy,
+    ``derivatives/validation.jsonl.gz``, is there too.
 
     Parameters
     ----------
@@ -142,7 +163,8 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
     if duct_summary.get("wall_clock_time") is not None:
         row["wall_clock_seconds"] = round(float(duct_summary["wall_clock_time"]), 1)
     row["peak_rss_bytes"] = duct_summary.get("peak_rss", "")
-    row.update(_count_results(capsule_directory / DERIVATIVES / "validation.jsonl"))
+    row.update(_count_results(capsule_directory / DERIVATIVES / _RESULTS))
+    row.update(_describe_results(capsule_directory / DERIVATIVES))
     return row
 
 
@@ -185,4 +207,5 @@ def capsule_table_sidecar_bytes() -> bytes:
         column: {"Description": description} for column, description in _CAPSULE_TABLE_COLUMNS.items()
     }
     sidecar["status"]["Levels"] = {status: _STATUS_LEVELS[status] for status in CAPSULE_STATUSES}
+    sidecar["results_gzipped"]["Levels"] = _RESULTS_GZIPPED_LEVELS
     return (json.dumps(sidecar, indent=2) + "\n").encode("utf-8")

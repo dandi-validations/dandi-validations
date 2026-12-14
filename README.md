@@ -43,6 +43,7 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
             ├── logs/  ← duct_info.json, duct_usage.jsonl, duct_stdout, duct_stderr,
             │            container_versions.json, run.json, submit.log
             ├── derivatives/  ← validation.jsonl, as `dandi validate` writes it (plain text),
+            │                   validation.jsonl.gz, the same gzipped,
             │                   and validation_summary.txt, its `--summary`
             └── sourcedata/  ← the run's input, and the dataset it mints from it
                 ├── assets.jsonld  ← the manifest, as downloaded from S3 (annexed, with the URL of its S3 version)
