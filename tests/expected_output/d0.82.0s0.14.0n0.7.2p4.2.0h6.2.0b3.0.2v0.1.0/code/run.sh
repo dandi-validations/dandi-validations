@@ -10,8 +10,9 @@
 #
 #   1. Mint a DataLad dataset of the Dandiset in the capsule's sourcedata/DANDISET_ID/, from the
 #      archive's S3 manifest, sourcedata/assets.jsonld. Each asset is annexed in the capsule by its
-#      SHA-256 key, with the URL of its blob on S3, and nothing is downloaded. An asset without
-#      both (e.g., a Zarr asset) cannot be streamed, and fails the run.
+#      SHA-256 key, with the URL of its blob on S3, and nothing is downloaded. An asset whose blob
+#      the manifest gives no SHA-256 digest is left out, and reported as an error in step 4. An
+#      asset without a blob (e.g., a Zarr asset) cannot be streamed, and fails the run.
 #   2. Download the Dandiset's dandiset.yaml into the dataset, from DANDISET_YAML_URL, since
 #      dandi validate finds the Dandiset's root by it. `datalad containers-run` records the dataset
 #      as an output of the run, and the manifest as its input.
@@ -19,7 +20,8 @@
 #      validators (pynwb, nwbinspector) read only what they need, straight from S3.
 #   4. Write the results (JSON Lines, as dandi validate writes them) to the capsule's derivatives/
 #      directory, with a gzipped copy of them, and dandi validate's --summary of them: the counts by
-#      severity, validator and standard. The summary is also printed to the logs.
+#      severity, validator and standard. The summary is also printed to the logs. The results end
+#      with one for each file left out in step 1 (DANDI_VALIDATIONS.FILE_SHA256_MISSING).
 #
 # `dandi validate` exits 1 whenever it reports an error-level issue, which is a successful
 # validation here. It writes --output only once every file has been validated, so the
@@ -69,18 +71,28 @@ echo "=== dandi-validation image ==="
 run_step image-versions /opt/dandi-validation/versions.json || echo "(no version record in this image)"
 
 echo "=== Minting the DataLad dataset of Dandiset ${DANDISET_ID} from its S3 manifest ==="
-# Each asset becomes a flat record of the fields `datalad addurls` needs. The files are left
-# unsaved, so that `datalad containers-run` saves them in the run's own commit.
-run_step addurls-records "$MANIFEST" | datalad addurls -d "$CAPSULE_DIRECTORY" --nosave --exclude-autometa '.*' \
-    --key 'et:SHA256-s{size}--{sha256}' \
-    - '{url}' "sourcedata/${DANDISET_ID}/{path}"
-# addurls only logs a URL it failed to register, and a file without one cannot be streamed.
-listed="$(run_step count-assets "$MANIFEST")"
-registered="$(git -C "$SOURCE_DATASET" annex find --in=web | wc -l)"
-echo "Registered ${registered} of ${listed} files with their S3 URLs (none downloaded)."
-if [ "$registered" -ne "$listed" ]; then
+# Each asset that is streamed becomes a flat record of the fields `datalad addurls` needs. The
+# files are left unsaved, so that `datalad containers-run` saves them in the run's own commit.
+streamed="$(run_step count-streamed "$MANIFEST")"
+registered=0
+mkdir -p "$SOURCE_DATASET"
+if [ "$streamed" -gt 0 ]; then
+    run_step addurls-records "$MANIFEST" | datalad addurls -d "$CAPSULE_DIRECTORY" --nosave --exclude-autometa '.*' \
+        --key 'et:SHA256-s{size}--{sha256}' \
+        - '{url}' "sourcedata/${DANDISET_ID}/{path}"
+    # addurls only logs a URL it failed to register, and a file without one cannot be streamed.
+    registered="$(git -C "$SOURCE_DATASET" annex find --in=web | wc -l)"
+fi
+echo "Registered ${registered} of ${streamed} files with their S3 URLs (none downloaded)."
+if [ "$registered" -ne "$streamed" ]; then
     echo "Not every file got its S3 URL, so the Dandiset cannot be streamed." >&2
     exit 1
+fi
+SHA256_MISSING_RESULTS="${INTERMEDIATE_DIRECTORY}/sha256_missing.jsonl"
+run_step sha256-missing-results "$MANIFEST" "$SOURCE_DATASET" > "$SHA256_MISSING_RESULTS"
+left_out="$(wc -l < "$SHA256_MISSING_RESULTS")"
+if [ "$left_out" -gt 0 ]; then
+    echo "Left out ${left_out} files that the manifest gives no SHA-256 digest. Each is reported as an error."
 fi
 # Only dandi validate needs it, to find the Dandiset's root, and it does not read its content.
 run_step download "$DANDISET_YAML_URL" "${SOURCE_DATASET}/dandiset.yaml"
@@ -102,6 +114,9 @@ if [ ! -f "$RESULTS_FILE" ] || [ "$validate_status" -gt 1 ]; then
     echo "dandi validate did not complete; no results are recorded." >&2
     exit $(( validate_status == 0 ? 1 : validate_status ))
 fi
+
+# The results of dandi validate's own validation, then one for each file that was left out.
+cat "$SHA256_MISSING_RESULTS" >> "$RESULTS_FILE"
 
 echo "=== Summarizing results ==="
 # Reloaded with --summary, dandi validate prints the summary last, after the results rendered as

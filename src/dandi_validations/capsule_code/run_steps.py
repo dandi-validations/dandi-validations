@@ -10,6 +10,7 @@ Usage: ``python run_steps.py STEP ARGUMENT...`` (``python run_steps.py --help`` 
 
 import argparse
 import gzip
+import importlib.metadata
 import json
 import pathlib
 import shutil
@@ -20,10 +21,17 @@ import urllib.request
 IMAGE_VERSION_FIELDS = ("validator_versions", "tool_versions", "git", "git_annex")
 SHA256_DIGEST = "dandi:sha2-256"
 DOWNLOAD_TIMEOUT_SECONDS = 120
+# What a run reports of a file that the manifest gives no SHA-256 digest. dandi validate --load only
+# takes dandi-cli's own validators, so the result names dandi, and its ID names DANDI Validations.
+SHA256_MISSING_ID = "DANDI_VALIDATIONS.FILE_SHA256_MISSING"
+SHA256_MISSING_MESSAGE = (
+    "The Dandiset's manifest gives this file no SHA-256 digest (dandi:sha2-256), which streaming it needs, "
+    "so it was not validated."
+)
 
 
 class UnstreamableAssetsError(ValueError):
-    """Signal assets that cannot be streamed, since they lack a SHA-256 digest or a blob on S3."""
+    """Signal assets that cannot be streamed, since they have no blob on S3."""
 
 
 def read_parameter(*, parameters_file: pathlib.Path, name: str) -> object:
@@ -69,9 +77,16 @@ def _s3_blob_urls(asset: dict, /) -> list[str]:
     return [url for url in asset.get("contentUrl", []) if "amazonaws.com" in url and "/blobs/" in url]
 
 
+def _without_sha256(assets: list[dict], /) -> list[dict]:
+    return [asset for asset in assets if _s3_blob_urls(asset) and not asset.get("digest", {}).get(SHA256_DIGEST)]
+
+
 def build_addurls_records(assets: list[dict], /) -> list[dict[str, str]]:
     """
     List the fields of each asset that ``datalad addurls`` needs, as it reads them.
+
+    An asset whose blob the manifest gives no SHA-256 digest is left out, since its git-annex key is
+    made from it (see ``sha256_missing_results``).
 
     Parameters
     ----------
@@ -81,32 +96,86 @@ def build_addurls_records(assets: list[dict], /) -> list[dict[str, str]]:
     Returns
     -------
     list[dict[str, str]]
-        One flat record per asset, with its ``path``, ``size``, ``sha256`` and the ``url`` of its
-        blob on S3.
+        One flat record per asset that is streamed, with its ``path``, ``size``, ``sha256`` and the
+        ``url`` of its blob on S3.
 
     Raises
     ------
     UnstreamableAssetsError
-        If an asset has no SHA-256 digest or no blob on S3 (e.g., a Zarr asset).
+        If an asset has no blob on S3 (e.g., a Zarr asset).
 
     """
-    records = []
-    unstreamable = []
-    for asset in assets:
-        sha256 = asset.get("digest", {}).get(SHA256_DIGEST)
-        blob_urls = _s3_blob_urls(asset)
-        if sha256 and blob_urls:
-            record = {"path": asset["path"], "size": str(asset["contentSize"]), "sha256": sha256, "url": blob_urls[0]}
-            records.append(record)
-        else:
-            unstreamable.append(asset.get("path"))
+    unstreamable = [asset.get("path") for asset in assets if not _s3_blob_urls(asset)]
     if unstreamable:
-        message = (
-            f"{len(unstreamable)} assets have no SHA-256 digest or no blob on S3, "
-            f"so they cannot be streamed: {unstreamable}"
-        )
+        message = f"{len(unstreamable)} assets have no blob on S3, so they cannot be streamed: {unstreamable}"
         raise UnstreamableAssetsError(message)
-    return records
+    left_out = {id(asset) for asset in _without_sha256(assets)}
+    return [
+        {
+            "path": asset["path"],
+            "size": str(asset["contentSize"]),
+            "sha256": asset["digest"][SHA256_DIGEST],
+            "url": _s3_blob_urls(asset)[0],
+        }
+        for asset in assets
+        if id(asset) not in left_out
+    ]
+
+
+def _dandi_version() -> str:
+    try:
+        return importlib.metadata.version("dandi")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def sha256_missing_results(*, assets: list[dict], dataset_directory: pathlib.Path) -> list[dict]:
+    """
+    Report each file that is not streamed, since the manifest gives its blob no SHA-256 digest.
+
+    Each is a result as ``dandi validate --format json_lines`` writes one, of severity ``ERROR``,
+    so that the results, their summary and the tables made from them count it.
+
+    Parameters
+    ----------
+    assets : list[dict]
+        The assets of the Dandiset's ``assets.jsonld`` manifest.
+    dataset_directory : pathlib.Path
+        The dataset that the run mints and validates, where the file would have been.
+
+    Returns
+    -------
+    list[dict]
+        One result per such file, in the manifest's order.
+
+    """
+    dataset = dataset_directory.resolve()
+    origin = {
+        "standard": None,
+        "standard_schema_version": None,
+        "standard_version": None,
+        "type": "VALIDATION",
+        "validator": "dandi",
+        "validator_version": _dandi_version(),
+    }
+    return [
+        {
+            "asset_paths": None,
+            "dandiset_path": str(dataset),
+            "dataset_path": None,
+            "id": SHA256_MISSING_ID,
+            "message": SHA256_MISSING_MESSAGE,
+            "metadata": None,
+            "origin": origin,
+            "path": str(dataset / asset["path"]),
+            "path_regex": None,
+            "record_version": "1",
+            "scope": "file",
+            "severity": "ERROR",
+            "within_asset_paths": None,
+        }
+        for asset in _without_sha256(assets)
+    ]
 
 
 def read_assets(manifest_file: pathlib.Path, /) -> list[dict]:
@@ -184,8 +253,15 @@ def _build_parser() -> argparse.ArgumentParser:
     records_parser = steps.add_parser("addurls-records", help="Print the manifest as records for datalad addurls.")
     records_parser.add_argument("manifest_file", type=pathlib.Path)
 
-    count_parser = steps.add_parser("count-assets", help="Print how many assets the manifest lists.")
+    count_parser = steps.add_parser("count-streamed", help="Print how many assets of the manifest are streamed.")
     count_parser.add_argument("manifest_file", type=pathlib.Path)
+
+    missing_parser = steps.add_parser(
+        "sha256-missing-results",
+        help="Print a result for each file without a SHA-256 digest, as JSON Lines.",
+    )
+    missing_parser.add_argument("manifest_file", type=pathlib.Path)
+    missing_parser.add_argument("dataset_directory", type=pathlib.Path)
 
     download_parser = steps.add_parser("download", help="Download a file.")
     download_parser.add_argument("url")
@@ -204,8 +280,12 @@ def _run_step(arguments: argparse.Namespace, /) -> None:
         print(json.dumps(read_image_versions(arguments.versions_file), indent=2))
     elif arguments.step == "addurls-records":
         json.dump(build_addurls_records(read_assets(arguments.manifest_file)), sys.stdout)
-    elif arguments.step == "count-assets":
-        print(len(read_assets(arguments.manifest_file)))
+    elif arguments.step == "count-streamed":
+        print(len(build_addurls_records(read_assets(arguments.manifest_file))))
+    elif arguments.step == "sha256-missing-results":
+        assets = read_assets(arguments.manifest_file)
+        for result in sha256_missing_results(assets=assets, dataset_directory=arguments.dataset_directory):
+            print(json.dumps(result, sort_keys=True))
     elif arguments.step == "download":
         download(url=arguments.url, destination=arguments.destination)
     elif arguments.step == "gzip":
