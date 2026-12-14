@@ -18,8 +18,8 @@
 #   3. Run `dandi validate --missing-file-content=stream` on it, so that the content-dependent
 #      validators (pynwb, nwbinspector) read only what they need, straight from S3.
 #   4. Write the results (JSON Lines, as dandi validate writes them) to the capsule's derivatives/
-#      directory, with dandi validate's --summary of them: the counts by severity, validator and
-#      standard. The summary is also printed to the logs.
+#      directory, with a gzipped copy of them, and dandi validate's --summary of them: the counts by
+#      severity, validator and standard. The summary is also printed to the logs.
 #
 # `dandi validate` exits 1 whenever it reports an error-level issue, which is a successful
 # validation here. It writes --output only once every file has been validated, so the
@@ -123,6 +123,8 @@ sed -n '/^--- Validation Summary ---$/,$p' "${INTERMEDIATE_DIRECTORY}/summary_ou
 echo "=== Writing results ==="
 # The results are kept in git, uncompressed, so that they can be read on GitHub, which refuses
 # any file over 100 MiB. Larger results are not recorded, and the capsule is left failed.
+# validation.jsonl.gz beside them is what programs download: GitHub serves a gzipped file as it
+# is, where it compresses the plain one again each time one of its caches fetches it.
 RESULTS_BYTES="$(stat -c %s "$RESULTS_FILE")"
 if [ "$RESULTS_BYTES" -ge 104857600 ]; then
     echo "The results (${RESULTS_BYTES} bytes) exceed GitHub's 100 MiB limit for a file; they are not recorded." >&2
@@ -130,4 +132,5 @@ if [ "$RESULTS_BYTES" -ge 104857600 ]; then
 fi
 mkdir -p "$OUTPUT_DIRECTORY"
 cp "$RESULTS_FILE" "${OUTPUT_DIRECTORY}/validation.jsonl"
+run_step gzip "$RESULTS_FILE" "${OUTPUT_DIRECTORY}/validation.jsonl.gz"
 cp "$SUMMARY_FILE" "${OUTPUT_DIRECTORY}/validation_summary.txt"

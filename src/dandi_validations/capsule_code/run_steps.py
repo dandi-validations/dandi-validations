@@ -9,6 +9,7 @@ Usage: ``python run_steps.py STEP ARGUMENT...`` (``python run_steps.py --help`` 
 """
 
 import argparse
+import gzip
 import json
 import pathlib
 import shutil
@@ -146,6 +147,29 @@ def download(*, url: str, destination: pathlib.Path) -> None:
         shutil.copyfileobj(response, file)
 
 
+def write_gzipped(*, source: pathlib.Path, destination: pathlib.Path) -> None:
+    """
+    Write a gzipped copy of a file.
+
+    The copy records neither the file's name nor a time, so the same content always gives the same
+    copy.
+
+    Parameters
+    ----------
+    source : pathlib.Path
+        The file to copy.
+    destination : pathlib.Path
+        Where to write its gzipped copy.
+
+    """
+    with (
+        source.open("rb") as file,
+        destination.open("wb") as raw,
+        gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=9, mtime=0) as compressed,
+    ):
+        shutil.copyfileobj(file, compressed)
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="run_steps.py", description="Do one step of run.sh.")
     steps = parser.add_subparsers(dest="step", required=True)
@@ -166,6 +190,10 @@ def _build_parser() -> argparse.ArgumentParser:
     download_parser = steps.add_parser("download", help="Download a file.")
     download_parser.add_argument("url")
     download_parser.add_argument("destination", type=pathlib.Path)
+
+    gzip_parser = steps.add_parser("gzip", help="Write a gzipped copy of a file.")
+    gzip_parser.add_argument("source", type=pathlib.Path)
+    gzip_parser.add_argument("destination", type=pathlib.Path)
     return parser
 
 
@@ -180,6 +208,8 @@ def _run_step(arguments: argparse.Namespace, /) -> None:
         print(len(read_assets(arguments.manifest_file)))
     elif arguments.step == "download":
         download(url=arguments.url, destination=arguments.destination)
+    elif arguments.step == "gzip":
+        write_gzipped(source=arguments.source, destination=arguments.destination)
 
 
 def main(argv: list[str] | None = None, /) -> int:

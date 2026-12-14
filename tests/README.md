@@ -16,7 +16,7 @@ It has one directory per branch:
 - [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
   - `code/` holds the capsule's code and inputs, and in `envs/` the registration of the image.
   - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`) and the output of `submit.sh` (`submit.log`).
-  - `derivatives/` holds every result in `validation.jsonl`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).
+  - `derivatives/` holds every result in `validation.jsonl`, the same gzipped in `validation.jsonl.gz`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).
     `dandi validate` writes the results in whatever order its workers finish, so they are compared sorted by file, then issue.
   - `sourcedata/` holds the run's input, the example's manifest (`assets.jsonld`), and in `000006/` the dataset the run mints from it: a link to the annexed key of each of the 6 files validated, and the example's `dandiset.yaml`, which the run downloads.
 
@@ -45,7 +45,8 @@ It is marked `container` and `network`, and is skipped without the image or with
 Files are shown as GitHub shows them:
 - submodules as a file holding `Subproject commit <commit>`
 - symbolic links as a file holding `-> <target>`
-- JSON logs indented.
+- JSON logs indented
+- a gzipped copy of a file as `<name, gzipped>`, e.g. `<validation.jsonl, gzipped>`, when it unpacks to exactly that file, and as what it unpacks to otherwise
 
 Values that differ from run to run appear as placeholders:
 

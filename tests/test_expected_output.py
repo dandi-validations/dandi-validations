@@ -15,6 +15,7 @@ the container writes ``logs/``, ``derivatives/`` and ``code/envs/``.
 """
 
 import difflib
+import gzip
 import itertools
 import json
 import logging
@@ -22,6 +23,7 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 
 import pytest
@@ -88,6 +90,7 @@ _ANNEX_OBJECT_RE = re.compile(r"\.git/annex/objects/\S+")
 IMAGE_DIRECTORY = "code/envs/"
 # How the expected output shows a submodule, which names the branch it pins.
 _SUBMODULE_RE = re.compile(r"Subproject commit <head of branch (?P<branch>\S+)>\n")
+GZIPPED_SUFFIX = ".gz"
 
 
 def labels(world: World, /) -> dict[str, str]:
@@ -153,19 +156,36 @@ def _sort_results(text: str, /) -> str:
     return "".join(line + "\n" for line in sorted(lines, key=keys.__getitem__))
 
 
+def _blob(*, repository: pathlib.Path, sha: str) -> bytes:
+    return subprocess.run(["git", "cat-file", "blob", sha], cwd=repository, capture_output=True, check=True).stdout
+
+
+def _show_gzipped(*, repository: pathlib.Path, path: str, sha: str, plain_sha: str | None) -> str:
+    """Show a gzipped copy by the file it copies when it unpacks to exactly that file, else by what it unpacks to."""
+    content = gzip.decompress(_blob(repository=repository, sha=sha))
+    if plain_sha is not None and content == _blob(repository=repository, sha=plain_sha):
+        return f"<{pathlib.PurePosixPath(path).stem}, gzipped>\n"
+    return content.decode()
+
+
 def materialize(*, repository: pathlib.Path, ref: str, destination: pathlib.Path, names: dict[str, str]) -> None:
     """
     Write the files of a ref as GitHub shows them.
 
     Files hold their content, symbolic links show as ``-> target``, and submodules as
-    ``Subproject commit <commit>``. JSON logs are indented, and results sorted.
+    ``Subproject commit <commit>``. JSON logs are indented, and results sorted. A gzipped copy of
+    a file shows as ``<name, gzipped>`` when it unpacks to exactly that file.
     """
     output = git("ls-tree", "-r", "-z", ref, cwd=repository)
-    for entry in filter(None, output.split("\0")):
-        info, path = entry.split("\t", 1)
+    entries = [entry.split("\t", 1) for entry in filter(None, output.split("\0"))]
+    blobs = {path: info.split(" ")[2] for info, path in entries}
+    for info, path in entries:
         mode, _, sha = info.split(" ")
         if mode == "160000":
             content = f"Subproject commit {sha}\n"
+        elif path.endswith(GZIPPED_SUFFIX):
+            plain_sha = blobs.get(path.removesuffix(GZIPPED_SUFFIX))
+            content = _show_gzipped(repository=repository, path=path, sha=sha, plain_sha=plain_sha)
         elif mode == "120000":
             content = f"-> {git('cat-file', 'blob', sha, cwd=repository)}\n"
         else:

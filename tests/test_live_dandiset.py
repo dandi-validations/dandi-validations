@@ -62,7 +62,11 @@ def test_a_live_dandiset_validates_end_to_end(
     dataset = f"sourcedata/{dandiset_id}"
     assert files >= {"code/envs/dandi-validation/image", "code/run.sh", "code/run_steps.py", "code/submit.sh"}
     assert files >= {"sourcedata/assets.jsonld", f"{dataset}/dandiset.yaml"}
-    assert files >= {"derivatives/validation.jsonl", "derivatives/validation_summary.txt"}
+    assert files >= {
+        "derivatives/validation.jsonl",
+        "derivatives/validation.jsonl.gz",
+        "derivatives/validation_summary.txt",
+    }
     assert files >= {"logs/duct_info.json", "logs/container_versions.json", "logs/run.json", "logs/submit.log"}
     assert [path for path in files if path.startswith("pipeline-")] == []
     capsule_description = json.loads(git("show", f"{tag}:dataset_description.json", cwd=world.repository))

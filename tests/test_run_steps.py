@@ -4,6 +4,7 @@ Behavior of the steps of a capsule's ``run.sh`` that are written in Python.
 They run as ``run.sh`` runs them, as a script, but on the host's Python and without the image.
 """
 
+import gzip
 import json
 import pathlib
 import subprocess
@@ -97,6 +98,21 @@ def test_download_reads_a_file_url(tmp_path: pathlib.Path) -> None:
 
 
 @pytest.mark.ai_generated
+def test_gzip_writes_the_same_copy_of_the_same_content(tmp_path: pathlib.Path) -> None:
+    results = tmp_path / "validation.jsonl"
+    results.write_text('{"id": "NWBI.check_subject_age", "severity": "ERROR"}\n' * 100)
+    first, second = tmp_path / "first" / "validation.jsonl.gz", tmp_path / "second" / "validation.jsonl.gz"
+    for copy in (first, second):
+        copy.parent.mkdir()
+        step = _run_step("gzip", str(results), str(copy))
+        assert step.returncode == 0
+    assert gzip.decompress(first.read_bytes()) == results.read_bytes()
+    assert first.read_bytes() == second.read_bytes()
+    # Neither the name of the file nor a time is recorded in the gzip header.
+    assert first.read_bytes()[3:8] == bytes(5)
+
+
+@pytest.mark.ai_generated
 def test_image_versions_show_what_decides_the_results(tmp_path: pathlib.Path) -> None:
     shown = {
         "validator_versions": {"dandi": "0.82.0"},
@@ -120,6 +136,7 @@ def test_image_versions_show_what_decides_the_results(tmp_path: pathlib.Path) ->
         ("parameter", ["{missing}", "jobs"]),
         ("count-assets", ["{missing}"]),
         ("download", ["file://{missing}", "{destination}"]),
+        ("gzip", ["{missing}", "{destination}"]),
     ],
 )
 def test_a_step_that_fails_says_why_in_one_line(tmp_path: pathlib.Path, step_name: str, arguments: list[str]) -> None:
