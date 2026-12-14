@@ -101,7 +101,7 @@ def test_capsule_row_reads_results_kept_gzipped_only(
     counted = ("status", "total_results", "error", "warning", "info", "files_streamed", "files_with_issues")
     assert {key: row[key] for key in counted} == {key: expected[key] for key in counted}
     assert row["results_sha256"] == expected["results_sha256"]
-    assert row["results_gzipped"] == "true"
+    assert row["results_gzipped"] == "only"
 
 
 @pytest.mark.ai_generated
@@ -131,7 +131,7 @@ def test_write_records(tmp_path: pathlib.Path) -> None:
     sidecar = json.loads((tmp_path / "records" / "capsules.json").read_text())
     assert list(sidecar) == list(table[0])
     assert "Levels" in sidecar["status"]
-    assert list(sidecar["results_gzipped"]["Levels"]) == ["true", "false"]
+    assert list(sidecar["results_gzipped"]["Levels"]) == ["true", "only", "false"]
 
 
 @pytest.mark.ai_generated

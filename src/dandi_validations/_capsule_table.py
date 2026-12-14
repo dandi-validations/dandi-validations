@@ -71,12 +71,16 @@ _CAPSULE_TABLE_COLUMNS = {
         "SHA-256 of the results, `derivatives/validation.jsonl`, "
         "or of what `derivatives/validation.jsonl.gz` unpacks to when the capsule holds that alone."
     ),
-    "results_gzipped": "Whether the capsule holds its results gzipped, as `derivatives/validation.jsonl.gz`.",
+    "results_gzipped": (
+        "Whether the capsule holds its results gzipped, as `derivatives/validation.jsonl.gz`, "
+        "beside `derivatives/validation.jsonl` or alone."
+    ),
 }
 _RESULTS_GZIPPED_LEVELS = {
-    "true": (
-        "The capsule holds `derivatives/validation.jsonl.gz`, which unpacks to `derivatives/validation.jsonl`. "
-        "It holds `derivatives/validation.jsonl` too, unless that would exceed GitHub's 100 MiB limit for a file."
+    "true": "The capsule holds `derivatives/validation.jsonl.gz`, which unpacks to `derivatives/validation.jsonl`.",
+    "only": (
+        "The capsule holds `derivatives/validation.jsonl.gz` alone, as `derivatives/validation.jsonl` would exceed "
+        "GitHub's 100 MiB limit for a file, which capsules formed by version 0.17.0 on allow for."
     ),
     "false": "The capsule holds `derivatives/validation.jsonl` only, as capsules formed before version 0.14.0 do.",
 }
@@ -143,7 +147,8 @@ def _describe_results(derivatives_directory: pathlib.Path, /) -> dict[str, str]:
     with stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     gzipped = (derivatives_directory / _GZIPPED_RESULTS).exists()
-    return {"results_sha256": digest, "results_gzipped": "true" if gzipped else "false"}
+    plain = (derivatives_directory / _RESULTS).exists()
+    return {"results_sha256": digest, "results_gzipped": ("true" if plain else "only") if gzipped else "false"}
 
 
 def _claimed_by(capsule_directory: pathlib.Path, /) -> str:
@@ -158,8 +163,8 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
     The counts of results are read from ``derivatives/validation.jsonl``, which a reader can check
     against the row's SHA-256 of it, and the row says whether its gzipped copy,
     ``derivatives/validation.jsonl.gz``, is there too. Results over GitHub's 100 MiB limit for a
-    file are kept gzipped only, and are then read, and their SHA-256 taken, from what the gzipped
-    copy unpacks to.
+    file are kept gzipped only, which the row gives as ``only``, and are then read, and their
+    SHA-256 taken, from what the gzipped copy unpacks to.
 
     Parameters
     ----------
