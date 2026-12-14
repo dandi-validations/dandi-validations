@@ -22,6 +22,7 @@ from ._globals import (
 )
 from ._manifest import ManifestNotFoundError
 from ._repositories import (
+    CHANGES_TO_VALIDATE,
     DEFAULT_REMOTE_URL_TEMPLATE,
     WEEKDAYS,
     DandisetListingError,
@@ -31,6 +32,7 @@ from ._repositories import (
     dandisets_on_weekday,
     dispatch_validations,
     ensure_repositories,
+    find_changes,
     is_error,
     list_dandisets,
 )
@@ -258,6 +260,18 @@ def _build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_DANDISET_VERSION,
         help="The Dandiset version to validate.",
     )
+    dispatch_parser.add_argument(
+        "--only",
+        nargs="+",
+        choices=CHANGES_TO_VALIDATE,
+        default=None,
+        help=(
+            "Only the Dandisets whose capsule has not validated what they hold, which is asked before any job starts: "
+            "`changed`, its latest run had other inputs (e.g., files of the Dandiset that have changed since), "
+            "or `new`, it has no run yet (a new Dandiset, image or version of dandi-validations). "
+            "A run counts whatever its outcome."
+        ),
+    )
 
     collect_parser = commands.add_parser("collect", help="Collect the capsules of every Dandiset repository.")
     collect_parser.set_defaults(handler=_collect)
@@ -345,8 +359,19 @@ def _ensure_repositories(arguments: argparse.Namespace, /) -> int:
 
 def _dispatch(arguments: argparse.Namespace, /) -> int:
     token = _token()
-    outcomes = dispatch_validations(
-        dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
+    identifiers = _dandiset_ids(arguments=arguments, from_organization=True)
+    outcomes: dict[str, str] = {}
+    if arguments.only is not None:
+        # A Dandiset whose change could not be told is not dispatched. The next run tells it again.
+        outcomes = find_changes(
+            dandiset_ids=identifiers,
+            token=token,
+            organization=arguments.organization,
+            dandiset_version=arguments.dandiset_version,
+        )
+        identifiers = [dandiset_id for dandiset_id in identifiers if outcomes[dandiset_id] in arguments.only]
+    outcomes |= dispatch_validations(
+        dandiset_ids=identifiers,
         token=token,
         organization=arguments.organization,
         force=arguments.force,

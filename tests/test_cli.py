@@ -258,6 +258,9 @@ def test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line() -> None:
         # A weekday is named in full.
         (["dispatch", "--dandisets", "all", "--weekday", "mon"], "invalid choice: 'mon'"),
         (["dispatch", "--dandisets", "all", "--weekday", "1"], "invalid choice: '1'"),
+        # Only what gives a job something to validate is dispatched for.
+        (["dispatch", "--dandisets", "all", "--only", "unchanged"], "invalid choice: 'unchanged'"),
+        (["dispatch", "--dandisets", "all", "--only"], "expected at least one argument"),
     ],
 )
 def test_a_selection_that_is_empty_or_malformed_is_a_usage_error(arguments: list[str], message: str) -> None:
