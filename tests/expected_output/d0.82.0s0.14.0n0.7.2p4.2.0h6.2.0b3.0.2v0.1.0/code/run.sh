@@ -21,7 +21,8 @@
 #   4. Write the results (JSON Lines, as dandi validate writes them) to the capsule's derivatives/
 #      directory, with a gzipped copy of them, and dandi validate's --summary of them: the counts by
 #      severity, validator and standard. The summary is also printed to the logs. The results end
-#      with one for each file left out in step 1 (DANDI_VALIDATIONS.FILE_SHA256_MISSING).
+#      with one for each file left out in step 1 (DANDI_VALIDATIONS.FILE_SHA256_MISSING). Results
+#      over GitHub's 100 MiB limit for a file are written gzipped only.
 #
 # `dandi validate` exits 1 whenever it reports an error-level issue, which is a successful
 # validation here. It writes --output only once every file has been validated, so the
@@ -137,15 +138,25 @@ sed -n '/^--- Validation Summary ---$/,$p' "${INTERMEDIATE_DIRECTORY}/summary_ou
 
 echo "=== Writing results ==="
 # The results are kept in git, uncompressed, so that they can be read on GitHub, which refuses
-# any file over 100 MiB. Larger results are not recorded, and the capsule is left failed.
-# validation.jsonl.gz beside them is what programs download: GitHub serves a gzipped file as it
-# is, where it compresses the plain one again each time one of its caches fetches it.
+# any file over 100 MiB. validation.jsonl.gz beside them is what programs download: GitHub serves
+# a gzipped file as it is, where it compresses the plain one again each time one of its caches
+# fetches it. Results too large to keep uncompressed are kept gzipped only, since they compress
+# many times over. Only results too large even gzipped are not recorded, and the capsule is left
+# failed. The gzipped copy is written aside first, since anything in derivatives/ marks success.
+FILE_SIZE_LIMIT=104857600
+GZIPPED_RESULTS_FILE="${RESULTS_FILE}.gz"
+run_step gzip "$RESULTS_FILE" "$GZIPPED_RESULTS_FILE"
 RESULTS_BYTES="$(stat -c %s "$RESULTS_FILE")"
-if [ "$RESULTS_BYTES" -ge 104857600 ]; then
-    echo "The results (${RESULTS_BYTES} bytes) exceed GitHub's 100 MiB limit for a file; they are not recorded." >&2
+GZIPPED_RESULTS_BYTES="$(stat -c %s "$GZIPPED_RESULTS_FILE")"
+if [ "$GZIPPED_RESULTS_BYTES" -ge "$FILE_SIZE_LIMIT" ]; then
+    echo "The results (${RESULTS_BYTES} bytes, ${GZIPPED_RESULTS_BYTES} gzipped) exceed GitHub's 100 MiB limit for a file even gzipped; they are not recorded." >&2
     exit 3
 fi
 mkdir -p "$OUTPUT_DIRECTORY"
-cp "$RESULTS_FILE" "${OUTPUT_DIRECTORY}/validation.jsonl"
-run_step gzip "$RESULTS_FILE" "${OUTPUT_DIRECTORY}/validation.jsonl.gz"
+if [ "$RESULTS_BYTES" -lt "$FILE_SIZE_LIMIT" ]; then
+    cp "$RESULTS_FILE" "${OUTPUT_DIRECTORY}/validation.jsonl"
+else
+    echo "The results (${RESULTS_BYTES} bytes) exceed GitHub's 100 MiB limit for a file; they are recorded gzipped only (${GZIPPED_RESULTS_BYTES} bytes)."
+fi
+cp "$GZIPPED_RESULTS_FILE" "${OUTPUT_DIRECTORY}/validation.jsonl.gz"
 cp "$SUMMARY_FILE" "${OUTPUT_DIRECTORY}/validation_summary.txt"

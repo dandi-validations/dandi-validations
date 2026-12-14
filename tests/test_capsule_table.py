@@ -87,6 +87,24 @@ def test_capsule_row_says_whether_the_results_are_gzipped_too(
 
 
 @pytest.mark.ai_generated
+def test_capsule_row_reads_results_kept_gzipped_only(
+    git_repository: pathlib.Path,
+    assets_jsonld: bytes,
+    dandiset_yaml_url: str,
+) -> None:
+    capsule = _successful_capsule(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
+    expected = capsule_row(capsule.path)
+    plain = capsule.derivatives_directory / "validation.jsonl"
+    (capsule.derivatives_directory / "validation.jsonl.gz").write_bytes(gzip.compress(plain.read_bytes(), mtime=0))
+    plain.unlink()
+    row = capsule_row(capsule.path)
+    counted = ("status", "total_results", "error", "warning", "info", "files_streamed", "files_with_issues")
+    assert {key: row[key] for key in counted} == {key: expected[key] for key in counted}
+    assert row["results_sha256"] == expected["results_sha256"]
+    assert row["results_gzipped"] == "true"
+
+
+@pytest.mark.ai_generated
 def test_capsule_row_without_results(
     git_repository: pathlib.Path,
     assets_jsonld: bytes,
