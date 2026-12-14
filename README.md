@@ -70,7 +70,8 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
   Its URL is that of the S3 version it was downloaded from, which stays downloadable after the draft changes.
   The run reads the manifest and mints the DataLad dataset it validates in `sourcedata/{dandiset_id}/`, which it records as one of its outputs.
   Each asset there is annexed by its SHA-256 key, with the URL of its blob on S3, and nothing is downloaded.
-  An asset without both, such as a Zarr asset, cannot be streamed, and fails the run.
+  An asset whose blob the manifest gives no SHA-256 digest is left out, and reported among the results as an error, `DANDI_VALIDATIONS.FILE_SHA256_MISSING`.
+  An asset without a blob, such as a Zarr asset, cannot be streamed, and fails the run.
   The run also downloads the Dandiset's `dandiset.yaml` into the dataset, from the S3 version the claim names, since `dandi validate` finds the Dandiset's root by it.
   `dandi validate` does not read its content, and the dataset is minted without it.
 - **main** holds one git submodule per tag branch that has content, in `derivatives/capsules/`, pointing at this same repository and branch, pinned to the branch's latest commit. If a branch is deleted, the next run that is not skipped removes its submodule.
@@ -139,7 +140,7 @@ On the runner of `https://github.com/dandi-validations/{dandiset_id}` (its **Val
            "bash './code/run.sh' ..."
    ```
 
-   Inside the container, `run.sh` (with `run_steps.py`, its steps that are written in Python) follows the recipe at the top of [dandi/dandi-cli#1956](https://github.com/dandi/dandi-cli/pull/1956). It reads the manifest and mints a DataLad dataset of the Dandiset in the capsule's `sourcedata/{dandiset_id}/` with `datalad addurls --key 'et:SHA256-s{size}--{sha256}'`, so every asset gets its git-annex key and S3 URL and nothing is fetched. It refuses to go on unless every asset got its URL. It downloads the Dandiset's `dandiset.yaml` into the dataset, which `dandi validate` needs to find the Dandiset's root. It then runs `dandi validate --missing-file-content=stream -J 8 --format json_lines`, and writes its results and a summary to `derivatives/`.
+   Inside the container, `run.sh` (with `run_steps.py`, its steps that are written in Python) follows the recipe at the top of [dandi/dandi-cli#1956](https://github.com/dandi/dandi-cli/pull/1956). It reads the manifest and mints a DataLad dataset of the Dandiset in the capsule's `sourcedata/{dandiset_id}/` with `datalad addurls --key 'et:SHA256-s{size}--{sha256}'`, so every asset gets its git-annex key and S3 URL and nothing is fetched. It leaves out an asset whose blob the manifest gives no SHA-256 digest, and refuses to go on unless every other asset got its URL. It downloads the Dandiset's `dandiset.yaml` into the dataset, which `dandi validate` needs to find the Dandiset's root. It then runs `dandi validate --missing-file-content=stream -J 8 --format json_lines`, and writes its results, with an error for each asset it left out, and a summary of them to `derivatives/`.
 4. **Records it.** duct's records, the image's versions, the GitHub Actions run and the output of `submit.sh` go to `logs/`. They are committed to the branch, and `main`'s submodule is pinned again. If the run succeeded, the capsule's submodule in `main`'s `derivatives/latest/` is pinned to it too, unless that holds a newer capsule. Both are pushed.
    The `git-annex` branch, which now also records the URLs of the files the run minted and of the image's release, is pushed too.
 
