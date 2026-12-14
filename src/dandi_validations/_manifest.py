@@ -19,6 +19,8 @@ from ._globals import ASSETS_JSONLD_URL_TEMPLATE, DANDISET_YAML_URL_TEMPLATE, DE
 __all__ = [
     "ManifestFile",
     "ManifestNotFoundError",
+    "ManifestVersion",
+    "describe_manifest",
     "fetch_assets_jsonld",
     "locate_dandiset_yaml",
     "parse_assets_jsonld",
@@ -49,6 +51,27 @@ class ManifestFile:
     url: str | None = None
 
 
+@dataclasses.dataclass(frozen=True)
+class ManifestVersion:
+    """
+    Identify one version of a manifest on S3, from its headers alone.
+
+    Attributes
+    ----------
+    version_id : str or None
+        The S3 version, or ``None`` when the bucket names none.
+    etag : str or None
+        The ETag. The archive sometimes writes a manifest again with the same bytes, which keep it.
+    size : int
+        The size in bytes.
+
+    """
+
+    version_id: str | None
+    etag: str | None
+    size: int
+
+
 def _request(*, method: str, url: str, timeout: float = 120.0) -> requests.Response:
     response = requests.request(method, url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
     if response.status_code in (403, 404):
@@ -66,6 +89,34 @@ def _version_url(*, url: str, response: requests.Response) -> str | None:
     # version of them, so the version a response names stays downloadable.
     version_id = response.headers.get("x-amz-version-id")
     return f"{url}?{urllib.parse.urlencode({'versionId': version_id})}" if version_id else None
+
+
+def describe_manifest(url: str, /) -> ManifestVersion:
+    """
+    Read the version, ETag and size of a manifest on S3, without downloading it.
+
+    Parameters
+    ----------
+    url : str
+        The manifest's URL, which may name one of its S3 versions.
+
+    Returns
+    -------
+    ManifestVersion
+        The version that the URL serves.
+
+    Raises
+    ------
+    ManifestNotFoundError
+        If the bucket does not serve it (e.g., an embargoed Dandiset's, or an S3 version that is gone).
+
+    """
+    response = _request(method="HEAD", url=url, timeout=60)
+    return ManifestVersion(
+        version_id=response.headers.get("x-amz-version-id"),
+        etag=response.headers.get("ETag"),
+        size=int(response.headers.get("Content-Length", 0)),
+    )
 
 
 def fetch_assets_jsonld(*, dandiset_id: str, dandiset_version: str = DEFAULT_DANDISET_VERSION) -> ManifestFile:

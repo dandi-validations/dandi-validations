@@ -22,7 +22,7 @@ The overview is in the [README](../README.md).
    Review it, and merge it once its checks pass.
    The workflow replaces it only when the version code changes again, so one that falls behind `main` is closed by hand, and the next run opens a new one.
 3. [Optional] Manually run **Make one repository** (e.g., `dandiset_id: 000003`) with its dispatch option, or run **Dispatch one validation** afterwards.
-4. **Make all repositories** runs every day, and **Dispatch all validations** every day for the Dandisets whose turn comes that weekday, so every Dandiset gets its repository and a weekly validation without anyone running them.
+4. **Make all repositories** runs every day, and **Dispatch all validations** every day for the Dandisets whose files changed, and those whose turn comes that weekday whose capsule has no run yet, so every Dandiset gets its repository and its validations without anyone running them.
    In a new organization, their first scheduled runs make and validate every Dandiset at once.
    To roll out in stages instead, turn both off first (Disable workflow, on each one's page under Actions).
    Then run them by hand with a rising `limit` until every Dandiset has its repository, and turn them back on.
@@ -31,6 +31,7 @@ The overview is in the [README](../README.md).
    Each takes `dandisets`, which is `all` by default or lists Dandiset IDs separated by spaces or commas (e.g., `000003, 000005`).
    Each also takes a `limit`, a whole number of at least 1, which keeps the first that many in order of Dandiset ID.
    Dispatch all validations also takes a `weekday`, which keeps the Dandisets whose turn comes on it, so a day that was missed can be made up.
+   Its `only` input dispatches the Dandisets whose files `changed`, those whose capsule has no run yet (`new`), both, or `all` of them.
 5. [Optional] Hide the Releases and Packages sections from the home page of each Dandiset repository.
    No API can change them, so `scripts/hide_home_page_sections/run.sh` unticks them in a browser signed in as an owner of the organization.
    Its [README](../scripts/hide_home_page_sections/README.md) says how to clone, run and clean up on your own computer, which needs only bash and curl.
@@ -52,6 +53,7 @@ dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
 dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
 dandi-validations dispatch --dandisets all --weekday monday           # those whose turn comes on Mondays
+dandi-validations dispatch --dandisets all --only changed             # those whose files changed since their capsule's run
 dandi-validations collect --output records --tags                     # one table per capsule tag
 dandi-validations check-submodules                                    # every submodule of main resolves to its branch
 ```

@@ -195,19 +195,24 @@ To update the image by hand, e.g. to move a pin of `pixi.toml`:
 | **Make one repository** | Creates `https://github.com/dandi-validations/{dandiset_id}` for one Dandiset, if it lacks one, and syncs the template (`src/dandi_validations/repository_template/`) into its `main`. It can also dispatch its validation. The run is named after the Dandiset. It stops when the archive's S3 bucket, whose draft manifest says whether the Dandiset is public, cannot be reached. |
 | **Make all repositories** | Every day, creates and syncs the repository of every Dandiset whose draft manifest the archive's S3 bucket serves publicly with at least one asset, without starting any validation. That leaves out empty and embargoed Dandisets. The bucket still serves the manifests of some deleted Dandisets, so they are made too. It stops when the bucket cannot be reached. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. Neither touches capsule branches or submodules. |
 | **Dispatch one validation** | Starts the Validate workflow of one Dandiset repository, for its draft or a published version. The run is named after the Dandiset. |
-| **Dispatch all validations** | Every day, starts the Validate workflow of the Dandiset repositories whose turn comes that weekday, for their drafts, so it reaches each once a week. By hand, it starts that of every Dandiset repository unless its `weekday` input names one. It makes no repository, so a Dandiset that lacks one needs Make all repositories first. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. |
+| **Dispatch all validations** | Every day, starts the Validate workflow of the Dandiset repositories whose capsule has not validated their draft: those whose files changed since its latest run, and, on their weekday, those whose capsule has no run yet. It tells which before any job starts, so no runner starts for a Dandiset that has not changed. By hand, its `only` input picks which of the two it starts, or `all` for every Dandiset repository, and its `weekday` input narrows either to the Dandisets whose turn comes on that day. It makes no repository, so a Dandiset that lacks one needs Make all repositories first. Its `dandisets` input narrows it to the Dandisets listed. The run's name says whether the schedule or a person started it. |
 | **Check submodules** | Checks every day that each submodule of every Dandiset repository's `main` resolves to its branch. That branch must exist and hold the commit `main` pins. It emails when one does not. Its `dandisets` input narrows it to the Dandisets listed. |
 | **Tests** | The tests, around one example (Dandiset 000006, see [`tests/README.md`](tests/README.md)). What its repository holds after a validation, branch by branch, is committed in `tests/expected_output/`, and one real job runs end to end and is compared with it. |
 | **Daily tests** | Runs Tests every day, and emails when it fails. |
 | **Daily link checker** | Checks every link in the Markdown of this repository every day, and emails when one is broken. |
 
 Make all repositories runs every day at 03:41 UTC, and Dispatch all validations every day at 06:23 UTC.
-Each Dandiset's turn comes on one weekday, whose number is the Dandiset's number modulo 7, from Monday as 0.
-Dandiset 000003 is dispatched on Thursdays, for example, and 000006 on Sundays.
+Dispatch all validations starts a Dandiset's job only when its capsule has not validated what its draft holds.
+It reads the provenance of the capsule's latest run from its branch, and the headers of the draft's manifest from S3.
+A draft whose manifest has the S3 version or the ETag that the run read has not changed.
+Otherwise the manifest is downloaded, and its files are compared by the digest of their paths, sizes and SHA-256, so a change to metadata alone is not a change.
+A Dandiset whose files change is validated again the next morning.
+A run counts whatever its outcome, so a run that failed is not retried until its inputs change, since most such failures recur (an asset that cannot be streamed, a time limit).
+A capsule with no run yet waits for its Dandiset's turn, which comes on one weekday, whose number is the Dandiset's number modulo 7, from Monday as 0.
+Dandiset 000003's turn comes on Thursdays, for example, and 000006's on Sundays.
 So a new Dandiset gets its repository within a day, and its first validation within a week.
-A Dandiset whose files change is validated again on its next turn.
 A new image or version of this code reaches every Dandiset over a week, about a seventh of them each day, which keeps the queue on the organization's runners short.
-Make one repository with its dispatch option, or Dispatch one validation, validates one Dandiset sooner.
+Make one repository with its dispatch option, or Dispatch one validation, validates one Dandiset sooner, and retries a run that failed.
 
 The **Collect records** workflow runs in [dandi-validations/dandi-validations-records](https://github.com/dandi-validations/dandi-validations-records).
 Every 6 hours, it runs this repository's `dandi-validations collect --tags`, which reads every capsule of every Dandiset repository through `main`'s submodules, wherever they are.

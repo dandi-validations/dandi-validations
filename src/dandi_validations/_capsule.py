@@ -79,6 +79,7 @@ __all__ = [
     "CAPSULE_STATUSES",
     "CODE",
     "DANDISET_YAML",
+    "DATASET_DESCRIPTION",
     "DERIVATIVES",
     "ENVIRONMENTS",
     "INTERMEDIATE",
@@ -93,12 +94,14 @@ __all__ = [
     "CapsulePlan",
     "CapsuleStatus",
     "PrepareResult",
+    "capsule_inputs",
     "capsule_name",
     "capsule_status",
     "github_run_url",
     "is_up_to_date",
     "plan_capsule",
     "prepare_capsule",
+    "ran_on",
     "read_dataset_description",
     "read_provenance",
     "up_to_date_reason",
@@ -123,7 +126,7 @@ SUBMITTED_MARKER_PREFIX = "submitted_date-"
 # As the archive names it on S3, in dandisets/{dandiset_id}/{version}/.
 _MANIFEST_PATH = "assets.jsonld"
 DANDISET_YAML = "dandiset.yaml"
-_DATASET_DESCRIPTION = "dataset_description.json"
+DATASET_DESCRIPTION = "dataset_description.json"
 # Where main holds the capsules' submodules, and the second submodule of the newest successful capsule.
 CAPSULES_DIRECTORY = f"{DERIVATIVES}/capsules"
 LATEST = f"{DERIVATIVES}/latest"
@@ -437,7 +440,7 @@ def read_dataset_description(directory: pathlib.Path, /) -> dict:
         Its content, or an empty dictionary when it has none.
 
     """
-    file_path = directory / _DATASET_DESCRIPTION
+    file_path = directory / DATASET_DESCRIPTION
     return json.loads(file_path.read_text()) if file_path.exists() else {}
 
 
@@ -633,13 +636,12 @@ def plan_capsule(
     if not assets:
         return f"Dandiset {dandiset_id} ({dandiset_version}) has no assets."
 
-    # A successful capsule whose latest run matches all of these is not run again.
-    inputs = {
-        "dandiset_version": dandiset_version,
-        "version": pipeline.version_code,
-        "params": parameters.identifier,
-        "source_digest": source_digest(assets),
-    }
+    inputs = capsule_inputs(
+        pipeline=pipeline,
+        parameters=parameters,
+        dandiset_version=dandiset_version,
+        digest=source_digest(assets),
+    )
     capsule = Capsule(
         repository_root=repository_root,
         dandiset_id=dandiset_id,
@@ -657,6 +659,57 @@ def plan_capsule(
     )
 
 
+def capsule_inputs(*, pipeline: Pipeline, parameters: ParameterSet, dandiset_version: str, digest: str) -> dict:
+    """
+    Gather the inputs that identify a capsule's run.
+
+    A successful capsule whose latest run had all of them is not run again.
+
+    Parameters
+    ----------
+    pipeline : Pipeline
+        The pipeline, whose image's version code is one of them.
+    parameters : ParameterSet
+        The parameter set.
+    dandiset_version : str
+        The Dandiset version.
+    digest : str
+        The digest of the Dandiset's files (see ``source_digest``).
+
+    Returns
+    -------
+    dict
+        The inputs, by the key of the provenance that records each.
+
+    """
+    return {
+        "dandiset_version": dandiset_version,
+        "version": pipeline.version_code,
+        "params": parameters.identifier,
+        "source_digest": digest,
+    }
+
+
+def ran_on(*, provenance: dict, inputs: dict) -> bool:
+    """
+    Check whether a capsule's latest run, whatever its outcome, had exactly these inputs.
+
+    Parameters
+    ----------
+    provenance : dict
+        The provenance of the capsule's latest run (see ``read_provenance``).
+    inputs : dict
+        The inputs (see ``capsule_inputs``).
+
+    Returns
+    -------
+    bool
+        Whether the provenance records each of them.
+
+    """
+    return all(provenance.get(field) == value for field, value in inputs.items())
+
+
 def is_up_to_date(plan: CapsulePlan, /) -> bool:
     """
     Check whether a capsule's latest run succeeded on exactly the planned inputs.
@@ -672,9 +725,9 @@ def is_up_to_date(plan: CapsulePlan, /) -> bool:
         Whether the run can be skipped.
 
     """
-    previous = read_provenance(plan.capsule.path)
-    return capsule_status(plan.capsule.path) == "successful" and all(
-        previous.get(field) == value for field, value in plan.inputs.items()
+    return capsule_status(plan.capsule.path) == "successful" and ran_on(
+        provenance=read_provenance(plan.capsule.path),
+        inputs=plan.inputs,
     )
 
 
@@ -773,7 +826,7 @@ def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) ->
         "created_at": now.replace(microsecond=0).isoformat(),
     }
     description = _capsule_dataset_description(capsule=capsule, pipeline=pipeline, provenance=provenance)
-    (capsule.path / _DATASET_DESCRIPTION).write_text(json.dumps(description, indent=2) + "\n")
+    (capsule.path / DATASET_DESCRIPTION).write_text(json.dumps(description, indent=2) + "\n")
 
 
 def prepare_capsule(

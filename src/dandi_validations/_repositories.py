@@ -6,7 +6,9 @@ organization (``dandi-validations/{dandiset_id}``) and keeps their shared files 
 there, each repository runs its own validation job on its own GitHub Actions runner.
 """
 
+import collections
 import concurrent.futures
+import functools
 import json
 import logging
 import pathlib
@@ -15,12 +17,14 @@ import shutil
 import subprocess
 import tempfile
 import time
+import typing
+import urllib.parse
 import xml.etree.ElementTree as ET
 
 import requests
 
 from ._branches import datalad_dataset_files
-from ._capsule import CAPSULES_DIRECTORY, LATEST, capsule_name
+from ._capsule import CAPSULES_DIRECTORY, DATASET_DESCRIPTION, LATEST, capsule_inputs, capsule_name, ran_on
 from ._globals import (
     ASSETS_JSONLD_URL_TEMPLATE,
     BIDS_VERSION,
@@ -29,18 +33,30 @@ from ._globals import (
     DANDISET_ID_RE,
     DEFAULT_BRANCH,
     DEFAULT_DANDISET_VERSION,
+    DEFAULT_PARAMS_KEY,
     GITHUB_HOST,
     ORGANIZATION,
+    PROVENANCE_KEY,
     S3_BASE_URL,
     USER_AGENT,
     VALIDATE_WORKFLOW_FILE,
 )
-from ._pipeline import REPOSITORY_TEMPLATE_DIRECTORY, load_pipeline
+from ._manifest import (
+    ManifestNotFoundError,
+    ManifestVersion,
+    describe_manifest,
+    fetch_assets_jsonld,
+    parse_assets_jsonld,
+    source_digest,
+)
+from ._pipeline import REPOSITORY_TEMPLATE_DIRECTORY, ParameterSet, Pipeline, load_parameters, load_pipeline
 from ._templates import render_template, template_placeholders
 
 __all__ = [
+    "CHANGES_TO_VALIDATE",
     "DEFAULT_REMOTE_URL_TEMPLATE",
     "WEEKDAYS",
+    "Change",
     "DandisetListingError",
     "GitHub",
     "InvalidDandisetError",
@@ -48,6 +64,7 @@ __all__ = [
     "dandisets_on_weekday",
     "dispatch_validations",
     "ensure_repositories",
+    "find_changes",
     "is_error",
     "list_dandisets",
     "render_repository_template",
@@ -82,6 +99,11 @@ _CONCURRENT_CHECKS = requests.adapters.DEFAULT_POOLSIZE
 
 # The days that a daily run takes turns over, numbered as datetime.date.weekday() numbers them.
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+# What find_changes finds that a Dandiset holds and its capsule has not validated.
+Change = typing.Literal["new", "changed", "unchanged", "unavailable"]
+# Those for which the Dandiset's job has something to validate.
+CHANGES_TO_VALIDATE: tuple[Change, ...] = ("new", "changed")
 
 
 class DandisetListingError(RuntimeError):
@@ -311,6 +333,7 @@ class GitHub:
         path: str,
         payload: dict | None = None,
         params: dict | None = None,
+        headers: dict | None = None,
     ) -> requests.Response:
         attempts = 5
         for attempt in range(attempts):
@@ -319,6 +342,7 @@ class GitHub:
                 f"{self.api_url}{path}",
                 json=payload,
                 params=params,
+                headers=headers,
                 timeout=60,
             )
             if response.status_code in (403, 429) and "rate limit" in response.text.lower():
@@ -435,6 +459,36 @@ class GitHub:
 
         """
         return [name for name in self.list_repository_names() if DANDISET_ID_RE.match(name)]
+
+    def read_file(self, *, repository: str, path: str, ref: str) -> bytes | None:
+        """
+        Read a file of one of the organization's repositories, as a branch holds it.
+
+        Parameters
+        ----------
+        repository : str
+            The repository's name.
+        path : str
+            The file's path from the repository's root.
+        ref : str
+            The branch to read it from.
+
+        Returns
+        -------
+        bytes or None
+            The file, or ``None`` when the branch or the file does not exist.
+
+        """
+        response = self._request(
+            method="GET",
+            path=f"/repos/{self.organization}/{repository}/contents/{path}",
+            params={"ref": ref},
+            headers={"Accept": "application/vnd.github.raw+json"},
+        )
+        if response.status_code == 404:
+            return None
+        _raise_for_status(response)
+        return response.content
 
     def dispatch_workflow(self, *, repository: str, workflow: str, ref: str, inputs: dict) -> None:
         """
@@ -649,6 +703,180 @@ def ensure_repositories(
                 outcomes[dandiset_id] = f"{_ERROR_OUTCOME_PREFIX}{str(error).replace(token, '***')}"
             _log.info("%s: %s", dandiset_id, outcomes[dandiset_id])
     return outcomes
+
+
+def _served_manifest(url: str, /) -> ManifestVersion | None:
+    """
+    Read the headers of a manifest that the archive's bucket serves publicly with an asset in it.
+
+    Parameters
+    ----------
+    url : str
+        The manifest's URL.
+
+    Returns
+    -------
+    ManifestVersion or None
+        Its version, or ``None`` when the bucket refuses it (e.g., an embargoed Dandiset's) or it
+        lists no asset, so that a job would have nothing to validate.
+
+    """
+    try:
+        manifest = describe_manifest(url)
+    except ManifestNotFoundError:
+        return None
+    return manifest if manifest.size > _EMPTY_MANIFEST_SIZE else None
+
+
+def _latest_provenance(*, github: GitHub, dandiset_id: str, capsule_tag: str) -> dict:
+    description = github.read_file(repository=dandiset_id, path=DATASET_DESCRIPTION, ref=capsule_tag)
+    return json.loads(description).get(PROVENANCE_KEY, {}) if description is not None else {}
+
+
+def _is_recorded_manifest(*, current: ManifestVersion, recorded_url: str | None) -> bool:
+    """
+    Tell, without downloading either, whether a manifest is the one that a run recorded reading.
+
+    Parameters
+    ----------
+    current : ManifestVersion
+        The manifest the archive serves now.
+    recorded_url : str or None
+        The URL of the S3 version that the run read, as its provenance records it.
+
+    Returns
+    -------
+    bool
+        Whether it is the same S3 version, or another with the same bytes.
+        ``False`` when that cannot be told without downloading it.
+
+    """
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(recorded_url or "").query)
+    recorded_version_id = query.get("versionId", [None])[0]
+    if recorded_url is None or recorded_version_id is None:
+        return False
+    if current.version_id == recorded_version_id:
+        return True
+    # The archive also writes a manifest again with the same bytes, which keep their ETag.
+    try:
+        recorded = describe_manifest(recorded_url)
+    except ManifestNotFoundError:
+        # The bucket does not keep every earlier version.
+        return False
+    return current.etag is not None and current.etag == recorded.etag
+
+
+def _served_assets(*, dandiset_id: str, dandiset_version: str) -> list[dict]:
+    try:
+        manifest = fetch_assets_jsonld(dandiset_id=dandiset_id, dandiset_version=dandiset_version)
+    except ManifestNotFoundError:
+        return []
+    return parse_assets_jsonld(manifest.content)
+
+
+def _find_change(
+    *,
+    github: GitHub,
+    dandiset_id: str,
+    dandiset_version: str,
+    pipeline: Pipeline,
+    parameters: ParameterSet,
+) -> Change:
+    current = _served_manifest(
+        ASSETS_JSONLD_URL_TEMPLATE.format(dandiset_id=dandiset_id, dandiset_version=dandiset_version),
+    )
+    if current is None:
+        return "unavailable"
+    provenance = _latest_provenance(github=github, dandiset_id=dandiset_id, capsule_tag=pipeline.capsule_tag)
+    if not provenance:
+        return "new"
+
+    inputs = functools.partial(
+        capsule_inputs,
+        pipeline=pipeline,
+        parameters=parameters,
+        dandiset_version=dandiset_version,
+    )
+    # The files are compared last, since their digest may take downloading the manifest.
+    if not ran_on(provenance=provenance, inputs=inputs(digest=provenance.get("source_digest", ""))):
+        return "changed"
+    if _is_recorded_manifest(current=current, recorded_url=provenance.get("sourcedata", {}).get("manifest_url")):
+        return "unchanged"
+    assets = _served_assets(dandiset_id=dandiset_id, dandiset_version=dandiset_version)
+    if not assets:
+        return "unavailable"
+    return "unchanged" if ran_on(provenance=provenance, inputs=inputs(digest=source_digest(assets))) else "changed"
+
+
+def find_changes(
+    *,
+    dandiset_ids: list[str],
+    token: str,
+    organization: str = ORGANIZATION,
+    dandiset_version: str = DEFAULT_DANDISET_VERSION,
+    params_key: str = DEFAULT_PARAMS_KEY,
+    pipeline: Pipeline | None = None,
+    github: GitHub | None = None,
+) -> dict[str, str]:
+    """
+    Find what each Dandiset holds that its capsule has not validated, without starting its job.
+
+    The capsule is that of the pinned image and this version of dandi-validations, on the branch of
+    the Dandiset's repository that its tag names. The provenance of its latest run names the inputs
+    that the job compares before it runs again (see ``is_up_to_date``). Among them are the S3 version
+    of the manifest that the run read and the digest of the files listed in it. A manifest is only
+    downloaded, to compare that digest, when both its S3 version and its ETag differ from those.
+
+    A run is compared whatever its outcome. A run that failed is not found changed until its inputs
+    change, since most such failures would recur (an asset that cannot be streamed, a time limit).
+
+    Parameters
+    ----------
+    dandiset_ids : list[str]
+        The Dandisets whose repositories to read.
+    token : str
+        A token that can read the repositories.
+    organization : str, default="dandi-validations"
+        The organization.
+    dandiset_version : str, default="draft"
+        The Dandiset version to compare.
+    params_key : str, default="default"
+        The registered parameter set that the jobs run with.
+    pipeline : Pipeline or None, default=None
+        The pipeline, if not the pinned one.
+    github : GitHub or None, default=None
+        The GitHub API client, if not one for ``token``.
+
+    Returns
+    -------
+    dict[str, str]
+        What was found for each Dandiset. It is ``new`` when its capsule has no run yet, ``changed``
+        when the latest run had other inputs, and ``unchanged`` when it had these. It is
+        ``unavailable`` when the archive serves no public manifest with assets for the Dandiset
+        version, so that its job would have nothing to validate, and ``error: ...`` when it could not
+        be told.
+
+    """
+    github = github or GitHub(token=token, organization=organization)
+    pipeline = pipeline if pipeline is not None else load_pipeline()
+    parameters = load_parameters(params_key)
+    changes: dict[str, str] = {}
+    for dandiset_id in dandiset_ids:
+        try:
+            changes[dandiset_id] = _find_change(
+                github=github,
+                dandiset_id=dandiset_id,
+                dandiset_version=dandiset_version,
+                pipeline=pipeline,
+                parameters=parameters,
+            )
+        # One Dandiset that cannot be told must not stop the others.
+        except Exception as error:  # noqa: BLE001
+            changes[dandiset_id] = f"{_ERROR_OUTCOME_PREFIX}{error}"
+        _log.info("%s: %s", dandiset_id, changes[dandiset_id])
+    counts = collections.Counter("error" if is_error(change) else change for change in changes.values())
+    _log.info("Of %d Dandisets: %s.", len(changes), ", ".join(f"{count} {change}" for change, count in counts.items()))
+    return changes
 
 
 def dispatch_validations(

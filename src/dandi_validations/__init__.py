@@ -15,8 +15,8 @@ them. Every other name is private to its module, whose ``__all__`` lists what it
 - ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does.
 - ``prepare_capsule`` and ``capsule_status`` form and read capsules.
 - ``list_dandisets``, ``check_dandiset_ids``, ``dandisets_on_weekday``, ``ensure_repositories``,
-  ``dispatch_validations``, ``collect_capsules`` and ``check_submodules`` select Dandisets and
-  manage their repositories.
+  ``find_changes``, ``dispatch_validations``, ``collect_capsules`` and ``check_submodules`` select
+  Dandisets and manage their repositories.
 - ``build_version_code`` and ``parse_version_code`` handle the images' tags, and
   ``build_capsule_tag`` the capsules' tags.
 """
@@ -36,6 +36,8 @@ from ._collect import collect_capsules, write_records
 from ._manifest import (
     ManifestFile,
     ManifestNotFoundError,
+    ManifestVersion,
+    describe_manifest,
     fetch_assets_jsonld,
     locate_dandiset_yaml,
     parse_assets_jsonld,
@@ -51,6 +53,7 @@ from ._repositories import (
     dandisets_on_weekday,
     dispatch_validations,
     ensure_repositories,
+    find_changes,
     list_dandisets,
     render_repository_template,
     sync_repository,
@@ -72,6 +75,7 @@ __all__ = [
     "InvalidDandisetError",
     "ManifestFile",
     "ManifestNotFoundError",
+    "ManifestVersion",
     "Pipeline",
     "PrepareResult",
     "VersionCodeError",
@@ -86,9 +90,11 @@ __all__ = [
     "collect_capsules",
     "commit_and_publish",
     "dandisets_on_weekday",
+    "describe_manifest",
     "dispatch_validations",
     "ensure_repositories",
     "fetch_assets_jsonld",
+    "find_changes",
     "list_dandisets",
     "load_pipeline",
     "locate_dandiset_yaml",
