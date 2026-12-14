@@ -12,9 +12,11 @@ import sys
 
 import pytest
 
-from .conftest import PACKAGE_DIRECTORY, make_asset
+from .conftest import PACKAGE_DIRECTORY, TESTS_DIRECTORY, make_asset
 
 RUN_STEPS = PACKAGE_DIRECTORY / "capsule_code" / "run_steps.py"
+# Results as dandi validate wrote them, in the expected output of the example.
+DANDI_RESULTS = next((TESTS_DIRECTORY / "expected_output").glob("*/derivatives/validation.jsonl"))
 
 
 def _run_step(*arguments: str) -> subprocess.CompletedProcess:
@@ -61,29 +63,75 @@ def test_addurls_records_give_each_asset_its_key_and_its_blob_on_s3(tmp_path: pa
             "url": "https://dandiarchive.s3.amazonaws.com/blobs/abc/def/id-sub-01-sub-01_ses-1.nwb",
         },
     ]
-    counted = _run_step("count-assets", str(manifest))
+    counted = _run_step("count-streamed", str(manifest))
     assert counted.stdout == "2\n"
+    # Every file has its digest, so none is reported.
+    assert _run_step("sha256-missing-results", str(manifest), str(tmp_path / "000123")).stdout == ""
 
 
 @pytest.mark.ai_generated
 @pytest.mark.parametrize(
     "unstreamable",
     [
-        # A Zarr asset has no SHA-256 digest.
-        make_asset(path="sub-03/sub-03.ome.zarr", sha256=None),
+        # A Zarr asset has a prefix under zarr/, and no SHA-256 digest.
+        {
+            **make_asset(path="sub-03/sub-03.ome.zarr", sha256=None),
+            "contentUrl": ["https://dandiarchive.s3.amazonaws.com/zarr/6c00cd0d-2607-4c08-90d5-a5242dc9bf46/"],
+        },
         # An asset that only the API serves has no blob to stream from.
         {**make_asset(path="sub-03/sub-03.nwb"), "contentUrl": ["https://api.dandiarchive.org/api/assets/x/download/"]},
     ],
-    ids=["no SHA-256 digest", "no blob on S3"],
+    ids=["Zarr", "no blob on S3"],
 )
-def test_addurls_records_refuse_an_asset_that_cannot_be_streamed(tmp_path: pathlib.Path, unstreamable: dict) -> None:
+@pytest.mark.parametrize("step_name", ["addurls-records", "count-streamed"])
+def test_an_asset_without_a_blob_fails_the_run(tmp_path: pathlib.Path, unstreamable: dict, step_name: str) -> None:
     manifest = _write_manifest(directory=tmp_path, assets=[make_asset(path="sub-01/sub-01.nwb"), unstreamable])
-    step = _run_step("addurls-records", str(manifest))
+    step = _run_step(step_name, str(manifest))
     assert step.returncode == 1
     # Nothing reaches `datalad addurls`, which run.sh pipes the records into.
     assert step.stdout == ""
-    assert "1 assets have no SHA-256 digest or no blob on S3" in step.stderr
+    assert "1 assets have no blob on S3" in step.stderr
     assert unstreamable["path"] in step.stderr
+
+
+@pytest.mark.ai_generated
+def test_a_file_without_a_sha256_digest_is_left_out_and_reported(tmp_path: pathlib.Path) -> None:
+    # The archive's draft manifests give some files only their dandi-etag.
+    assets = [
+        make_asset(path="sub-01/sub-01_ses-1.nwb", sha256="b" * 64),
+        make_asset(path="sub-02/sub-02_ses-1.nwb", sha256=None),
+        make_asset(path="sub-03/sub-03_ses-1.nwb", sha256=None),
+    ]
+    manifest = _write_manifest(directory=tmp_path, assets=assets)
+    dataset = tmp_path / "sourcedata" / "000123"
+
+    records = _run_step("addurls-records", str(manifest))
+    assert records.returncode == 0
+    assert [record["path"] for record in json.loads(records.stdout)] == ["sub-01/sub-01_ses-1.nwb"]
+    assert _run_step("count-streamed", str(manifest)).stdout == "1\n"
+
+    reported = _run_step("sha256-missing-results", str(manifest), str(dataset))
+    assert reported.returncode == 0
+    results = [json.loads(line) for line in reported.stdout.splitlines()]
+    assert [(result["path"], result["id"], result["severity"]) for result in results] == [
+        (str(dataset / "sub-02/sub-02_ses-1.nwb"), "DANDI_VALIDATIONS.FILE_SHA256_MISSING", "ERROR"),
+        (str(dataset / "sub-03/sub-03_ses-1.nwb"), "DANDI_VALIDATIONS.FILE_SHA256_MISSING", "ERROR"),
+    ]
+    assert {result["dandiset_path"] for result in results} == {str(dataset)}
+    # dandi validate --load only takes dandi-cli's own validators.
+    assert {result["origin"]["validator"] for result in results} == {"dandi"}
+
+
+@pytest.mark.ai_generated
+def test_a_reported_file_is_a_result_as_dandi_validate_writes_one(tmp_path: pathlib.Path) -> None:
+    manifest = _write_manifest(directory=tmp_path, assets=[make_asset(path="sub-01/sub-01.nwb", sha256=None)])
+    (line,) = _run_step("sha256-missing-results", str(manifest), str(tmp_path / "000123")).stdout.splitlines()
+    written = json.loads(DANDI_RESULTS.read_text().splitlines()[0])
+    reported = json.loads(line)
+    # The same fields, in the same order, as dandi validate --format json_lines writes them.
+    assert list(reported) == list(written)
+    assert list(reported["origin"]) == list(written["origin"])
+    assert reported["record_version"] == written["record_version"]
 
 
 @pytest.mark.ai_generated
@@ -134,7 +182,8 @@ def test_image_versions_show_what_decides_the_results(tmp_path: pathlib.Path) ->
         # run.sh prints that the image has no version record, and goes on.
         ("image-versions", ["{missing}"]),
         ("parameter", ["{missing}", "jobs"]),
-        ("count-assets", ["{missing}"]),
+        ("count-streamed", ["{missing}"]),
+        ("sha256-missing-results", ["{missing}", "{destination}"]),
         ("download", ["file://{missing}", "{destination}"]),
         ("gzip", ["{missing}", "{destination}"]),
     ],
