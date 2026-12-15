@@ -112,6 +112,8 @@ def test_run_takes_the_flags_of_the_validate_workflow(world: World, force: bool)
     # must keep their meaning. --manifest and --claim keep the test offline and short.
     deployed = _deployed_arguments(force)
     assert ("--force" in deployed) == force
+    # The run's memory is capped below the runner's, which a claim does not need.
+    assert deployed[deployed.index("--reserve") + 1] == "2"
     result = _command_line(*deployed, "--manifest", str(world.manifest_directory), "--claim", cwd=world.runner)
     assert result.returncode == 0, result.stderr
     # A frozen manifest has no URL to record, so the git-annex branch is not pushed.
@@ -274,6 +276,24 @@ def test_all_is_given_alone() -> None:
     result = _command_line("list-dandisets", "--dandisets", "all", "000006")
     assert result.returncode == 1
     assert result.stderr == "error: `all` stands for every Dandiset, so it is given alone.\n"
+
+
+@pytest.mark.ai_generated
+def test_a_job_whose_memory_cannot_be_capped_fails_in_one_line(world: World) -> None:
+    result = _command_line(
+        "run",
+        "--dandiset",
+        EXAMPLE_DANDISET_ID,
+        "--manifest",
+        str(world.manifest_directory),
+        "--reserve",
+        "1000000",
+        cwd=world.runner,
+    )
+    assert result.returncode == 1
+    assert result.stderr.splitlines()[-1] == (
+        "error: This machine has no more than the 1e+06 GiB of memory to keep for the runner."
+    )
 
 
 @pytest.mark.ai_generated

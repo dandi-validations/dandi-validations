@@ -23,6 +23,18 @@ from dandi_validations import capsule_row, load_pipeline, read_provenance, run_j
 from .conftest import ENVIRONMENT, build_world, git, require_image
 
 LIVE_DANDISET_VARIABLE = "DANDI_VALIDATIONS_LIVE_DANDISET"
+# On a GitHub-hosted runner, the job caps the run's memory as the Validate workflow does.
+MEMORY_RESERVE_GIB = 2 if os.environ.get("GITHUB_ACTIONS") == "true" else 0
+
+
+def _check_memory_record(run_record: dict, /) -> None:
+    """Check that the run record gives the cap of the run's memory and what it held, where it was capped."""
+    if not MEMORY_RESERVE_GIB:
+        assert "memory" not in run_record
+        return
+    memory = run_record["memory"]
+    assert memory["oom_kills"] == 0
+    assert 0 < (memory["peak_bytes"] or 1) <= memory["limit_bytes"]
 
 
 @pytest.mark.ai_generated
@@ -40,7 +52,13 @@ def test_a_live_dandiset_validates_end_to_end(
     world = build_world(tmp_path=tmp_path, monkeypatch=monkeypatch, dandiset_id=dandiset_id)
 
     def validate() -> int:
-        return run_job(path=world.runner, dandiset_id=dandiset_id, push_to="origin", time_limit_minutes=60)
+        return run_job(
+            path=world.runner,
+            dandiset_id=dandiset_id,
+            push_to="origin",
+            time_limit_minutes=60,
+            memory_reserve_gib=MEMORY_RESERVE_GIB,
+        )
 
     assert validate() == 0
 
@@ -68,6 +86,7 @@ def test_a_live_dandiset_validates_end_to_end(
         "derivatives/validation_summary.txt",
     }
     assert files >= {"logs/duct_info.json", "logs/container_versions.json", "logs/run.json", "logs/submit.log"}
+    _check_memory_record(json.loads(git("show", f"{tag}:logs/run.json", cwd=world.repository)))
     assert [path for path in files if path.startswith("pipeline-")] == []
     capsule_description = json.loads(git("show", f"{tag}:dataset_description.json", cwd=world.repository))
     assert capsule_description["DatasetType"] == "study"
