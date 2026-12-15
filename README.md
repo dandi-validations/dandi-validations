@@ -43,7 +43,7 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
             ├── logs/  ← duct_info.json, duct_usage.jsonl, duct_stdout, duct_stderr,
             │            container_versions.json, run.json, submit.log
             ├── derivatives/  ← validation.jsonl, as `dandi validate` writes it (plain text),
-            │                   validation.jsonl.gz, the same gzipped,
+            │                   validation.jsonl.gz, the same gzipped (alone when the plain file would exceed 100 MiB),
             │                   and validation_summary.txt, its `--summary`
             └── sourcedata/  ← the run's input, and the dataset it mints from it
                 ├── assets.jsonld  ← the manifest, as downloaded from S3 (annexed, with the URL of its S3 version)
@@ -96,7 +96,8 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
 - **Where the image downloads from.** Besides GHCR, each SIF is published as the release `sif-{version code}` of this repository, which needs no token to download. After a run, the job records that release's URL for the image's git-annex key, but only if the SHA-256 published with it matches the key.
 - **Where content downloads from.** Each repository's `git-annex` branch holds only URLs: each image's release, each version of the manifest, and each of the Dandiset's files on S3. So `datalad get` fetches any of them in any clone.
 - **Readable files.** Capsule files are kept in git, uncompressed, so they can be read on GitHub.
-  Only the image, the manifest and the Dandiset's files are annexed. GitHub refuses files over 100 MiB, so a run whose results would exceed that records no results and is left *failed*, saying so in its logs.
+  Only the image, the manifest and the Dandiset's files are annexed. GitHub refuses files over 100 MiB, so a run whose results would exceed that keeps them gzipped only, in `validation.jsonl.gz`, which `gunzip` unpacks to `validation.jsonl`.
+  Only a run whose results exceed 100 MiB even gzipped records no results and is left *failed*, saying so in its logs.
 
 To get a Dandiset's latest results:
 

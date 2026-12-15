@@ -7,7 +7,9 @@ describes its columns.
 """
 
 import collections
+import gzip
 import hashlib
+import io
 import json
 import pathlib
 
@@ -65,11 +67,21 @@ _CAPSULE_TABLE_COLUMNS = {
     "files_streamed": "Files whose content was streamed (DANDI.FILE_CONTENT_STREAMED).",
     "files_missing_content": "Files that could not be streamed (DANDI.FILE_CONTENT_MISSING).",
     "files_with_issues": "Files with at least one CRITICAL, ERROR or WARNING result.",
-    "results_sha256": "SHA-256 of the results, `derivatives/validation.jsonl`.",
-    "results_gzipped": "Whether the capsule also holds its results gzipped, as `derivatives/validation.jsonl.gz`.",
+    "results_sha256": (
+        "SHA-256 of the results, `derivatives/validation.jsonl`, "
+        "or of what `derivatives/validation.jsonl.gz` unpacks to when the capsule holds that alone."
+    ),
+    "results_gzipped": (
+        "Whether the capsule holds its results gzipped, as `derivatives/validation.jsonl.gz`, "
+        "beside `derivatives/validation.jsonl` or alone."
+    ),
 }
 _RESULTS_GZIPPED_LEVELS = {
     "true": "The capsule holds `derivatives/validation.jsonl.gz`, which unpacks to `derivatives/validation.jsonl`.",
+    "only": (
+        "The capsule holds `derivatives/validation.jsonl.gz` alone, as `derivatives/validation.jsonl` would exceed "
+        "GitHub's 100 MiB limit for a file, which capsules formed by version 0.17.0 on allow for."
+    ),
     "false": "The capsule holds `derivatives/validation.jsonl` only, as capsules formed before version 0.14.0 do.",
 }
 
@@ -90,13 +102,25 @@ def _read_json(file_path: pathlib.Path, /) -> dict:
         return {}
 
 
-def _count_results(results_file: pathlib.Path, /) -> dict[str, int]:
-    if not results_file.exists():
+def _open_results(derivatives_directory: pathlib.Path, /) -> io.BufferedIOBase | None:
+    results_file = derivatives_directory / _RESULTS
+    if results_file.exists():
+        return results_file.open("rb")
+    # Results over GitHub's limit for a file are kept gzipped only.
+    gzipped_results_file = derivatives_directory / _GZIPPED_RESULTS
+    if gzipped_results_file.exists():
+        return gzip.open(gzipped_results_file, "rb")
+    return None
+
+
+def _count_results(derivatives_directory: pathlib.Path, /) -> dict[str, int]:
+    stream = _open_results(derivatives_directory)
+    if stream is None:
         return {}
     severities: collections.Counter[str] = collections.Counter()
     issue_ids: collections.Counter[str] = collections.Counter()
     files_with_issues = set()
-    with results_file.open() as stream:
+    with stream:
         for line in stream:
             if not line.strip():
                 continue
@@ -117,13 +141,14 @@ def _count_results(results_file: pathlib.Path, /) -> dict[str, int]:
 
 
 def _describe_results(derivatives_directory: pathlib.Path, /) -> dict[str, str]:
-    results_file = derivatives_directory / _RESULTS
-    if not results_file.exists():
+    stream = _open_results(derivatives_directory)
+    if stream is None:
         return {}
-    with results_file.open("rb") as stream:
+    with stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     gzipped = (derivatives_directory / _GZIPPED_RESULTS).exists()
-    return {"results_sha256": digest, "results_gzipped": "true" if gzipped else "false"}
+    plain = (derivatives_directory / _RESULTS).exists()
+    return {"results_sha256": digest, "results_gzipped": ("true" if plain else "only") if gzipped else "false"}
 
 
 def _claimed_by(capsule_directory: pathlib.Path, /) -> str:
@@ -137,7 +162,9 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
 
     The counts of results are read from ``derivatives/validation.jsonl``, which a reader can check
     against the row's SHA-256 of it, and the row says whether its gzipped copy,
-    ``derivatives/validation.jsonl.gz``, is there too.
+    ``derivatives/validation.jsonl.gz``, is there too. Results over GitHub's 100 MiB limit for a
+    file are kept gzipped only, which the row gives as ``only``, and are then read, and their
+    SHA-256 taken, from what the gzipped copy unpacks to.
 
     Parameters
     ----------
@@ -163,7 +190,7 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
     if duct_summary.get("wall_clock_time") is not None:
         row["wall_clock_seconds"] = round(float(duct_summary["wall_clock_time"]), 1)
     row["peak_rss_bytes"] = duct_summary.get("peak_rss", "")
-    row.update(_count_results(capsule_directory / DERIVATIVES / _RESULTS))
+    row.update(_count_results(capsule_directory / DERIVATIVES))
     row.update(_describe_results(capsule_directory / DERIVATIVES))
     return row
 
