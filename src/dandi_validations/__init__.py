@@ -12,7 +12,8 @@ The command line is the interface (``dandi-validations --help``). The names belo
 functions behind its commands, with what this repository's workflows, scripts and tests use of
 them. Every other name is private to its module, whose ``__all__`` lists what it shares.
 
-- ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does.
+- ``run_job`` validates a Dandiset in a clone of its repository, as its Validate workflow does, and
+  ``memory_cap`` caps the memory of its run.
 - ``prepare_capsule`` and ``capsule_status`` form and read capsules.
 - ``list_dandisets``, ``check_dandiset_ids``, ``dandisets_on_weekday``, ``ensure_repositories``,
   ``find_changes``, ``dispatch_validations``, ``collect_capsules`` and ``check_submodules`` select
@@ -43,6 +44,7 @@ from ._manifest import (
     parse_assets_jsonld,
     source_digest,
 )
+from ._memory import MemoryCapError, memory_cap
 from ._pipeline import Pipeline, load_pipeline
 from ._registry import resolve_digest
 from ._repositories import (
@@ -76,6 +78,7 @@ __all__ = [
     "ManifestFile",
     "ManifestNotFoundError",
     "ManifestVersion",
+    "MemoryCapError",
     "Pipeline",
     "PrepareResult",
     "VersionCodeError",
@@ -98,6 +101,7 @@ __all__ = [
     "list_dandisets",
     "load_pipeline",
     "locate_dandiset_yaml",
+    "memory_cap",
     "parse_assets_jsonld",
     "parse_version_code",
     "prepare_capsule",

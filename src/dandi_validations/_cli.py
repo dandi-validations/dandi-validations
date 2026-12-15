@@ -21,6 +21,7 @@ from ._globals import (
     ORGANIZATION,
 )
 from ._manifest import ManifestNotFoundError
+from ._memory import MemoryCapError
 from ._repositories import (
     CHANGES_TO_VALIDATE,
     DEFAULT_REMOTE_URL_TEMPLATE,
@@ -199,6 +200,17 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Only form and claim the capsule. Do not run it.",
     )
+    run_parser.add_argument(
+        "--reserve",
+        dest="memory_reserve_gib",
+        metavar="GIB",
+        type=float,
+        default=0,
+        help=(
+            "Cap the run's memory at the machine's less this many GiB, kept for the runner, so that a run "
+            "that needs more is recorded as failed (needs cgroup v2 and sudo without a password)."
+        ),
+    )
 
     prepare_parser = commands.add_parser("prepare", help="Only form the job capsule, without git.")
     prepare_parser.set_defaults(handler=_prepare)
@@ -311,6 +323,7 @@ def _run(arguments: argparse.Namespace, /) -> int:
         time_limit_minutes=arguments.time_limit_minutes,
         manifest_directory=arguments.manifest_directory,
         claim_only=arguments.claim_only,
+        memory_reserve_gib=arguments.memory_reserve_gib,
     )
 
 
@@ -421,7 +434,13 @@ def main(argv: list[str] | None = None, /) -> int:
     logging.basicConfig(level=arguments.verbosity.upper(), format="%(levelname)s %(name)s: %(message)s")
     try:
         exit_code: int = arguments.handler(arguments)
-    except (DandisetListingError, InvalidDandisetError, ManifestNotFoundError, VersionCodeError) as error:
+    except (
+        DandisetListingError,
+        InvalidDandisetError,
+        ManifestNotFoundError,
+        MemoryCapError,
+        VersionCodeError,
+    ) as error:
         # What a caller got wrong, or what the archive does not have or cannot say, is said in one line.
         print(f"error: {error}", file=sys.stderr)
         return 1

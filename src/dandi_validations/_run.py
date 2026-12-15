@@ -1,5 +1,6 @@
 """Run one validation job in a Dandiset repository, by forming, executing, recording and pushing its capsule."""
 
+import contextlib
 import datetime
 import json
 import logging
@@ -38,6 +39,7 @@ from ._capsule import (
 )
 from ._git import ensure_annex, pull, push, push_annex, repository_root, run
 from ._globals import DEFAULT_BRANCH, DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY
+from ._memory import GIB, MemoryCapError, MemoryUsage, check_memory_cap, machine_memory_bytes, memory_cap
 
 __all__ = [
     "commit_and_publish",
@@ -70,7 +72,22 @@ def _github_context() -> dict:
     return context
 
 
-def _execute(*, capsule: Capsule, time_limit_minutes: float, log_file_path: pathlib.Path) -> int:
+def _memory_limit_bytes(reserve_gib: float, /) -> int:
+    limit_bytes = machine_memory_bytes() - int(reserve_gib * GIB)
+    if limit_bytes <= 0:
+        message = f"This machine has no more than the {reserve_gib:g} GiB of memory to keep for the runner."
+        raise MemoryCapError(message)
+    check_memory_cap()
+    return limit_bytes
+
+
+def _execute(
+    *,
+    capsule: Capsule,
+    time_limit_minutes: float,
+    log_file_path: pathlib.Path,
+    memory_limit_bytes: int | None,
+) -> tuple[int, MemoryUsage | None]:
     command = ["bash", str(capsule.submit_script_path)]
     if time_limit_minutes > 0:
         # With --foreground, timeout signals only submit.sh, whose trap stops the run's own process
@@ -85,22 +102,33 @@ def _execute(*, capsule: Capsule, time_limit_minutes: float, log_file_path: path
             *command,
         ]
     log_file_path.parent.mkdir(parents=True, exist_ok=True)
-    with (
-        log_file_path.open("w") as log_file,
-        subprocess.Popen(
-            command,
+    with contextlib.ExitStack() as stack:
+        cap = stack.enter_context(memory_cap(memory_limit_bytes)) if memory_limit_bytes else None
+        log_file = stack.enter_context(log_file_path.open("w"))
+
+        def log(line: str, /) -> None:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+            log_file.write(line)
+
+        with subprocess.Popen(
+            cap.command(command) if cap else command,
             cwd=capsule.path,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
-        ) as process,
-    ):
-        for line in process.stdout or ():
-            sys.stdout.write(line)
-            sys.stdout.flush()
-            log_file.write(line)
-        return process.wait()
+        ) as process:
+            for line in process.stdout or ():
+                log(line)
+            exit_code = process.wait()
+        usage = cap.usage() if cap else None
+        if usage and usage["oom_kills"] and memory_limit_bytes:
+            log(
+                f"The run needed more than the {memory_limit_bytes / GIB:.1f} GiB of memory it may hold, "
+                f"so the kernel stopped {usage['oom_kills']} of its processes.\n",
+            )
+    return exit_code, usage
 
 
 def run_job(
@@ -115,6 +143,7 @@ def run_job(
     time_limit_minutes: float = 0,
     manifest_directory: pathlib.Path | None = None,
     claim_only: bool = False,
+    memory_reserve_gib: float = 0,
     now: datetime.datetime | None = None,
 ) -> int:
     """
@@ -156,6 +185,14 @@ def run_job(
         its ``dandiset.yaml`` by its ``file://`` URL, so the image must see the directory.
     claim_only : bool, default=False
         Whether to only form and claim the capsule, without running it.
+    memory_reserve_gib : float, default=0
+        Cap the run's memory at the machine's less this many GiB, which stay free for the process
+        that records the run and for the runner, so that a run that needs more is stopped and
+        recorded as failed rather than taking the machine down (0 for no cap). The cap needs
+        cgroup v2 and ``sudo`` without a password, as a GitHub-hosted runner has, and the run's
+        ``logs/run.json`` records it with the most memory charged to the run and how many of its
+        processes the kernel stopped. ``MemoryCapError`` is raised before the capsule is claimed
+        when the machine cannot cap it.
     now : datetime.datetime or None, default=None
         When the run is formed, if not now.
 
@@ -196,6 +233,9 @@ def run_job(
         _log.info("%s", up_to_date_reason(capsule))
         return 0
 
+    # A machine that cannot cap the run's memory stops the job before it claims the capsule.
+    memory_limit_bytes = _memory_limit_bytes(memory_reserve_gib) if memory_reserve_gib > 0 and not claim_only else None
+
     write_capsule(plan=plan, now=now)
     annex_manifest(capsule=capsule, url=plan.assets_jsonld.url)
     _log.info("Formed %s for %d assets.", capsule.name, plan.number_of_assets)
@@ -214,10 +254,11 @@ def run_job(
         return 0
 
     started_at = datetime.datetime.now(tz=datetime.UTC)
-    exit_code = _execute(
+    exit_code, memory_usage = _execute(
         capsule=capsule,
         time_limit_minutes=time_limit_minutes,
         log_file_path=capsule.logs_directory / "submit.log",
+        memory_limit_bytes=memory_limit_bytes,
     )
     finished_at = datetime.datetime.now(tz=datetime.UTC)
 
@@ -229,6 +270,8 @@ def run_job(
         "host": {"python": platform.python_version(), "platform": platform.platform()},
         "github_actions": _github_context(),
     }
+    if memory_usage is not None:
+        run_record["memory"] = memory_usage
     (capsule.logs_directory / RUN_RECORD).write_text(json.dumps(run_record, indent=2) + "\n")
     register_image_url(
         capsule=capsule,

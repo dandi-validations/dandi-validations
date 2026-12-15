@@ -127,7 +127,11 @@ On the runner of `https://github.com/dandi-validations/{dandiset_id}` (its **Val
 1. **Forms the capsule.** It reads the Dandiset's manifest from the archive's S3 bucket (`dandisets/{id}/draft/assets.jsonld`), noting its S3 version, and notes the S3 version of the `dandiset.yaml` beside it. It checks the capsule's branch (the pinned image's tag and this code's version) out at the capsule's path as a worktree, or starts it as a new DataLad dataset. Unless the capsule's latest run already succeeded on the same inputs, it writes the capsule's `code/`: the parameters, `run.sh` with its Python steps in `run_steps.py`, and `submit.sh`. It writes the manifest to `sourcedata/` as it was downloaded, and annexes it. It also resolves the image's digest on GHCR and writes the capsule's `dataset_description.json` with its provenance. The inputs are the Dandiset version, the image's version code, the parameters and a digest of each asset's path, size and SHA-256.
 2. **Claims it.** It commits the capsule to its branch and pushes the branch, then pins `main`'s submodule to it and pushes `main`. A run that never reports back therefore reads as *stalled*.
    The `git-annex` branch, which records where the manifest downloads from, is pushed too.
-3. **Runs `code/submit.sh`** inside the capsule's dataset. The script:
+3. **Runs `code/submit.sh`** inside the capsule's dataset.
+   The Validate workflow runs it in a cgroup that caps its memory, without swap, at the runner's less 2 GiB (`--reserve 2`).
+   A run that needs more is stopped by the kernel and recorded as *failed*, with its logs, rather than taking the runner down with it, which left it *stalled*.
+   `logs/run.json` records the cap, the most memory charged to the run at once (page cache included), and how many of its processes the kernel stopped.
+   The script:
    - pulls the `dandi-validation` SIF from GHCR
    - registers it with `datalad containers-add` (`apptainer exec --cleanenv {img} {cmd}`)
    - refuses to go on unless the image's installed validators make up the expected version code
@@ -146,7 +150,7 @@ On the runner of `https://github.com/dandi-validations/{dandiset_id}` (its **Val
    The `git-annex` branch, which now also records the URLs of the files the run minted and of the image's release, is pushed too.
 
 `dandi validate` exits 1 whenever it reports an error, which is still a completed validation: it writes `--output` only once every file has been validated, so that file is what marks success.
-A run that fails or hits the time limit keeps its logs and leaves no `derivatives/`, which marks the capsule *failed*.
+A run that fails, runs out of memory or hits the time limit keeps its logs and leaves no `derivatives/`, which marks the capsule *failed*.
 
 ## The image
 

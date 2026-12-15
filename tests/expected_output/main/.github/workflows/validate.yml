@@ -55,4 +55,5 @@ jobs:
             --push origin \
             --branch main \
             --timeout 330 \
+            --reserve 2 \
             ${FORCE:+"$FORCE"}
