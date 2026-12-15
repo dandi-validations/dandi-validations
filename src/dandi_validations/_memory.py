@@ -8,11 +8,13 @@ import pathlib
 import secrets
 import subprocess
 import time
+import typing
 
 __all__ = [
     "GIB",
     "MemoryCap",
     "MemoryCapError",
+    "MemoryUsage",
     "check_memory_cap",
     "machine_memory_bytes",
     "memory_cap",
@@ -29,6 +31,14 @@ _ENTER_GROUP = 'echo "$$" | sudo -n tee "$0" > /dev/null && exec "$@"'
 
 class MemoryCapError(RuntimeError):
     """Signal that a run's memory cannot be capped on this machine."""
+
+
+class MemoryUsage(typing.TypedDict):
+    """What the processes started in a memory cap used, as a run's ``logs/run.json`` records it."""
+
+    limit_bytes: int
+    peak_bytes: int | None
+    oom_kills: int
 
 
 def machine_memory_bytes() -> int:
@@ -109,13 +119,13 @@ class MemoryCap:
         """
         return ["sh", "-c", _ENTER_GROUP, str(self.directory / "cgroup.procs"), *command]
 
-    def usage(self) -> dict[str, int | None]:
+    def usage(self) -> MemoryUsage:
         """
         Read what the processes started in the group used, so far.
 
         Returns
         -------
-        dict[str, int or None]
+        MemoryUsage
             ``limit_bytes``, the cap; ``peak_bytes``, the most memory charged to the group at once,
             page cache included, or None where the kernel does not keep it (before Linux 5.19); and
             ``oom_kills``, how many of its processes the kernel stopped for want of memory.
@@ -127,7 +137,7 @@ class MemoryCap:
             events[name] = int(count)
         peak_file = self.directory / "memory.peak"
         peak = int(peak_file.read_text()) if peak_file.exists() else None
-        return {"limit_bytes": self.limit_bytes, "peak_bytes": peak, "oom_kills": events.get("oom_kill", 0)}
+        return MemoryUsage(limit_bytes=self.limit_bytes, peak_bytes=peak, oom_kills=events.get("oom_kill", 0))
 
 
 @contextlib.contextmanager

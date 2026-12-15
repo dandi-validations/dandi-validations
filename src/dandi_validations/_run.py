@@ -39,7 +39,7 @@ from ._capsule import (
 )
 from ._git import ensure_annex, pull, push, push_annex, repository_root, run
 from ._globals import DEFAULT_BRANCH, DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY
-from ._memory import GIB, MemoryCapError, check_memory_cap, machine_memory_bytes, memory_cap
+from ._memory import GIB, MemoryCapError, MemoryUsage, check_memory_cap, machine_memory_bytes, memory_cap
 
 __all__ = [
     "commit_and_publish",
@@ -87,7 +87,7 @@ def _execute(
     time_limit_minutes: float,
     log_file_path: pathlib.Path,
     memory_limit_bytes: int | None,
-) -> tuple[int, dict | None]:
+) -> tuple[int, MemoryUsage | None]:
     command = ["bash", str(capsule.submit_script_path)]
     if time_limit_minutes > 0:
         # With --foreground, timeout signals only submit.sh, whose trap stops the run's own process
