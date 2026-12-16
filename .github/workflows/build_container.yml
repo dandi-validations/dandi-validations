@@ -105,7 +105,7 @@ jobs:
 
       - name: Build
         if: steps.existing.outputs.exists == 'false'
-        run: docker build --tag "${{ steps.code.outputs.image }}:${{ steps.code.outputs.code }}" containers/dandi-validation
+        run: bash scripts/build_image.sh "${{ steps.code.outputs.image }}:${{ steps.code.outputs.code }}"
 
       - name: Check the image's own version code
         if: steps.existing.outputs.exists == 'false'
