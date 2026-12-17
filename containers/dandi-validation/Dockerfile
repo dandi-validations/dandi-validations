@@ -11,7 +11,7 @@
 # The environment lives at the same path in both stages, since conda environments are not
 # relocatable.
 
-FROM ghcr.io/prefix-dev/pixi:0.86.0-noble@sha256:6cfb5a02a0574a627495fd4b31e639342f8888d4fd54430072e09307c10f8a50 AS build
+FROM ghcr.io/prefix-dev/pixi:0.87.0-noble@sha256:956c5b3640095935cec2f98e61decd53d2609dadda284e02b8d298e4ab53d4ab AS build
 
 # Fetching the PyPI packages pinned to git commits needs git. pixi installs the conda packages,
 # the locked git among them, before the PyPI ones, so the environment's own git does it: no
