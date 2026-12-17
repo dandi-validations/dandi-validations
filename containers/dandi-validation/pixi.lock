@@ -2,7 +2,7 @@ version: 7
 platforms:
 - name: linux-64
   virtual-packages:
-  - __unix=0
+  - __unix=0=0
   - __linux=4.18
   - __glibc=2.28
   - __archspec=0=x86_64
@@ -57,7 +57,6 @@ environments:
       - pypi: git+https://github.com/datalad/datalad-fuse?rev=e480cd8d521b3576f4e3c9bfb35be526435aa61e#e480cd8d521b3576f4e3c9bfb35be526435aa61e
       - pypi: https://files.pythonhosted.org/packages/00/fa/e316e47fb3b5003f14544aa7dfc3aaccc9c05bcffb22b58ac82e01b2aca0/fscacher-0.5.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/02/36/ecc85bc96c273dc8a11273ed4782272975e6338d4a3e9228621175edf0e3/jaraco_functools-4.6.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/02/97/c6db59c49643f10bf1d9185a23263be78e54205d881a6004c898573624fa/hdmf-6.2.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/05/18/38963ed164a09e2de52f2f8308937254bb7c1ec42ef6a9873d793c62f1bd/pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
@@ -159,6 +158,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ed/74/08e6c1faf26ee2732023a3828787ba535557122774f4a386b1f715cbd8e0/propcache-0.5.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/ed/c9/d7977eaacb9df673210491da99e6a247e93df98c715fc43fd136ce1d3d33/arrow-1.4.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/ed/e0/97a5f92b3d15e8ae35ebea27e0beaef058adacbdf7cca5a86ecbfe20cd69/hdmf-6.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/ef/82/7a9d0550484a62c6da82858ee9419f3dd1ccc9aa1c26a1e43da3ecd20b0d/natsort-8.4.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f1/1d/0a6be99b69bb448448403a45a241aff0dca751832ae54f027ed940d2eb52/jinxed-2.1.0-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/f2/58/bc8954bda5fcda97bd7c19be11b85f91973d67a706ed4a3aec33e7de22db/jaraco_context-6.1.2-py3-none-any.whl
@@ -883,35 +883,6 @@ packages:
   - pytest-cov ; extra == 'cover'
   - pytest-enabler>=3.4 ; extra == 'enabler'
   - pytest-mypy>=1.0.1 ; platform_python_implementation != 'PyPy' and extra == 'type'
-  requires_python: '>=3.10'
-- pypi: https://files.pythonhosted.org/packages/02/97/c6db59c49643f10bf1d9185a23263be78e54205d881a6004c898573624fa/hdmf-6.2.0-py3-none-any.whl
-  name: hdmf
-  version: 6.2.0
-  sha256: 303e5c066a175448b3176b3377389e5d16bb4c5fc753f2dca540d6bd7b118b7c
-  requires_dist:
-  - h5py>=3.6.0
-  - jsonschema>=3.2.0
-  - numpy>=1.22.0
-  - pandas>=1.4.0
-  - ruamel-yaml>=0.16
-  - hdmf-zarr>=0.12.0 ; extra == 'all'
-  - linkml-runtime>=1.5.5 ; extra == 'all'
-  - numcodecs<0.16.0 ; extra == 'all'
-  - oaklib>=0.5.12 ; extra == 'all'
-  - pyyaml>=6.0.1 ; extra == 'all'
-  - schemasheets>=0.4.0rc1 ; extra == 'all'
-  - scipy>=1.7.2 ; extra == 'all'
-  - tqdm>=4.41.0 ; extra == 'all'
-  - zarr>=2.12.0,<3 ; extra == 'all'
-  - scipy>=1.7.2 ; extra == 'sparse'
-  - linkml-runtime>=1.5.5 ; extra == 'termset'
-  - oaklib>=0.5.12 ; extra == 'termset'
-  - pyyaml>=6.0.1 ; extra == 'termset'
-  - schemasheets>=0.4.0rc1 ; extra == 'termset'
-  - tqdm>=4.41.0 ; extra == 'tqdm'
-  - hdmf-zarr>=0.12.0 ; extra == 'zarr'
-  - numcodecs<0.16.0 ; extra == 'zarr'
-  - zarr>=2.12.0,<3 ; extra == 'zarr'
   requires_python: '>=3.10'
 - pypi: https://files.pythonhosted.org/packages/05/18/38963ed164a09e2de52f2f8308937254bb7c1ec42ef6a9873d793c62f1bd/pycryptodomex-3.24.2-cp37-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
   name: pycryptodomex
@@ -2054,6 +2025,33 @@ packages:
   - pytz==2025.2 ; extra == 'test'
   - simplejson==3.* ; extra == 'test'
   requires_python: '>=3.8'
+- pypi: https://files.pythonhosted.org/packages/ed/e0/97a5f92b3d15e8ae35ebea27e0beaef058adacbdf7cca5a86ecbfe20cd69/hdmf-6.3.0-py3-none-any.whl
+  name: hdmf
+  version: 6.3.0
+  sha256: cddb9f72c6ef46cf0b5622033092229dd69c8931f8471ea58f3314ecccd788be
+  requires_dist:
+  - h5py>=3.6.0
+  - jsonschema>=3.2.0
+  - numpy>=1.22.0
+  - pandas>=1.4.0
+  - ruamel-yaml>=0.16
+  - hdmf-zarr>=0.14.0 ; python_full_version >= '3.12' and extra == 'all'
+  - linkml-runtime>=1.5.5 ; extra == 'all'
+  - oaklib>=0.5.12 ; extra == 'all'
+  - pyyaml>=6.0.1 ; extra == 'all'
+  - schemasheets>=0.4.0rc1 ; extra == 'all'
+  - scipy>=1.7.2 ; extra == 'all'
+  - tqdm>=4.41.0 ; extra == 'all'
+  - zarr>=3.4.0 ; python_full_version >= '3.12' and extra == 'all'
+  - scipy>=1.7.2 ; extra == 'sparse'
+  - linkml-runtime>=1.5.5 ; extra == 'termset'
+  - oaklib>=0.5.12 ; extra == 'termset'
+  - pyyaml>=6.0.1 ; extra == 'termset'
+  - schemasheets>=0.4.0rc1 ; extra == 'termset'
+  - tqdm>=4.41.0 ; extra == 'tqdm'
+  - hdmf-zarr>=0.14.0 ; python_full_version >= '3.12' and extra == 'zarr'
+  - zarr>=3.4.0 ; python_full_version >= '3.12' and extra == 'zarr'
+  requires_python: '>=3.10'
 - pypi: https://files.pythonhosted.org/packages/ef/82/7a9d0550484a62c6da82858ee9419f3dd1ccc9aa1c26a1e43da3ecd20b0d/natsort-8.4.0-py3-none-any.whl
   name: natsort
   version: 8.4.0
