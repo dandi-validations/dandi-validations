@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # The dandi-validation image, following the convention of dandi/dandi-archive#2987:
 #
 # - Its environment is pixi.lock, resolved from pixi.toml. The lock pins the six validator

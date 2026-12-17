@@ -44,7 +44,7 @@ export DANDI_VALIDATIONS_IMAGE_CACHE="${WORK_DIRECTORY}/images"
 mkdir -p "$DANDI_VALIDATIONS_IMAGE_CACHE"
 SIF="${DANDI_VALIDATIONS_IMAGE_CACHE}/${NAME}_${CODE}.sif"
 if [ ! -s "$SIF" ]; then
-    docker build --tag "${IMAGE}:${CODE}" "$CONTAINER_DIRECTORY"
+    bash "${REPOSITORY_ROOT}/scripts/build_image.sh" "${IMAGE}:${CODE}"
     apptainer build --force "$SIF" "docker-daemon://${IMAGE}:${CODE}"
 fi
 # The pinned image need not be published yet. The tests give every image's digest a fixed stand-in.
