@@ -49,7 +49,7 @@ if [ ! -s "$SIF" ]; then
 fi
 # The pinned image need not be published yet. The tests give every image's digest a fixed stand-in.
 
-# The frozen image is published, so it is pulled as jobs pull it (see templates/submit.sh).
+# The frozen image is published, so it is pulled as it was published, the same SIF as its release.
 FROZEN_CODE="$(cd "$REPOSITORY_ROOT" && python -c 'from tests.conftest import EXAMPLE_VERSION_CODE; print(EXAMPLE_VERSION_CODE)')"
 FROZEN_SIF="${DANDI_VALIDATIONS_IMAGE_CACHE}/${NAME}_${FROZEN_CODE}.sif"
 if [ ! -s "$FROZEN_SIF" ]; then

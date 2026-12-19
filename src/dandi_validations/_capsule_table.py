@@ -13,15 +13,14 @@ import io
 import json
 import pathlib
 
+import generic_stamped_capsule
+
 from ._capsule import (
-    CAPSULE_STATUSES,
     CODE,
     DERIVATIVES,
     LOGS,
     RUN_RECORD,
     SUBMITTED_MARKER_PREFIX,
-    CapsuleStatus,
-    capsule_status,
     read_provenance,
 )
 
@@ -31,14 +30,15 @@ __all__ = [
     "capsule_table_sidecar_bytes",
 ]
 
-_STATUS_LEVELS: dict[CapsuleStatus, str] = {
+_STATUS_LEVELS: dict[generic_stamped_capsule.CapsuleStatus, str] = {
     "pending": "A code directory exists, but the capsule has not been submitted.",
     "stalled": "A submitted marker exists, but nothing has been logged since.",
     "failed": "Logs exist without results: the run failed, or is still in progress.",
     "successful": "A derivatives directory exists: the validation completed.",
     "unknown": "Nothing that would place the capsule in the lifecycle was observed.",
 }
-_STATUS_LIST = f"{', '.join(CAPSULE_STATUSES[:-1])} or {CAPSULE_STATUSES[-1]}"
+_STATUSES = generic_stamped_capsule.CAPSULE_STATUSES
+_STATUS_LIST = f"{', '.join(_STATUSES[:-1])} or {_STATUSES[-1]}"
 
 _CAPSULE_TABLE_COLUMNS = {
     "dandiset_id": "The six-digit Dandiset that was validated.",
@@ -184,7 +184,7 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
     row: dict[str, object] = dict.fromkeys(_CAPSULE_TABLE_COLUMNS, "")
     row.update({key: provenance[key] for key in _CAPSULE_TABLE_COLUMNS if key in provenance})
     row["capsule"] = capsule_directory.name
-    row["status"] = capsule_status(capsule_directory)
+    row["status"] = generic_stamped_capsule.capsule_status(capsule_directory)
     row["claimed_by"] = _claimed_by(capsule_directory)
     row["run_exit_code"] = run.get("exit_code", "")
     if duct_summary.get("wall_clock_time") is not None:
@@ -233,6 +233,6 @@ def capsule_table_sidecar_bytes() -> bytes:
     sidecar: dict[str, dict] = {
         column: {"Description": description} for column, description in _CAPSULE_TABLE_COLUMNS.items()
     }
-    sidecar["status"]["Levels"] = {status: _STATUS_LEVELS[status] for status in CAPSULE_STATUSES}
+    sidecar["status"]["Levels"] = {status: _STATUS_LEVELS[status] for status in _STATUSES}
     sidecar["results_gzipped"]["Levels"] = _RESULTS_GZIPPED_LEVELS
     return (json.dumps(sidecar, indent=2) + "\n").encode("utf-8")

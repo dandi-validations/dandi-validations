@@ -8,10 +8,10 @@ import os
 import pathlib
 import sys
 
-from ._capsule import prepare_capsule
+import generic_stamped_capsule
+
 from ._check import check_submodules
 from ._collect import collect_capsules
-from ._git import repository_root
 from ._globals import (
     ALL_DANDISETS,
     DANDISET_ID_RE,
@@ -21,7 +21,6 @@ from ._globals import (
     ORGANIZATION,
 )
 from ._manifest import ManifestNotFoundError
-from ._memory import MemoryCapError
 from ._repositories import (
     CHANGES_TO_VALIDATE,
     DEFAULT_REMOTE_URL_TEMPLATE,
@@ -192,7 +191,14 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="manifest_directory",
         type=pathlib.Path,
         default=None,
-        help="A directory to read assets.jsonld and dandiset.yaml from, instead of the archive's S3 bucket.",
+        help="A directory to read assets.jsonld from, instead of the archive's S3 bucket.",
+    )
+    run_parser.add_argument(
+        "--dandiset-yaml",
+        dest="dandiset_yaml_url",
+        metavar="URL",
+        default=None,
+        help="Where to download the Dandiset's dandiset.yaml, instead of the S3 version it has now.",
     )
     run_parser.add_argument(
         "--claim",
@@ -211,10 +217,6 @@ def _build_parser() -> argparse.ArgumentParser:
             "that needs more is recorded as failed (needs cgroup v2 and sudo without a password)."
         ),
     )
-
-    prepare_parser = commands.add_parser("prepare", help="Only form the job capsule, without git.")
-    prepare_parser.set_defaults(handler=_prepare)
-    _add_capsule_arguments(prepare_parser)
 
     list_parser = commands.add_parser("list-dandisets", help="List the Dandisets to validate.")
     list_parser.set_defaults(handler=_list_dandisets)
@@ -322,23 +324,10 @@ def _run(arguments: argparse.Namespace, /) -> int:
         main_branch=arguments.main_branch,
         time_limit_minutes=arguments.time_limit_minutes,
         manifest_directory=arguments.manifest_directory,
+        dandiset_yaml_url=arguments.dandiset_yaml_url,
         claim_only=arguments.claim_only,
         memory_reserve_gib=arguments.memory_reserve_gib,
     )
-
-
-def _prepare(arguments: argparse.Namespace, /) -> int:
-    result = prepare_capsule(
-        repository_root=repository_root(arguments.path),
-        dandiset_id=arguments.dandiset_id,
-        dandiset_version=arguments.dandiset_version,
-        params_key=arguments.params_key,
-        force=arguments.force,
-    )
-    print(result.reason)
-    if result.capsule is not None:
-        print(result.capsule.path)
-    return 0
 
 
 def _list_dandisets(arguments: argparse.Namespace, /) -> int:
@@ -438,7 +427,7 @@ def main(argv: list[str] | None = None, /) -> int:
         DandisetListingError,
         InvalidDandisetError,
         ManifestNotFoundError,
-        MemoryCapError,
+        generic_stamped_capsule.MemoryCapError,
         VersionCodeError,
     ) as error:
         # What a caller got wrong, or what the archive does not have or cannot say, is said in one line.

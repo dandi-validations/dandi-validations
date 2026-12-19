@@ -6,7 +6,9 @@ import pathlib
 
 import pytest
 
-from dandi_validations import Capsule, capsule_row, load_pipeline, prepare_capsule, write_records
+from dandi_validations import Capsule, capsule_row, load_pipeline, write_records
+
+from .conftest import claim_capsule
 
 
 def _read_table(table: pathlib.Path, /) -> list[dict[str, str]]:
@@ -15,12 +17,7 @@ def _read_table(table: pathlib.Path, /) -> list[dict[str, str]]:
 
 
 def _successful_capsule(*, root: pathlib.Path, assets_jsonld: bytes, dandiset_yaml_url: str) -> Capsule:
-    capsule = prepare_capsule(
-        repository_root=root,
-        dandiset_id="000123",
-        assets_jsonld=assets_jsonld,
-        dandiset_yaml_url=dandiset_yaml_url,
-    ).capsule
+    capsule = claim_capsule(root=root, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
     assert capsule is not None
     capsule.logs_directory.mkdir()
     (capsule.logs_directory / "run.json").write_text(json.dumps({"exit_code": 0}))

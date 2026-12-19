@@ -4,6 +4,20 @@
   "DatasetType": "study",
   "GeneratedBy": [
     {
+      "Name": "dandi+validate",
+      "Description": "dandi validate (streaming) of Dandiset 000006 (draft)",
+      "Container": {
+        "Type": "apptainer",
+        "URI": "<image cache>/dandi-validation_d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2.sif"
+      }
+    },
+    {
+      "Name": "generic-stamped-capsule",
+      "Description": "Forms the capsule, mints its sources from their URLs, and runs the operation in its image over them, streamed through datalad-fuse, with `datalad containers-run` and duct.",
+      "Version": "0.1.0",
+      "CodeURL": "https://github.com/CodyCBakerPhD/generic-stamped-capsule"
+    },
+    {
       "Name": "dandi validate",
       "Description": "DANDI CLI validation, streaming the content of annexed files through datalad-fuse adapters (https://github.com/dandi/dandi-cli/pull/1956).",
       "Version": "bec91fa43fb3a58d8bb9fa8cb51e6e70199e754e",
@@ -11,7 +25,7 @@
     },
     {
       "Name": "DANDI Validations: Container",
-      "Description": "The dandi-validation image, tagged by its validator version code, run through Apptainer with datalad containers-run.",
+      "Description": "The dandi-validation image, tagged by its validator version code.",
       "Version": "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2",
       "CodeURL": "ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2@sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "Container": {
@@ -39,6 +53,15 @@
     "version": "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2",
     "params": "859c878",
     "source_digest": "a7d134f2922a083ee8bd9eb8f3e44eeb335ef131640808f11a2e880d5337680a",
+    "image": "ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2",
+    "image_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "branch": "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0",
+    "pipeline": "dandi+validate",
+    "params_key": "default",
+    "assets": 6,
+    "codebase": "v0.1.0",
+    "codebase_version": "v0.1.0+0000000000000000000000000000000000000000",
+    "created_at": "2026-11-05T20:31:05+00:00",
     "validator_versions": {
       "dandi": "0.82.0",
       "dandischema": "0.14.0",
@@ -47,27 +70,78 @@
       "hdmf": "6.2.0",
       "bids-validator-deno": "3.0.2"
     },
-    "image": "ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2",
-    "image_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-    "branch": "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0",
     "sourcedata": {
       "path": "sourcedata",
-      "manifest": "sourcedata/assets.jsonld",
-      "manifest_url": null,
+      "manifest": "sourcedata/000006.assets.jsonld",
       "dandiset_yaml": "sourcedata/000006/dandiset.yaml",
-      "dandiset_yaml_url": "file://<tmp>/example/dandiset.yaml",
+      "dandiset_yaml_url": "https://dandiarchive.s3.amazonaws.com/dandisets/000006/draft/dandiset.yaml?versionId=UD1Ot2kW1A3j2_Wy5vSM9e4c75H6sf7g",
       "dataset": "sourcedata/000006"
     },
-    "pipeline": "dandi+validate",
-    "params_key": "default",
-    "assets": 6,
     "dandi_cli": {
       "commit": "bec91fa43fb3a58d8bb9fa8cb51e6e70199e754e",
       "code_url": "https://github.com/dandi/dandi-cli/tree/bec91fa43fb3a58d8bb9fa8cb51e6e70199e754e",
       "reference": "https://github.com/dandi/dandi-cli/pull/1956"
+    }
+  },
+  "StampedCapsule": {
+    "name": "dandi+validate",
+    "description": "dandi validate (streaming) of Dandiset 000006 (draft)",
+    "identity": "<identity of the run>",
+    "created_at": "2026-11-05T20:31:05+00:00",
+    "claim": "https://github.com/dandi-validations/000006/actions/runs/1/attempts/1",
+    "framework_version": "0.1.0",
+    "sources": [
+      {
+        "name": "000006",
+        "path": "sourcedata/000006",
+        "format": "dandi",
+        "manifest": "sourcedata/000006.assets.jsonld",
+        "manifest_url": null,
+        "manifest_sha256": "a2fcc37e8a9924ffccafe06566f7e1acb129177498e7bd77d705dfacfec33605",
+        "files_manifest": "sourcedata/000006.files.jsonl",
+        "url": "https://dandiarchive.org/dandiset/000006/draft",
+        "version": "draft",
+        "number_of_files": 7,
+        "number_of_bytes": null,
+        "number_skipped": 0,
+        "digest": "1c8b8af9c99f4103efc3a2379cff16076ba4df1568a7610a5500de158116911f"
+      }
+    ],
+    "container": {
+      "name": "dandi-validation",
+      "image": "<image cache>/dandi-validation_d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2.sif",
+      "options": [
+        "--cleanenv"
+      ],
+      "path": "code/envs/dandi-validation/image",
+      "key": "<key of the image>",
+      "sha256": "<sha256 of the image>"
     },
-    "codebase": "v0.1.0",
-    "codebase_version": "v0.1.0+0000000000000000000000000000000000000000",
-    "created_at": "2026-11-05T20:31:05+00:00"
+    "run": {
+      "command": [
+        "bash",
+        "code/validate.sh",
+        "sourcedata/000006",
+        "code/pipeline-dandi+validate_desc-default_parameters.json",
+        "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
+      ],
+      "code": [
+        "code/validate.sh",
+        "code/pipeline-dandi+validate_desc-default_parameters.json"
+      ],
+      "inputs": [
+        "code/validate.sh",
+        "code/pipeline-dandi+validate_desc-default_parameters.json",
+        "sourcedata/000006"
+      ],
+      "outputs": [
+        "derivatives"
+      ],
+      "stream": "adapter",
+      "fetch": [
+        "sourcedata/000006/dandiset.yaml"
+      ],
+      "time_limit_minutes": 60
+    }
   }
 }

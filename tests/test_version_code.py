@@ -1,6 +1,8 @@
 import ast
 import json
 import pathlib
+import subprocess
+import sys
 import tomllib
 
 import pytest
@@ -19,7 +21,9 @@ from .conftest import PACKAGE_DIRECTORY
 
 CONTAINER_DIRECTORY = pathlib.Path(__file__).parents[1] / "containers" / "dandi-validation"
 # What runs on the Python of the image, which is not the host's (see pixi.toml).
-IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions", PACKAGE_DIRECTORY / "capsule_code" / "run_steps.py"]
+IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions"]
+# The operation, which forms the image's version code there, as build_version_code does here.
+VALIDATE_SCRIPT = PACKAGE_DIRECTORY / "capsule_code" / "validate.sh"
 
 VERSIONS = {
     "dandi": "0.75.0",
@@ -181,3 +185,27 @@ def test_resolve_digest_from_ghcr(monkeypatch: pytest.MonkeyPatch) -> None:
     image, tag = image_and_tag.rsplit(":", 1)
     assert resolve_digest(image=image, tag=tag) == digest
     assert resolve_digest(image="ghcr.io/dandi-validations/no-such-image", tag="latest") is None
+
+
+@pytest.mark.ai_generated
+def test_the_operation_forms_the_version_code_as_this_code_does(tmp_path: pathlib.Path) -> None:
+    # The first Python that validate.sh hands the image's interpreter forms the code from the image's record.
+    script = VALIDATE_SCRIPT.read_text()
+    snippet = script.split("<<'EOF'\n", 1)[1].split("\nEOF\n", 1)[0]
+    record = tmp_path / "container_versions.json"
+    record.write_text(json.dumps({"validator_versions": {**VERSIONS, "dandi": "0.75.0+28.gbec91fa4"}}))
+
+    formed = subprocess.run(
+        [sys.executable, "-", str(record)],
+        input=snippet,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+    assert formed == build_version_code(VERSIONS)
+
+
+@pytest.mark.ai_generated
+def test_the_operation_is_valid_bash() -> None:
+    subprocess.run(["bash", "-n", str(VALIDATE_SCRIPT)], check=True)

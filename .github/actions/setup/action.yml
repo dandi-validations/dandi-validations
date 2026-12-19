@@ -1,8 +1,8 @@
 name: Set up DANDI Validations
 description: >-
-  Prepare a runner to execute a DANDI Validations job capsule: Apptainer, DataLad with
-  datalad-container, git-annex, con-duct (duct) and the dandi-validations orchestration code
-  from the same ref as this action.
+  Prepare a runner to execute a DANDI Validations job capsule: Apptainer, then the
+  dandi-validations orchestration code from the same ref as this action, with
+  generic-stamped-capsule, which brings DataLad with datalad-container, git-annex and con-duct (duct).
 
 inputs:
   codebase-ref:
@@ -55,6 +55,7 @@ runs:
         datalad --version
         datalad containers-list --help > /dev/null
         duct --version
+        generic-stamped-capsule --version
         dandi-validations --version
 
     - name: Configure the git identity of commits made by jobs
