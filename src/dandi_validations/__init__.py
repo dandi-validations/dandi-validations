@@ -46,7 +46,7 @@ from ._manifest import (
 )
 from ._memory import MemoryCapError, memory_cap
 from ._pipeline import Pipeline, load_pipeline
-from ._registry import resolve_digest
+from ._registry import ImageNotPublishedError, resolve_digest, wait_for_image
 from ._repositories import (
     DandisetListingError,
     GitHub,
@@ -74,6 +74,7 @@ __all__ = [
     "Capsule",
     "DandisetListingError",
     "GitHub",
+    "ImageNotPublishedError",
     "IncompleteCollectionError",
     "InvalidDandisetError",
     "ManifestFile",
@@ -119,5 +120,6 @@ __all__ = [
     "sync_repository",
     "template_placeholders",
     "versions_from_pixi_lock",
+    "wait_for_image",
     "write_records",
 ]
