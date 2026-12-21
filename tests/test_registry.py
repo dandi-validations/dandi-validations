@@ -24,7 +24,8 @@ def test_waiting_ends_once_the_image_is_published(monkeypatch: pytest.MonkeyPatc
 
 @pytest.mark.ai_generated
 def test_a_job_whose_image_is_not_published_stops_before_it_claims(
-    world: World, monkeypatch: pytest.MonkeyPatch,
+    world: World,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asked: list[str] = []
 
