@@ -145,6 +145,15 @@ def test_collect_writes_a_table_per_capsule_tag(world: World, tmp_path: pathlib.
     rows = (tag_directory / "capsules.tsv").read_text().splitlines()
     assert [row.split("\t")[0] for row in rows] == ["dandiset_id", EXAMPLE_DANDISET_ID]
 
+    # A public Dandiset without a repository here is named, and fails the command, once the table of the others is
+    # written.
+    incomplete = tmp_path / "incomplete"
+    result = _command_line("collect", "--dandisets", EXAMPLE_DANDISET_ID, "000003", "--output", str(incomplete))
+    assert result.returncode == 1
+    assert result.stdout.splitlines() == [str(incomplete / "capsules.tsv"), str(incomplete / "capsules.json")]
+    assert "/000003 cannot be cloned: " in result.stderr
+    assert len((incomplete / "capsules.tsv").read_text().splitlines()) == 2
+
 
 @pytest.mark.ai_generated
 @pytest.mark.network

@@ -33,7 +33,7 @@ from ._capsule import (
 )
 from ._capsule_table import capsule_row
 from ._check import check_submodules
-from ._collect import collect_capsules, write_records
+from ._collect import IncompleteCollectionError, collect_capsules, write_records
 from ._manifest import (
     ManifestFile,
     ManifestNotFoundError,
@@ -74,6 +74,7 @@ __all__ = [
     "Capsule",
     "DandisetListingError",
     "GitHub",
+    "IncompleteCollectionError",
     "InvalidDandisetError",
     "ManifestFile",
     "ManifestNotFoundError",

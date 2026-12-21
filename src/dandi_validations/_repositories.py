@@ -927,6 +927,9 @@ def dispatch_validations(
             outcomes[dandiset_id] = "dispatched"
         except requests.HTTPError as error:
             outcomes[dandiset_id] = _dispatch_error(github=github, dandiset_id=dandiset_id, error=error)
+        # A dropped connection or a timeout for one Dandiset must not stop the sweep.
+        except requests.RequestException as error:
+            outcomes[dandiset_id] = f"{_ERROR_OUTCOME_PREFIX}{error}"
         _log.info("%s: %s", dandiset_id, outcomes[dandiset_id])
     return outcomes
 

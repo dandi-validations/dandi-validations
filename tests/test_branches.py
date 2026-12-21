@@ -17,6 +17,7 @@ import pytest
 
 from dandi_validations import (
     Capsule,
+    IncompleteCollectionError,
     ManifestFile,
     capsule_branches,
     capsule_status,
@@ -578,9 +579,13 @@ def test_collect_reads_capsules_through_mains_submodules(world: World, tmp_path:
     _claim(runner=world.runner)
     capsule = _capsule(world.runner)
 
-    written = collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID, "999999"], output_directory=tmp_path / "records")
+    # 999999 has no repository, so the table holds the others and the collection then says so.
+    with pytest.raises(IncompleteCollectionError) as raised:
+        collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID, "999999"], output_directory=tmp_path / "records")
+    (problem,) = raised.value.problems
+    assert "/999999 cannot be cloned: " in problem
+    written = raised.value.written
     rows = (tmp_path / "records" / "capsules.tsv").read_text().splitlines()
-    # 999999 has no repository, so it is skipped with a warning.
     assert len(rows) == 2
     row = dict(zip(rows[0].split("\t"), rows[1].split("\t"), strict=True))
     assert {key: row[key] for key in ("capsule", "status", "assets")} == {
@@ -596,6 +601,28 @@ def test_collect_reads_capsules_through_mains_submodules(world: World, tmp_path:
     assert _latest(world.repository) != {}
     collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "successful")
     assert len((tmp_path / "successful" / "capsules.tsv").read_text().splitlines()) == 2
+
+
+@pytest.mark.ai_generated
+def test_a_capsule_that_cannot_be_read_does_not_stop_the_collection(
+    world: World,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _claim(runner=world.runner)
+    capsule = _capsule(world.runner)
+
+    def damaged(path: pathlib.Path, /) -> dict:
+        message = f"{path.name}: not valid JSON"
+        raise ValueError(message)
+
+    monkeypatch.setattr("dandi_validations._collect.capsule_row", damaged)
+    with pytest.raises(IncompleteCollectionError) as raised:
+        collect_capsules(dandiset_ids=[EXAMPLE_DANDISET_ID], output_directory=tmp_path / "records")
+    assert raised.value.problems == [
+        f"{REPOSITORY_URL} ({capsule.tag}) cannot be read: {capsule.name}: not valid JSON",
+    ]
+    assert len((tmp_path / "records" / "capsules.tsv").read_text().splitlines()) == 1
 
 
 @pytest.mark.ai_generated
