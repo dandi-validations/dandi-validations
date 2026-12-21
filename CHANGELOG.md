@@ -40,6 +40,7 @@
 - Fixed the image build passing its git-annex check with a broken git-annex. The check ran `git annex version | head -n 1`, whose exit status was that of `head`. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
 - Fixed the capsule path in each Dandiset repository's `dataset_description.json`. It still placed a capsule directly in `derivatives/`, where capsules were before version 0.10.0, and now says `derivatives/capsules/`. The repository template takes that directory and `derivatives/latest/` from the package, so its description, README and workflow cannot disagree after the next move. A sync writes the corrected description into each existing repository. ([#41](https://github.com/dandi-validations/dandi-validations/pull/41))
 - Fixed the errors of the GitHub API naming only the status and URL, e.g. in the outcomes of `ensure-repos` and `dispatch`. They now name the request's method and the reason GitHub gives, e.g. `403 for PATCH https://api.github.com/repos/dandi-validations/001339: Resource not accessible by personal access token` ([#52](https://github.com/dandi-validations/dandi-validations/pull/52))
+- Fixed a dropped connection or a timeout for one Dandiset ending a `dispatch` sweep with a traceback, which left the Dandisets after it undispatched. Its outcome is now an error, as an error that GitHub answers already was, and the sweep goes on to the next Dandiset, as `ensure-repos` does ([#70](https://github.com/dandi-validations/dandi-validations/pull/70))
 
 ### 🏠 Internal
 
