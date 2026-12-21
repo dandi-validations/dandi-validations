@@ -66,3 +66,4 @@
 - Raised the supported Python to 3.14, the only version that the workflows, the setup action and the linters now use. The image keeps its own Python, which `pixi.toml` pins, and the code that runs inside it is formatted, linted and tested for that version. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
 - Moved the build workflow to `oras-project/setup-oras@v2`, which runs on Node 24. ([#29](https://github.com/dandi-validations/dandi-validations/pull/29))
 - Updated bids-validator-deno from 3.0.2 to 3.1.1 in the `dandi-validation` image, whose version code is now `d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.1.1` ([#54](https://github.com/dandi-validations/dandi-validations/pull/54))
+- Updated hdmf from 6.2.0 to 6.3.0 in the `dandi-validation` image, whose version code is now `d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1` ([#68](https://github.com/dandi-validations/dandi-validations/pull/68))
