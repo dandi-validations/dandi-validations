@@ -10,7 +10,7 @@ import sys
 
 from ._capsule import prepare_capsule
 from ._check import check_submodules
-from ._collect import collect_capsules
+from ._collect import IncompleteCollectionError, collect_capsules
 from ._git import repository_root
 from ._globals import (
     ALL_DANDISETS,
@@ -394,12 +394,17 @@ def _dispatch(arguments: argparse.Namespace, /) -> int:
 
 
 def _collect(arguments: argparse.Namespace, /) -> int:
-    written = collect_capsules(
-        dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
-        output_directory=arguments.output_directory,
-        organization=arguments.organization,
-        by_capsule_tag=arguments.by_capsule_tag,
-    )
+    try:
+        written = collect_capsules(
+            dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
+            output_directory=arguments.output_directory,
+            organization=arguments.organization,
+            by_capsule_tag=arguments.by_capsule_tag,
+        )
+    except IncompleteCollectionError as error:
+        print("\n".join(str(path) for path in error.written))
+        print(error, file=sys.stderr)
+        return 1
     print("\n".join(str(path) for path in written))
     return 0
 
