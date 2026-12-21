@@ -223,6 +223,7 @@ Make one repository with its dispatch option, or Dispatch one validation, valida
 
 The **Collect records** workflow runs in [dandi-validations/dandi-validations-records](https://github.com/dandi-validations/dandi-validations-records).
 Every 6 hours, it runs this repository's `dandi-validations collect --tags`, which reads every capsule of every Dandiset repository through `main`'s submodules, wherever they are.
+It reads them with generic-stamped-capsule's `collect`, which writes the table of every capsule it could read, then names each repository or capsule that could not be cloned or read and exits 1, so the run fails.
 Each capsule tag's records go to the branch of that repository named by the tag: `capsules.tsv`, one row per Dandiset, described by `capsules.json`, and the issues counted over their results.
 Its `main` holds only the workflow and the scripts it runs.
 

@@ -1,83 +1,42 @@
 """
 Collect the capsules of every Dandiset repository into a capsule table.
 
-Each repository's main is cloned shallowly, then each capsule branch its submodules point at.
-Every capsule becomes one row of ``capsules.tsv``, which dandi-validations-records keeps.
+generic-stamped-capsule's ``collect`` clones each repository's main shallowly, then each capsule
+branch its submodules point at, and reads every capsule into one row of ``capsules.tsv``, which
+dandi-validations-records keeps. A repository or capsule it cannot clone or read is left out of the
+table, which is written all the same, and then named by ``IncompleteCollectionError``.
 """
 
-import concurrent.futures
-import logging
 import pathlib
-import subprocess
-import tempfile
 
-from ._branches import registered_submodules
+import generic_stamped_capsule
+
 from ._capsule import CAPSULE_NAME_RE, LATEST, LEGACY_LATEST
 from ._capsule_table import capsule_row, capsule_table_bytes, capsule_table_sidecar_bytes
 from ._globals import GITHUB_URL, ORGANIZATION
 
 __all__ = [
+    "IncompleteCollectionError",
     "collect_capsules",
     "write_records",
 ]
 
-_log = logging.getLogger(__name__)
+IncompleteCollectionError = generic_stamped_capsule.IncompleteCollectionError
 
 _CLONE_URL_TEMPLATE = GITHUB_URL + "/{organization}/{repository}"
 # How many repositories are read at once.
 _WORKERS = 8
 
 
-def _clone(*, url: str, destination: pathlib.Path, branch: str | None = None) -> bool:
-    command = ["git", "clone", "--quiet", "--depth", "1"]
-    if branch is not None:
-        command += ["--branch", branch, "--single-branch"]
-    result = subprocess.run([*command, url, str(destination)], capture_output=True, text=True, check=False)
-    if result.returncode != 0:
-        _log.warning("Could not clone %s%s: %s", url, f" ({branch})" if branch else "", result.stderr.strip())
-    return result.returncode == 0
+def _is_capsule(path: str, /) -> bool:
+    # latest/ holds a second submodule for a capsule that main holds too.
+    if path.startswith((f"{LATEST}/", f"{LEGACY_LATEST}/")):
+        return False
+    return CAPSULE_NAME_RE.fullmatch(pathlib.PurePosixPath(path).name) is not None
 
 
-def _submodule_branches(main: pathlib.Path, /) -> dict[str, str]:
-    settings = registered_submodules(main)
-    return {entry["path"]: entry["branch"] for entry in settings.values() if "path" in entry and "branch" in entry}
-
-
-def _collect_repository(*, dandiset_id: str, work_directory: pathlib.Path, organization: str) -> list[dict]:
-    """
-    Tabulate the capsules of one Dandiset repository.
-
-    Parameters
-    ----------
-    dandiset_id : str
-        The six-digit identifier of the Dandiset.
-    work_directory : pathlib.Path
-        Where to clone the repository.
-    organization : str
-        The organization that holds the repository.
-
-    Returns
-    -------
-    list[dict]
-        One row per capsule, or none when the repository cannot be cloned.
-
-    """
-    main = work_directory / dandiset_id
-    url = _CLONE_URL_TEMPLATE.format(organization=organization, repository=dandiset_id)
-    if not _clone(url=url, destination=main):
-        return []
-    capsules = []
-    for path, branch in sorted(_submodule_branches(main).items()):
-        destination = main / path
-        # latest/ holds a second submodule for a capsule that main holds too.
-        if path.startswith((f"{LATEST}/", f"{LEGACY_LATEST}/")) or not CAPSULE_NAME_RE.fullmatch(destination.name):
-            continue
-        if destination.exists():
-            # git leaves an empty directory for an uninitialized submodule.
-            destination.rmdir()
-        if _clone(url=url, destination=destination, branch=branch):
-            capsules.append(destination)
-    return [capsule_row(capsule) for capsule in capsules]
+def _read_capsule(capsule_directory: pathlib.Path, _location: generic_stamped_capsule.CapsuleLocation) -> dict:
+    return capsule_row(capsule_directory)
 
 
 def _write_table(*, rows: list[dict], output_directory: pathlib.Path) -> list[pathlib.Path]:
@@ -159,19 +118,24 @@ def collect_capsules(
     list[pathlib.Path]
         The files written.
 
+    Raises
+    ------
+    IncompleteCollectionError
+        When a repository or a capsule could not be cloned or read, once the table of the others is
+        written. It names each one in ``problems``, and holds the files written in ``written``.
+
     """
-    with tempfile.TemporaryDirectory(prefix="dandi-validations-collect-") as temporary_directory:
-        work_directory = pathlib.Path(temporary_directory)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=_WORKERS) as executor:
-            tables = list(
-                executor.map(
-                    lambda dandiset_id: _collect_repository(
-                        dandiset_id=dandiset_id,
-                        work_directory=work_directory,
-                        organization=organization,
-                    ),
-                    dandiset_ids,
-                ),
-            )
-    rows = [row for table in tables for row in table]
-    return write_records(rows=rows, output_directory=output_directory, by_capsule_tag=by_capsule_tag)
+    collection = generic_stamped_capsule.collect(
+        read=_read_capsule,
+        superdatasets=[
+            _CLONE_URL_TEMPLATE.format(organization=organization, repository=dandiset_id)
+            for dandiset_id in dandiset_ids
+        ],
+        include=_is_capsule,
+        # Each capsule is a branch of its Dandiset's repository, which the submodules of main point at.
+        same_repository=True,
+        workers=_WORKERS,
+    )
+    written = write_records(rows=collection.rows, output_directory=output_directory, by_capsule_tag=by_capsule_tag)
+    collection.raise_if_incomplete(written=written)
+    return written

@@ -11,7 +11,7 @@ import sys
 import generic_stamped_capsule
 
 from ._check import check_submodules
-from ._collect import collect_capsules
+from ._collect import IncompleteCollectionError, collect_capsules
 from ._globals import (
     ALL_DANDISETS,
     DANDISET_ID_RE,
@@ -287,7 +287,13 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
 
-    collect_parser = commands.add_parser("collect", help="Collect the capsules of every Dandiset repository.")
+    collect_parser = commands.add_parser(
+        "collect",
+        help=(
+            "Collect the capsules of every Dandiset repository. "
+            "What cannot be read is named once the table of the others is written, and the command then exits 1."
+        ),
+    )
     collect_parser.set_defaults(handler=_collect)
     _add_selection_arguments(parser=collect_parser, required=False)
     collect_parser.add_argument(
@@ -383,12 +389,18 @@ def _dispatch(arguments: argparse.Namespace, /) -> int:
 
 
 def _collect(arguments: argparse.Namespace, /) -> int:
-    written = collect_capsules(
-        dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
-        output_directory=arguments.output_directory,
-        organization=arguments.organization,
-        by_capsule_tag=arguments.by_capsule_tag,
-    )
+    try:
+        written = collect_capsules(
+            dandiset_ids=_dandiset_ids(arguments=arguments, from_organization=True),
+            output_directory=arguments.output_directory,
+            organization=arguments.organization,
+            by_capsule_tag=arguments.by_capsule_tag,
+        )
+    except IncompleteCollectionError as error:
+        # The table of the others is written, and the run fails on what it could not read.
+        print("\n".join(str(path) for path in error.written))
+        print(error, file=sys.stderr)
+        return 1
     print("\n".join(str(path) for path in written))
     return 0
 
