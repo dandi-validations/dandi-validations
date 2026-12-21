@@ -240,6 +240,26 @@ def test_dispatch_reports_the_refused_request(monkeypatch: pytest.MonkeyPatch) -
     }
 
 
+class _DroppingGitHub(_FakeGitHub):
+    def __init__(self, *, existing: set[str], dropped: set[str]) -> None:
+        super().__init__(existing=existing)
+        self.dropped = dropped
+
+    def dispatch_workflow(self, *, repository: str, workflow: str, ref: str, inputs: dict) -> None:
+        if repository in self.dropped:
+            message = "Connection aborted."
+            raise requests.ConnectionError(message)
+        super().dispatch_workflow(repository=repository, workflow=workflow, ref=ref, inputs=inputs)
+
+
+@pytest.mark.ai_generated
+def test_a_dropped_connection_does_not_stop_the_dispatch_sweep() -> None:
+    github = _DroppingGitHub(existing={"000001", "000002"}, dropped={"000001"})
+    outcomes = dispatch_validations(dandiset_ids=["000001", "000002"], token=FAKE_CREDENTIAL, github=github)
+    assert outcomes == {"000001": "error: Connection aborted.", "000002": "dispatched"}
+    assert [repository for repository, *_ in github.dispatched] == ["000002"]
+
+
 @pytest.mark.ai_generated
 def test_dispatch_validations() -> None:
     github = _FakeGitHub(existing={"000001"})
