@@ -92,6 +92,19 @@ class Pipeline:
         return f"{self.container_image}:{self.version_code}"
 
     @property
+    def sif_tag(self) -> str:
+        """
+        Name the image as an Apptainer SIF, in the registry and among the releases.
+
+        Returns
+        -------
+        str
+            The SIF's tag, ``sif-<version code>``.
+
+        """
+        return f"sif-{self.version_code}"
+
+    @property
     def sif_url(self) -> str:
         """
         Locate the image as an Apptainer SIF, which the build workflow publishes with ORAS.
@@ -102,7 +115,7 @@ class Pipeline:
             The ``oras://`` URL of the SIF.
 
         """
-        return f"oras://{self.container_image}:sif-{self.version_code}"
+        return f"oras://{self.container_image}:{self.sif_tag}"
 
     @property
     def sif_release_url(self) -> str:
@@ -118,8 +131,7 @@ class Pipeline:
             The ``https://`` URL of the SIF.
 
         """
-        tag = f"sif-{self.version_code}"
-        return f"{CODEBASE_URL}/releases/download/{tag}/{self.container_name}_{self.version_code}.sif"
+        return f"{CODEBASE_URL}/releases/download/{self.sif_tag}/{self.container_name}_{self.version_code}.sif"
 
     @property
     def dandi_cli_code_url(self) -> str:

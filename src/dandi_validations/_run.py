@@ -40,6 +40,7 @@ from ._capsule import (
 from ._git import ensure_annex, pull, push, push_annex, repository_root, run
 from ._globals import DEFAULT_BRANCH, DEFAULT_DANDISET_VERSION, DEFAULT_PARAMS_KEY
 from ._memory import GIB, MemoryCapError, MemoryUsage, check_memory_cap, machine_memory_bytes, memory_cap
+from ._registry import wait_for_image
 
 __all__ = [
     "commit_and_publish",
@@ -62,6 +63,9 @@ _GITHUB_ENVIRONMENT = {
     "ImageVersion": "image_version",
 }
 _TIMEOUT_EXIT_CODE = 124
+# The build of a new image takes a few minutes, plus its time in the queue. This and the run's own time
+# limit (330 minutes) must fit in the Validate workflow's timeout-minutes (355).
+_IMAGE_WAIT_SECONDS = 15 * 60
 
 
 def _github_context() -> dict:
@@ -157,7 +161,9 @@ def run_job(
     recorded in the git-annex branch when the run is claimed. The run mints the dataset it
     validates from it, as one of its outputs, and records each file's S3 URL there too. After the
     run, the URL the image is published at is recorded there as well. ``datalad get`` can then
-    download any of them. With ``push_to``, the clone is first rebased onto the remote's main, and
+    download any of them. A job whose image is not published yet waits for it before it claims the
+    capsule, and raises ``ImageNotPublishedError`` if it does not appear, so that no run is recorded
+    as failed for it. With ``push_to``, the clone is first rebased onto the remote's main, and
     both branches are pushed at each point, with the git-annex branch once it records anything.
 
     Parameters
@@ -235,6 +241,15 @@ def run_job(
 
     # A machine that cannot cap the run's memory stops the job before it claims the capsule.
     memory_limit_bytes = _memory_limit_bytes(memory_reserve_gib) if memory_reserve_gib > 0 and not claim_only else None
+
+    # A new image is pinned before it is published. A run claimed without it would be recorded as failed,
+    # and a failed run is not dispatched again until the Dandiset changes.
+    if not claim_only:
+        wait_for_image(
+            image=plan.pipeline.container_image,
+            tag=plan.pipeline.sif_tag,
+            timeout_seconds=_IMAGE_WAIT_SECONDS,
+        )
 
     write_capsule(plan=plan, now=now)
     annex_manifest(capsule=capsule, url=plan.assets_jsonld.url)

@@ -3,13 +3,16 @@
 import logging
 import os
 import re
+import time
 
 import requests
 
 from ._globals import USER_AGENT
 
 __all__ = [
+    "ImageNotPublishedError",
     "resolve_digest",
+    "wait_for_image",
 ]
 
 _log = logging.getLogger(__name__)
@@ -22,6 +25,10 @@ _MANIFEST_TYPES = (
     "application/vnd.docker.distribution.manifest.list.v2+json, "
     "application/vnd.docker.distribution.manifest.v2+json"
 )
+
+
+class ImageNotPublishedError(RuntimeError):
+    """Signal an image that its registry does not serve."""
 
 
 def _bearer_token(*, challenge: str, timeout: float) -> str:
@@ -75,3 +82,36 @@ def resolve_digest(*, image: str, tag: str, timeout: float = 30.0) -> str | None
         _log.warning("Could not resolve the digest of %s:%s: %s", image, tag, error)
         return None
     return response.headers.get("Docker-Content-Digest")
+
+
+def wait_for_image(*, image: str, tag: str, timeout_seconds: float, interval_seconds: float = 30.0) -> None:
+    """
+    Wait until a registry serves ``image:tag``.
+
+    A new version code is pinned on ``main`` before the build workflow has published its image, so a
+    job that starts in between has nothing to run yet.
+
+    Parameters
+    ----------
+    image : str
+        The image, with its registry (e.g., ``ghcr.io/dandi-validations/dandi-validation``).
+    tag : str
+        The tag of the image.
+    timeout_seconds : float
+        How long to wait. The registry is asked at least once.
+    interval_seconds : float, default=30.0
+        How long to wait between two requests.
+
+    Raises
+    ------
+    ImageNotPublishedError
+        If the registry still does not serve the image after that long.
+
+    """
+    deadline = time.monotonic() + timeout_seconds
+    while resolve_digest(image=image, tag=tag) is None:
+        if time.monotonic() + interval_seconds > deadline:
+            message = f"{image}:{tag} could not be found in its registry after {timeout_seconds / 60:g} minutes."
+            raise ImageNotPublishedError(message)
+        _log.info("Waiting for %s:%s to be published.", image, tag)
+        time.sleep(interval_seconds)

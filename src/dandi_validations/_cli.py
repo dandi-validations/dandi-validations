@@ -22,6 +22,7 @@ from ._globals import (
 )
 from ._manifest import ManifestNotFoundError
 from ._memory import MemoryCapError
+from ._registry import ImageNotPublishedError
 from ._repositories import (
     CHANGES_TO_VALIDATE,
     DEFAULT_REMOTE_URL_TEMPLATE,
@@ -441,6 +442,7 @@ def main(argv: list[str] | None = None, /) -> int:
         exit_code: int = arguments.handler(arguments)
     except (
         DandisetListingError,
+        ImageNotPublishedError,
         InvalidDandisetError,
         ManifestNotFoundError,
         MemoryCapError,
