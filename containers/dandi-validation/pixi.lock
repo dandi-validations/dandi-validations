@@ -133,6 +133,7 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/a8/b5/0f0828a19e023ccf5535b69d434611a7cfd17fed88bc1eca7c836339c908/dandischema-0.14.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b0/aa/0b7365d30fed43e7a3449aba1fe20a0a7174d9cf13e282af4e69ac825441/humanize-4.16.0-py3-none-any.whl
+      - pypi: https://files.pythonhosted.org/packages/b2/92/e00d723ddc648fbaac38466ed78405f1511819ebbc3a1bf9ebbf5300b0cb/pynwb-4.3.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b2/a3/e137168c9c44d18eff0376253da9f1e9234d0239e0ee230d2fee6cea8e55/jeepney-0.9.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b6/4b/6497ffb463b1b75e04b348ef31070606d43e3c503fa295383538ded999c9/methodtools-0.4.7-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl
@@ -140,7 +141,6 @@ environments:
       - pypi: https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/b8/0c/51f6841f1d84f404f92463fc2b1ba0da357ca1e3db6b7fbda26956c3b82a/ruamel_yaml-0.19.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/bd/98/ef2b6fe2903e377cbe870c3b2800d62552f1e3dbe81ce49e1923c53d1c5c/h5py-3.16.0-cp313-cp313-manylinux_2_28_x86_64.whl
-      - pypi: https://files.pythonhosted.org/packages/be/be/455b569cf15d7478a36d6ca4c7d5992f6af273edd1d56f3c34ace34c01ec/pynwb-4.2.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c2/05/036bc8b4e05344e0d3e9c5385bc31ca2778560a079dd6cce09662a3f996e/datalad_container-1.2.6-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c5/d5/56bc9326bf75f7ea0f4fe1178f5c9f20d1a1e15e288ecf66088513538ccd/mfusepy-3.1.1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/c9/94/562e0733593a780c70b0b18994f30c205149f7f9f4efbe3e9b00b88612c5/msgpack-1.2.4-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
@@ -1785,6 +1785,24 @@ packages:
   - pytest-cov ; extra == 'tests'
   - pytest>=9 ; extra == 'tests'
   requires_python: '>=3.10'
+- pypi: https://files.pythonhosted.org/packages/b2/92/e00d723ddc648fbaac38466ed78405f1511819ebbc3a1bf9ebbf5300b0cb/pynwb-4.3.0-py3-none-any.whl
+  name: pynwb
+  version: 4.3.0
+  sha256: c1f17eb277cb92b6696c287681f5c82f8053fb732b3fffcc2a10499afe8b35e7
+  requires_dist:
+  - h5py>=3.6.0
+  - hdmf>=6.3.0,<7
+  - numpy>=1.24.0
+  - pandas>=1.4.0
+  - platformdirs>=4.2.2
+  - python-dateutil>=2.8.2
+  - linkml-runtime>=1.5.5 ; extra == 'termset'
+  - linkml>=1.5.0 ; extra == 'termset'
+  - oaklib>=0.5.12 ; extra == 'termset'
+  - schemasheets>=0.4.0 ; extra == 'termset'
+  - hdmf-zarr>=0.14.1 ; python_full_version >= '3.12' and extra == 'zarr'
+  - zarr>=3.4.0 ; python_full_version >= '3.12' and extra == 'zarr'
+  requires_python: '>=3.10'
 - pypi: https://files.pythonhosted.org/packages/b2/a3/e137168c9c44d18eff0376253da9f1e9234d0239e0ee230d2fee6cea8e55/jeepney-0.9.0-py3-none-any.whl
   name: jeepney
   version: 0.9.0
@@ -1843,25 +1861,6 @@ packages:
   sha256: 9300ad32dea9dfc5171f94d5f6948e159ed93e4701280b0f508773b3f582f402
   requires_dist:
   - numpy>=1.21.2
-  requires_python: '>=3.10'
-- pypi: https://files.pythonhosted.org/packages/be/be/455b569cf15d7478a36d6ca4c7d5992f6af273edd1d56f3c34ace34c01ec/pynwb-4.2.0-py3-none-any.whl
-  name: pynwb
-  version: 4.2.0
-  sha256: 9710364ecac03b6e6b8693d9eeaeb9f3dc6e61195baa88adb251def901655445
-  requires_dist:
-  - h5py>=3.6.0
-  - hdmf>=6.2.0,<7
-  - numpy>=1.24.0
-  - pandas>=1.4.0
-  - platformdirs>=4.2.2
-  - python-dateutil>=2.8.2
-  - linkml-runtime>=1.5.5 ; extra == 'termset'
-  - linkml>=1.5.0 ; extra == 'termset'
-  - oaklib>=0.5.12 ; extra == 'termset'
-  - schemasheets>=0.4.0 ; extra == 'termset'
-  - hdmf-zarr>=0.11.0 ; extra == 'zarr'
-  - numcodecs>=0.10.0,<0.16.0 ; extra == 'zarr'
-  - zarr>=2.12.0,<3 ; extra == 'zarr'
   requires_python: '>=3.10'
 - pypi: https://files.pythonhosted.org/packages/c2/05/036bc8b4e05344e0d3e9c5385bc31ca2778560a079dd6cce09662a3f996e/datalad_container-1.2.6-py3-none-any.whl
   name: datalad-container
