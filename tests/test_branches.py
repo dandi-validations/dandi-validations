@@ -13,6 +13,7 @@ import pathlib
 import shutil
 import subprocess
 
+import generic_stamped_capsule
 import pytest
 
 from dandi_validations import (
@@ -20,11 +21,9 @@ from dandi_validations import (
     IncompleteCollectionError,
     ManifestFile,
     capsule_branches,
-    capsule_status,
-    checkout_capsule,
     collect_capsules,
-    commit_and_publish,
     load_pipeline,
+    pin_capsule,
     prune_submodules,
     read_provenance,
     register_image_url,
@@ -33,7 +32,15 @@ from dandi_validations import (
     sync_repository,
 )
 
-from .conftest import EXAMPLE_DANDISET_ID, EXAMPLE_MANIFEST_DIRECTORY, NOW, World, git, validate_bids
+from .conftest import (
+    EXAMPLE_DANDISET_ID,
+    EXAMPLE_DANDISET_YAML_URL,
+    EXAMPLE_MANIFEST_DIRECTORY,
+    NOW,
+    World,
+    git,
+    validate_bids,
+)
 
 REPOSITORY_URL = f"https://github.com/dandi-validations/{EXAMPLE_DANDISET_ID}"
 # The tag of a capsule formed before version 0.6.0, which joined its entries with "-".
@@ -99,15 +106,12 @@ def _publish(*, directory: pathlib.Path, content: bytes, checksum: bool = True) 
 
 
 def _record(*, runner: pathlib.Path, capsule: Capsule | None = None) -> None:
+    """Record a run on a capsule's branch, as generic-stamped-capsule does, and pin it in main as a job does."""
     capsule = capsule or _capsule(runner)
-    commit_and_publish(
-        main_root=runner,
-        capsule=capsule,
-        paths=[capsule.path],
-        message="Record",
-        push_to="origin",
-        main_branch="main",
-    )
+    generic_stamped_capsule.commit(root=capsule.path, paths=["."], message="Record")
+    generic_stamped_capsule.push(root=capsule.path, remote="origin")
+    generic_stamped_capsule.push_annex(root=capsule.path, remote="origin")
+    pin_capsule(main_root=runner, capsule=capsule, message="Record", push_to="origin", main_branch="main")
 
 
 def _succeed(*, runner: pathlib.Path, capsule: Capsule) -> None:
@@ -120,7 +124,7 @@ def _succeed(*, runner: pathlib.Path, capsule: Capsule) -> None:
 def _fail(*, runner: pathlib.Path, capsule: Capsule) -> None:
     """Record a failed run of a claimed capsule, which leaves logs but no results."""
     capsule.logs_directory.mkdir(exist_ok=True)
-    (capsule.logs_directory / "submit.log").write_text("failed\n")
+    (capsule.logs_directory / "run.log").write_text("failed\n")
     _record(runner=runner, capsule=capsule)
 
 
@@ -144,10 +148,8 @@ def _serve_manifest(*, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) 
     bucket = tmp_path / "bucket"
     shutil.copytree(EXAMPLE_MANIFEST_DIRECTORY, bucket)
     manifest = ManifestFile(content=(bucket / "assets.jsonld").read_bytes(), url=(bucket / "assets.jsonld").as_uri())
-    dandiset_yaml_url = (bucket / "dandiset.yaml").as_uri()
     monkeypatch.setattr("dandi_validations._capsule.fetch_assets_jsonld", lambda **_: manifest)
-    monkeypatch.setattr("dandi_validations._capsule.locate_dandiset_yaml", lambda **_: dandiset_yaml_url)
-    return manifest, dandiset_yaml_url
+    return manifest, EXAMPLE_DANDISET_YAML_URL
 
 
 def _changed_manifest(tmp_path: pathlib.Path, /) -> pathlib.Path:
@@ -171,12 +173,15 @@ def test_capsule_is_a_worktree_of_the_runners_clone(world: World) -> None:
     assert dot_git.is_file() or dot_git.is_symlink()
     assert str(capsule.path) in git("worktree", "list", cwd=world.runner)
     assert git("config", "--get", "annex.private", cwd=capsule.path).strip() == "true"
-    # sourcedata/ holds the run's input, the manifest, as downloaded. The run mints the dataset it
-    # validates beside it. The example's manifest is a frozen copy, which no URL serves, so the
-    # git-annex branch records nothing and is not pushed.
+    # sourcedata/ holds what the dataset to validate is minted from: the manifest, as downloaded,
+    # and the URL of the Dandiset's dandiset.yaml, which the manifest does not list. The run mints
+    # the dataset beside them. The example's manifest is a frozen copy, which no URL serves, so it
+    # is kept in git, and the git-annex branch records nothing and is not pushed.
     assert capsule.manifest_path.read_bytes() == (EXAMPLE_MANIFEST_DIRECTORY / "assets.jsonld").read_bytes()
-    assert capsule.manifest_path.is_symlink()
-    assert list(capsule.sourcedata_directory.iterdir()) == [capsule.manifest_path]
+    assert not capsule.manifest_path.is_symlink()
+    files_manifest = capsule.sourcedata_directory / f"{EXAMPLE_DANDISET_ID}.files.jsonl"
+    assert sorted(capsule.sourcedata_directory.iterdir()) == [capsule.manifest_path, files_manifest]
+    assert json.loads(files_manifest.read_text()) == {"path": "dandiset.yaml", "url": EXAMPLE_DANDISET_YAML_URL}
     assert set(remote_heads(root=world.runner, remote="origin")) == {"main", capsule.tag}
 
 
@@ -187,15 +192,15 @@ def test_another_runner_gets_the_capsule_back(world: World, tmp_path: pathlib.Pa
 
     other = _clone(world=world, name="other-runner")
     other_capsule = _capsule(other)
-    assert checkout_capsule(main_root=other, capsule=other_capsule, remote="origin")
-    assert capsule_status(other_capsule.path) == "stalled"
+    assert generic_stamped_capsule.checkout_branch(path=other_capsule.path, branch=other_capsule.tag, remote="origin")
+    assert generic_stamped_capsule.capsule_status(other_capsule.path) == "stalled"
     assert read_provenance(other_capsule.path) == read_provenance(capsule.path)
 
     # git itself can clone the capsules, with their sourcedata/, from main's submodules.
     recursive = tmp_path / "recursive"
     subprocess.run(["git", "clone", "--quiet", "--recurse-submodules", REPOSITORY_URL, str(recursive)], check=True)
-    assert (recursive / capsule.submodule_path / "code" / "submit.sh").exists()
-    assert (recursive / capsule.submodule_path / "sourcedata" / "assets.jsonld").is_symlink()
+    assert (recursive / capsule.submodule_path / "code" / "capsule.toml").exists()
+    assert (recursive / capsule.submodule_path / capsule.relative(capsule.manifest_path)).is_file()
 
 
 @pytest.mark.ai_generated
@@ -221,12 +226,8 @@ def test_capsules_share_what_git_annex_records(
     )
 
     assert second.path != first.path
-    assert git("annex", "lookupkey", "sourcedata/assets.jsonld", cwd=second.path) == git(
-        "annex",
-        "lookupkey",
-        "sourcedata/assets.jsonld",
-        cwd=first.path,
-    )
+    manifest = first.relative(first.manifest_path)
+    assert git("annex", "lookupkey", manifest, cwd=second.path) == git("annex", "lookupkey", manifest, cwd=first.path)
     assert git("rev-parse", "git-annex", cwd=world.runner) == recorded
     assert set(remote_heads(root=world.runner, remote="origin")) == {"main", first.tag, second.tag, "git-annex"}
 

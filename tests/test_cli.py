@@ -256,7 +256,7 @@ def test_a_dandiset_the_archive_does_not_list_is_refused_in_one_line() -> None:
         (["dispatch", "--dandisets", "6"], "'6' is not a six-digit Dandiset identifier"),
         (["ensure-repos", "--dandisets", "000006", "dandi"], "'dandi' is not a six-digit Dandiset identifier"),
         (["run", "--dandiset", "6"], "'6' is not a six-digit Dandiset identifier"),
-        (["prepare", "--dandiset", "all"], "'all' is not a six-digit Dandiset identifier"),
+        (["run", "--dandiset", "all"], "'all' is not a six-digit Dandiset identifier"),
         # A limit keeps the first that many, so it is at least 1.
         (["ensure-repos", "--dandisets", "all", "--limit", "0"], "'0' is not a whole number of at least 1"),
         (["dispatch", "--dandisets", "all", "--limit", "-1"], "'-1' is not a whole number of at least 1"),
@@ -301,7 +301,7 @@ def test_a_job_whose_memory_cannot_be_capped_fails_in_one_line(world: World) -> 
     )
     assert result.returncode == 1
     assert result.stderr.splitlines()[-1] == (
-        "error: This machine has no more than the 1e+06 GiB of memory to keep for the runner."
+        "error: This machine has no more than the 1e+06 GiB of memory to keep free."
     )
 
 
