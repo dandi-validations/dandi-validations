@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dandi-validations"
-version = "0.18.4"
+version = "0.19.0"
 description = "Run streaming DANDI validation per Dandiset on GitHub Actions and record each run as a job capsule."
 readme = "README.md"
 license = "MIT"
@@ -12,11 +12,10 @@ license-files = ["LICENSE"]
 requires-python = ">=3.14"
 authors = [{ name = "Cody Baker", email = "cody.c.baker.phd@gmail.com" }]
 dependencies = [
-    # Host-side tools for running a job capsule. The validation itself runs inside the
-    # dandi-validation container (see containers/dandi-validation), not with these.
-    "datalad >= 1.1",
-    "datalad-container >= 1.2.5",
-    "con-duct >= 0.13",
+    # Forms, mints, runs and records each job capsule, with DataLad, datalad-container, git-annex
+    # and duct on the host. The validation itself runs inside the dandi-validation container (see
+    # containers/dandi-validation), not with these. Pinned to a commit until it is released.
+    "generic-stamped-capsule @ git+https://github.com/CodyCBakerPhD/generic-stamped-capsule@9abd1403f241b712f90578d7dc8ed9c4dbb87a16",
     "git-annex",
     "jinja2 >= 3.1",
     "requests >= 2.28",
@@ -50,6 +49,10 @@ Repository = "https://github.com/dandi-validations/dandi-validations"
 [tool.hatch.build.targets.wheel]
 packages = ["src/dandi_validations"]
 
+# generic-stamped-capsule is installed from a commit of its repository until it is released.
+[tool.hatch.metadata]
+allow-direct-references = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
@@ -68,12 +71,14 @@ extend-exclude = [
   "tests/example_dandiset",
   "tests/expected_output",
 ]
+# The image's scripts have no suffix.
+extend-include = ["containers/dandi-validation/dandi-validation", "containers/dandi-validation/dandi-validation-versions"]
 
 # Code that runs inside the dandi-validation image must run on the image's Python, which
 # containers/dandi-validation/pixi.toml pins.
 [tool.ruff.per-file-target-version]
+"containers/dandi-validation/dandi-validation" = "py313"
 "containers/dandi-validation/dandi-validation-versions" = "py313"
-"src/dandi_validations/capsule_code/*.py" = "py313"
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -116,12 +121,12 @@ ignore-one-line-docstrings = true
 # The command-line interfaces print their results
 "src/dandi_validations/_cli.py" = ["T201"]
 "containers/dandi-validation/dandi-validation-versions" = ["T201"]
-# The Python steps of run.sh are a script that runs on its own inside the image. It prints its
-# results (T201), and it is not a module of the package (INP001)
-"src/dandi_validations/capsule_code/run_steps.py" = ["T201", "INP001"]
 # The linter of `run:` steps and the script that hides home page sections are scripts too
 "scripts/lint_run_steps.py" = ["T201", "INP001"]
 "scripts/hide_home_page_sections/run.py" = ["T201", "INP001"]
+# The image's own command reads dandi's results and summary with what dandi keeps private, which
+# the image pins, and imports dandi only once it needs it, so that `--version` needs none of it.
+"containers/dandi-validation/dandi-validation" = ["T201", "PLC2701", "PLC0415"]
 # Tests rely on `assert` (S101), commonly access private members (SLF001),
 # and omit per-module, per-function and per-package docstrings (D100, D103, D104)
 "tests/**/*.py" = [

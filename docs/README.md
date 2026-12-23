@@ -47,8 +47,10 @@ From the root of this repository:
 pip install .
 dandi-validations list-dandisets --limit 5
 dandi-validations version-code --lock containers/dandi-validation/pixi.lock
-dandi-validations prepare --dandiset 000006 --path /path/to/dataset   # form a capsule only
+dandi-validations run --dandiset 000006 --claim                      # form and claim a capsule only
 dandi-validations run --dandiset 000006 --push origin                 # what the Validate workflow runs
+dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006  # in a capsule: line 1 of its code/run.sh
+dandi-validations validate --dandiset-folder sourcedata/000006                    # in a capsule: line 2 of its code/run.sh
 dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
 dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
@@ -64,14 +66,16 @@ To run jobs locally end to end (needs Docker and Apptainer, and `pip install ".[
 bash scripts/e2e_local.sh 000006
 ```
 
-It builds the image that `pipeline.json` pins, pulls the one the expected output is frozen with, and runs the two tests that need them.
-One validates the frozen example of `tests/` with the frozen image and compares the result with `tests/expected_output`.
+It builds the image that `pipeline.json` pins, pulls the one the expected repositories are frozen with unless that is the same, and runs the four tests that need them.
+Two validate the frozen examples of `tests/` with the frozen image and compare the results with `tests/expected_repository_1` and `tests/expected_repository_2`.
+One clones the first example's capsule and runs it again with its `code/run.sh`, for the same results.
 The other validates the Dandiset given with the pinned image, on the manifest the archive holds now, so any public Dandiset can be tried before a change is merged.
 
 ## Development
 
 Code style, tests, commits and the changelog follow [`AGENTS.md`](../AGENTS.md).
-The repository template (`src/dandi_validations/repository_template/`) and each capsule's `submit.sh` (`src/dandi_validations/templates/`) are [Jinja2](https://jinja.palletsprojects.com) templates.
+The repository template (`src/dandi_validations/repository_template/`) is a [Jinja2](https://jinja.palletsprojects.com) template.
+Each capsule's specification is not: `build_specification` forms it, and generic-stamped-capsule writes it as `code/capsule.toml`.
 Rendering fails if a variable has no value, so wrap GitHub Actions expressions (`${{ ... }}`) in `{% raw %}...{% endraw %}`.
 A pull request that changes `src/` or `pyproject.toml` must bump the version in `pyproject.toml`, which the **Version Check** workflow enforces.
 Each capsule's `dataset_description.json` records that version, with the commit, as the version of this code that formed it.
@@ -81,7 +85,7 @@ The **Tests** workflow runs the unit tests, and one job end to end, on every pul
 Between pull requests, that is what notices a new release of the BIDS validator that rejects the layout of the Dandiset repositories, or a change on S3 that breaks a run.
 **Update container** checks every day for a new release of the six validators, and opens a pull request for the new image (see [`scripts/update_container.py`](../scripts/update_container.py)).
 That pull request bumps the version and adds its changelog entry, as any other must.
-The expected output of the tests is frozen with an older image, so it stays as it is.
+The expected repositories of the tests are frozen with an older image, so they stay as they are.
 The [pre-commit](https://pre-commit.com) hooks run black, ruff, numpydoc validation, mypy, codespell, shellcheck, actionlint, sentence-lines, the workflow schema checks and `reuse lint`.
 shellcheck reads the `.sh` files, and through [`scripts/lint_run_steps.py`](../scripts/lint_run_steps.py) every `run:` step of the workflows, of the composite actions and of the repository template's workflow:
 

@@ -13,15 +13,14 @@ import io
 import json
 import pathlib
 
+import generic_stamped_capsule
+
 from ._capsule import (
-    CAPSULE_STATUSES,
     CODE,
     DERIVATIVES,
     LOGS,
     RUN_RECORD,
     SUBMITTED_MARKER_PREFIX,
-    CapsuleStatus,
-    capsule_status,
     read_provenance,
 )
 
@@ -31,14 +30,15 @@ __all__ = [
     "capsule_table_sidecar_bytes",
 ]
 
-_STATUS_LEVELS: dict[CapsuleStatus, str] = {
+_STATUS_LEVELS: dict[generic_stamped_capsule.CapsuleStatus, str] = {
     "pending": "A code directory exists, but the capsule has not been submitted.",
     "stalled": "A submitted marker exists, but nothing has been logged since.",
     "failed": "Logs exist without results: the run failed, or is still in progress.",
     "successful": "A derivatives directory exists: the validation completed.",
     "unknown": "Nothing that would place the capsule in the lifecycle was observed.",
 }
-_STATUS_LIST = f"{', '.join(CAPSULE_STATUSES[:-1])} or {CAPSULE_STATUSES[-1]}"
+_STATUSES = generic_stamped_capsule.CAPSULE_STATUSES
+_STATUS_LIST = f"{', '.join(_STATUSES[:-1])} or {_STATUSES[-1]}"
 
 _CAPSULE_TABLE_COLUMNS = {
     "dandiset_id": "The six-digit Dandiset that was validated.",
@@ -56,8 +56,8 @@ _CAPSULE_TABLE_COLUMNS = {
     "created_at": "When the capsule's latest run was formed (UTC).",
     "claimed_by": "The GitHub Actions run attempt (or host) that ran it.",
     "run_exit_code": "Exit code of the run (0 for a completed validation, whatever it found).",
-    "wall_clock_seconds": "Wall-clock time of `datalad containers-run`, measured by duct.",
-    "peak_rss_bytes": "Peak resident memory of the run's process tree, measured by duct.",
+    "wall_clock_seconds": "Wall-clock time of the run's steps, each a `datalad containers-run`, measured by duct.",
+    "peak_rss_bytes": "Peak resident memory of the process tree of any of the run's steps, measured by duct.",
     "total_results": "Number of validation results recorded.",
     "critical": "Results of severity CRITICAL.",
     "error": "Results of severity ERROR.",
@@ -178,18 +178,18 @@ def capsule_row(capsule_directory: pathlib.Path, /) -> dict:
 
     """
     provenance = read_provenance(capsule_directory)
-    duct_summary = _read_json(capsule_directory / LOGS / "duct_info.json").get("execution_summary", {})
+    # A capsule formed before its run had steps holds duct's records of its single run in logs/.
+    usage = generic_stamped_capsule.run_usage(capsule_directory)
     run = _read_json(capsule_directory / LOGS / RUN_RECORD)
 
     row: dict[str, object] = dict.fromkeys(_CAPSULE_TABLE_COLUMNS, "")
     row.update({key: provenance[key] for key in _CAPSULE_TABLE_COLUMNS if key in provenance})
     row["capsule"] = capsule_directory.name
-    row["status"] = capsule_status(capsule_directory)
+    row["status"] = generic_stamped_capsule.capsule_status(capsule_directory)
     row["claimed_by"] = _claimed_by(capsule_directory)
     row["run_exit_code"] = run.get("exit_code", "")
-    if duct_summary.get("wall_clock_time") is not None:
-        row["wall_clock_seconds"] = round(float(duct_summary["wall_clock_time"]), 1)
-    row["peak_rss_bytes"] = duct_summary.get("peak_rss", "")
+    row["wall_clock_seconds"] = usage["wall_clock_seconds"] if usage["wall_clock_seconds"] is not None else ""
+    row["peak_rss_bytes"] = usage["peak_rss_bytes"] if usage["peak_rss_bytes"] is not None else ""
     row.update(_count_results(capsule_directory / DERIVATIVES))
     row.update(_describe_results(capsule_directory / DERIVATIVES))
     return row
@@ -233,6 +233,6 @@ def capsule_table_sidecar_bytes() -> bytes:
     sidecar: dict[str, dict] = {
         column: {"Description": description} for column, description in _CAPSULE_TABLE_COLUMNS.items()
     }
-    sidecar["status"]["Levels"] = {status: _STATUS_LEVELS[status] for status in CAPSULE_STATUSES}
+    sidecar["status"]["Levels"] = {status: _STATUS_LEVELS[status] for status in _STATUSES}
     sidecar["results_gzipped"]["Levels"] = _RESULTS_GZIPPED_LEVELS
     return (json.dumps(sidecar, indent=2) + "\n").encode("utf-8")

@@ -2,15 +2,17 @@
 # End-to-end tests of a validation job, without GitHub.
 #
 # Builds the dandi-validation image that pipeline.json pins locally with Docker (tagged by its
-# version code) and converts it to a SIF with Apptainer. It also pulls the SIF of the image that
-# the expected output is frozen with (EXAMPLE_VERSION_CODE of tests/conftest.py) from GHCR, where
-# it is published. Then it runs the tests that need them, each of which runs one job exactly as
-# the Validate workflow does, against local stand-ins for GitHub.
+# version code) and converts it to a SIF with Apptainer. Unless that is the image the expected
+# repositories are frozen with (EXAMPLE_VERSION_CODE of tests/conftest.py), it also pulls the SIF of
+# that one from GHCR, where it is published. Then it runs the tests that need them, each of which
+# runs one job exactly as the Validate workflow does, against local stand-ins for GitHub.
 #
-# - tests/test_expected_output.py runs the job with the frozen image on the frozen manifest of
-#   Dandiset 000006, the example of tests/, and compares the repository with tests/expected_output,
-#   branch by branch. A new image changes neither. The normalized repository is left in
+# - tests/test_expected_output.py runs a job with the frozen image on the frozen manifest of each
+#   example of tests/, Dandiset 000006 and Dandiset 000027, which adds a step of its own, and
+#   compares each repository with tests/expected_repository_1 and tests/expected_repository_2,
+#   branch by branch. A new image changes neither. The normalized repositories are left in
 #   WORK_DIRECTORY/actual, and the logs that test only shows are printed in collapsed groups.
+#   It also clones the first capsule and runs it again with its code/run.sh, for the same results.
 # - tests/test_live_dandiset.py runs the job with the pinned image on the archive's current
 #   manifest of DANDISET_ID, which may be any public Dandiset. It checks that the capsule
 #   succeeded, that every asset was streamed and recorded, and that a second run skips.
@@ -49,7 +51,7 @@ if [ ! -s "$SIF" ]; then
 fi
 # The pinned image need not be published yet. The tests give every image's digest a fixed stand-in.
 
-# The frozen image is published, so it is pulled as jobs pull it (see templates/submit.sh).
+# The frozen image is published, so it is pulled as it was published, the same SIF as its release.
 FROZEN_CODE="$(cd "$REPOSITORY_ROOT" && python -c 'from tests.conftest import EXAMPLE_VERSION_CODE; print(EXAMPLE_VERSION_CODE)')"
 FROZEN_SIF="${DANDI_VALIDATIONS_IMAGE_CACHE}/${NAME}_${FROZEN_CODE}.sif"
 if [ ! -s "$FROZEN_SIF" ]; then
@@ -64,14 +66,14 @@ status=0
 DANDI_VALIDATIONS_ACTUAL_OUTPUT="$ACTUAL" DANDI_VALIDATIONS_LIVE_DANDISET="$DANDISET_ID" \
     python -m pytest -m container -v -rs tests/test_expected_output.py tests/test_live_dandiset.py \
     | tee "${WORK_DIRECTORY}/pytest.log" || status=$?
-for log in "${ACTUAL}"/*/logs/*; do
+for log in "${ACTUAL}"/*/*/logs/* "${ACTUAL}"/*/*/logs/*/*; do
     [ -f "$log" ] || continue
-    echo "::group::logs/$(basename "$log")"
+    echo "::group::${log#"${ACTUAL}/"}"
     cat "$log"
     echo "::endgroup::"
 done
-# Both tests skip without the image, which must not pass for a run.
-if [ "$status" -ne 0 ] || ! grep -q " 2 passed" "${WORK_DIRECTORY}/pytest.log"; then
+# The four tests skip without the image, which must not pass for a run.
+if [ "$status" -ne 0 ] || ! grep -q " 4 passed" "${WORK_DIRECTORY}/pytest.log"; then
     echo "End-to-end tests failed." >&2
     exit 1
 fi

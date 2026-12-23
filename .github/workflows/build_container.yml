@@ -12,10 +12,13 @@ name: Build and publish container
 # image from it. An image published before its release existed gets one from its SIF on GHCR.
 #
 # The version code is derived from the six validator versions in containers/dandi-validation/pixi.lock
-# (local `+...` segments dropped), and must equal `container.version` in
-# src/dandi_validations/pipeline.json, which is what every Dandiset repository's jobs run.
+# (local `+...` segments dropped) and from the version of the image's own command,
+# containers/dandi-validation/dandi-validation, which every capsule runs. It must equal
+# `container.version` in src/dandi_validations/pipeline.json, which is what every Dandiset
+# repository's jobs run.
 # An image is never rebuilt, so one code always names one image: a code that is already published
-# is left alone if it was built from the same lock, and is an error otherwise.
+# is left alone if it was built from the same lock and holds the same command, and is an error
+# otherwise. A change to the command therefore needs a new `__version__` of it.
 #
 # Update container opens the pull request that changes both when a validator has a new release,
 # so merging it runs this workflow.
@@ -100,7 +103,12 @@ jobs:
             echo "::error::${REFERENCE} is already published from a different pixi.lock, and images are never rebuilt."
             exit 1
           fi
-          echo "::notice::${REFERENCE} is already published from this pixi.lock; nothing to do."
+          docker run --rm "$REFERENCE" cat /usr/local/bin/dandi-validation > published.command
+          if ! cmp -s published.command containers/dandi-validation/dandi-validation; then
+            echo "::error::${REFERENCE} is already published with a different dandi-validation command, and images are never rebuilt. Give the command a new __version__."
+            exit 1
+          fi
+          echo "::notice::${REFERENCE} is already published from this pixi.lock and this command; nothing to do."
           echo "exists=true" >> "$GITHUB_OUTPUT"
 
       - name: Build
@@ -116,7 +124,7 @@ jobs:
           docker run --rm "$REFERENCE" dandi-validation-versions > versions.json
           built="$(dandi-validations version-code --versions versions.json)"
           if [ "$built" != "${{ steps.code.outputs.code }}" ]; then
-            echo "::error::The built image's validators make up version code ${built}, not ${{ steps.code.outputs.code }}."
+            echo "::error::The built image's validators and command make up version code ${built}, not ${{ steps.code.outputs.code }}."
             exit 1
           fi
 

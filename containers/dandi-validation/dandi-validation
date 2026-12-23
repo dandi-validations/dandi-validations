@@ -1,0 +1,124 @@
+#!/usr/bin/env python
+"""
+Validate a Dandiset in a DANDI Validations capsule.
+
+This is the operation of every capsule. generic-stamped-capsule runs it in this image, in the
+capsule's directory, as a recorded run::
+
+    dandi-validation run DANDISET_ID --parameters FILE --tag IMAGE_TAG
+
+1. It records the image's software in ``logs/container_versions.json``, and refuses to go on
+   unless the image's validators and this command make up ``IMAGE_TAG``.
+2. It runs ``dandi validate`` on ``sourcedata/DANDISET_ID`` with the parameters of ``FILE``, which
+   writes its results to ``derivatives/validation.jsonl``.
+3. It writes the summary that ``dandi validate --summary`` prints of the results to
+   ``derivatives/validation_summary.txt``.
+
+``dandi validate`` exits 1 whenever it reports an error, which is a completed validation here. It
+writes its results only once every file has been validated, so that file is what marks completion.
+"""
+
+import argparse
+import io
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+#: The version of this command, the last entry of the image's tag.
+__version__ = "0.1.0"
+
+#: Each validator's letter in the image's tag, in the tag's order (dandi/dandi-archive#2987).
+VALIDATOR_LETTERS = {
+    "dandi": "d",
+    "dandischema": "s",
+    "nwbinspector": "n",
+    "pynwb": "p",
+    "hdmf": "h",
+    "bids-validator-deno": "b",
+}
+#: The letter of this command's version, which ends the tag.
+COMMAND_LETTER = "x"
+
+#: Where a capsule holds what this command reads and writes, relative to the capsule.
+SOURCEDATA = "sourcedata"
+VERSIONS = "logs/container_versions.json"
+RESULTS = "derivatives/validation.jsonl"
+SUMMARY = "derivatives/validation_summary.txt"
+
+
+def image_tag(validator_versions: dict[str, str], /) -> str:
+    """Form the image's tag from its validators, each without its local segment, and this command."""
+    entries = [f"{letter}{validator_versions[name].split('+', 1)[0]}" for name, letter in VALIDATOR_LETTERS.items()]
+    return "".join(entries) + f"{COMMAND_LETTER}{__version__}"
+
+
+def check_image(expected_tag: str, /) -> None:
+    """Record the image's software, and stop unless the image is the one the capsule names."""
+    report = subprocess.run(["dandi-validation-versions"], check=True, capture_output=True, text=True).stdout
+    versions_path = pathlib.Path(VERSIONS)
+    versions_path.parent.mkdir(parents=True, exist_ok=True)
+    versions_path.write_text(report)
+    tag = image_tag(json.loads(report)["validator_versions"])
+    if tag != expected_tag:
+        sys.exit(f"This image is {tag}, not {expected_tag}.")
+    print(f"dandi-validation image {tag}", flush=True)
+
+
+def validate(*, dandiset_id: str, parameters: dict) -> None:
+    """Run ``dandi validate`` on the Dandiset, and stop unless it went through every file."""
+    results_path = pathlib.Path(RESULTS)
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    command = [
+        "dandi",
+        "validate",
+        f"--missing-file-content={parameters['missing_file_content']}",
+        "--jobs",
+        str(parameters["jobs"]),
+        "--min-severity",
+        parameters["min_severity"],
+        "--format",
+        "json_lines",
+        "--output",
+        RESULTS,
+        "--summary",
+        f"{SOURCEDATA}/{dandiset_id}",
+    ]
+    exit_code = subprocess.run(command, check=False).returncode
+    print(f"dandi validate exited with {exit_code}", flush=True)
+    if exit_code > 1 or not results_path.is_file():
+        print("dandi validate did not complete; no results are recorded.", file=sys.stderr)
+        sys.exit(exit_code or 1)
+
+
+def summarize() -> None:
+    """Write the counts of the results by severity, validator and standard."""
+    from dandi.cli.cmd_validate import _print_summary
+    from dandi.validate._io import load_validation_jsonl
+
+    summary = io.StringIO()
+    _print_summary(load_validation_jsonl([RESULTS]), summary)
+    pathlib.Path(SUMMARY).write_text(summary.getvalue().lstrip("\n"))
+
+
+def main() -> None:
+    """Run the command line."""
+    parser = argparse.ArgumentParser(prog="dandi-validation", description="Validate a Dandiset in a capsule.")
+    parser.add_argument("--version", action="version", version=__version__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    run_parser = commands.add_parser("run", help="Validate the Dandiset of the capsule in the current directory.")
+    run_parser.add_argument("dandiset_id", metavar="DANDISET_ID", help="The Dandiset, minted in sourcedata/.")
+    run_parser.add_argument("--parameters", type=pathlib.Path, required=True, help="The parameter set, as JSON.")
+    run_parser.add_argument("--tag", required=True, help="The tag of the image the capsule was formed for.")
+    arguments = parser.parse_args()
+
+    # dandi would otherwise ask a server for its latest version.
+    os.environ.setdefault("DANDI_NO_ET", "1")
+    check_image(arguments.tag)
+    validate(dandiset_id=arguments.dandiset_id, parameters=json.loads(arguments.parameters.read_text()))
+    summarize()
+
+
+if __name__ == "__main__":
+    main()

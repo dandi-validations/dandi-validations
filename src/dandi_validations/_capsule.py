@@ -14,13 +14,20 @@ completed a validation::
         └── capsules/
             └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
                 ├── dataset_description.json  ← a study dataset with the provenance of its latest run
-                ├── code/  ← the exact code and inputs of its latest run, and in envs/ the image's
-                │            registration, which stays from run to run
+                ├── code/  ← run.sh, the two commands that are its run, capsule.toml, the specification
+                │            they read, its parameters, what the Dandiset's own steps run, if any, and
+                │            in envs/ the image's registration
                 ├── logs/  ← all runtime records of that run, for success or failure
                 ├── derivatives/  ← the validation results (only for a completed run)
-                └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3 (the run's input),
-                                   and in {dandiset_id}/ the dataset the run mints from it and
-                                   validates, with the dandiset.yaml it downloads (its output)
+                └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3, and in
+                                   {dandiset_id}/ the dataset minted from it, which the run validates
+
+A capsule is a capsule of generic-stamped-capsule: it is formed, minted, run and recorded by that
+framework, from the specification that ``build_specification`` writes for each run. Its history
+holds a ``[DATALAD RUNCMD]`` record of each step: one mints the Dandiset's dataset from its
+manifest, one validates that dataset in the dandi-validation image, with the image's own
+``dandi-validation`` command, one runs each step that the Dandiset's repository adds, and a last
+one gzips the results.
 
 Both datasets hold only directories that BIDS names, so the BIDS validator accepts each of them,
 validated on its own. It does not look into main's ``derivatives/``, nor into a capsule's
@@ -34,9 +41,10 @@ branch named by that tag. It holds the latest validation of the Dandiset with th
 version of this code. A new run with both unchanged replaces its contents in a new commit on the
 branch, so earlier runs remain in the branch's history, each with its ``datalad run`` record.
 
-A capsule's lifecycle status is read from what it contains, as DANDI Compute does. It is
-``pending`` with code only, ``stalled`` when submitted but nothing was logged, ``failed`` with logs
-but no results, and ``successful`` with results under ``derivatives/``.
+A capsule's lifecycle status is read from what it contains (see ``capsule_status`` of
+generic-stamped-capsule). It is ``pending`` with code only, ``stalled`` when submitted but nothing
+was logged, ``failed`` with logs but no results, and ``successful`` with results under
+``derivatives/``.
 """
 
 import dataclasses
@@ -46,66 +54,57 @@ import os
 import pathlib
 import re
 import shutil
-import socket
-import typing
+
+import generic_stamped_capsule
 
 from ._git import run
 from ._globals import (
-    BIDS_VERSION,
     CODEBASE_URL,
     DANDI_ARCHIVE_URL,
     DEFAULT_DANDISET_VERSION,
     DEFAULT_PARAMS_KEY,
-    GITHUB_URL,
-    ORGANIZATION,
     PROVENANCE_KEY,
 )
 from ._manifest import ManifestFile, fetch_assets_jsonld, locate_dandiset_yaml, parse_assets_jsonld, source_digest
 from ._pipeline import (
-    CAPSULE_CODE_DIRECTORY,
-    TEMPLATES_DIRECTORY,
     ParameterSet,
     Pipeline,
     load_parameters,
     load_pipeline,
 )
-from ._registry import resolve_digest
-from ._templates import render_template
-from ._version_code import parse_version_code
+from ._steps import DandisetSteps, DandisetStepsError, load_dandiset_steps
+from ._version_code import IMAGE_COMMAND, parse_image_command_version, parse_version_code
 
 __all__ = [
     "CAPSULES_DIRECTORY",
     "CAPSULE_NAME_RE",
-    "CAPSULE_STATUSES",
     "CODE",
     "DANDISET_YAML",
     "DATASET_DESCRIPTION",
     "DERIVATIVES",
     "ENVIRONMENTS",
-    "INTERMEDIATE",
     "LATEST",
     "LEGACY_CAPSULES_DIRECTORIES",
     "LEGACY_LATEST",
     "LOGS",
     "RUN_RECORD",
+    "RUN_SCRIPT",
     "SOURCEDATA",
+    "SPECIFICATION",
     "SUBMITTED_MARKER_PREFIX",
     "Capsule",
     "CapsulePlan",
-    "CapsuleStatus",
-    "PrepareResult",
+    "build_run_script",
+    "build_specification",
     "capsule_inputs",
     "capsule_name",
-    "capsule_status",
-    "github_run_url",
     "is_up_to_date",
     "plan_capsule",
-    "prepare_capsule",
     "ran_on",
     "read_dataset_description",
     "read_provenance",
     "up_to_date_reason",
-    "write_capsule",
+    "write_specification",
 ]
 
 # What a capsule holds at its root.
@@ -113,18 +112,12 @@ SOURCEDATA = "sourcedata"
 CODE = "code"
 LOGS = "logs"
 DERIVATIVES = "derivatives"
-INTERMEDIATE = "intermediate"
-_CAPSULE_CONTENTS = (CODE, LOGS, DERIVATIVES, INTERMEDIATE, SOURCEDATA)
 # The image is registered under code/, which BIDS does not look into. It is the capsule's, not one run's.
 ENVIRONMENTS = "envs"
-# What a job writes into code/ and logs/.
-_RUN_SCRIPT = "run.sh"
-_RUN_STEPS_SCRIPT = "run_steps.py"
-_SUBMIT_SCRIPT = "submit.sh"
 RUN_RECORD = "run.json"
 SUBMITTED_MARKER_PREFIX = "submitted_date-"
 # As the archive names it on S3, in dandisets/{dandiset_id}/{version}/.
-_MANIFEST_PATH = "assets.jsonld"
+_MANIFEST_SUFFIX = "assets.jsonld"
 DANDISET_YAML = "dandiset.yaml"
 DATASET_DESCRIPTION = "dataset_description.json"
 # Where main holds the capsules' submodules, and the second submodule of the newest successful capsule.
@@ -136,9 +129,18 @@ LEGACY_CAPSULES_DIRECTORIES = ("", "capsules", DERIVATIVES)
 LEGACY_LATEST = "latest"
 CAPSULE_NAME_RE = re.compile(r"pipeline-(?P<pipeline_name>[A-Za-z0-9+]+)_tag-(?P<capsule_tag>[A-Za-z0-9_.+-]+)")
 
-# A capsule's lifecycle, read from what it contains (see capsule_status).
-CapsuleStatus = typing.Literal["pending", "stalled", "failed", "successful", "unknown"]
-CAPSULE_STATUSES: tuple[CapsuleStatus, ...] = typing.get_args(CapsuleStatus)
+# How the image is run, and the step that every capsule runs in it: the image's own command.
+_CONTAINER_OPTIONS = ("--cleanenv",)
+SPECIFICATION = "capsule.toml"
+# The run of a capsule, as the two commands of this package that a job runs, one after the other.
+RUN_SCRIPT = "run.sh"
+_VALIDATE_STEP = "validate"
+# What that command writes, which the image's command and this code must agree on (a test checks it).
+_RESULTS = f"{DERIVATIVES}/validation.jsonl"
+_SUMMARY = f"{DERIVATIVES}/validation_summary.txt"
+_CONTAINER_VERSIONS = f"{LOGS}/container_versions.json"
+# GitHub refuses any file over 100 MiB. Results over it are kept gzipped only.
+_GITHUB_FILE_SIZE_LIMIT = 100 * 1024 * 1024
 
 # Stands in for the commit of dandi-validations, which the setup action resolves on a runner.
 _CODEBASE_COMMIT_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_COMMIT"
@@ -302,15 +304,15 @@ class Capsule:
         Returns
         -------
         pathlib.Path
-            The manifest.
+            The manifest, ``sourcedata/{dandiset_id}.assets.jsonld``.
 
         """
-        return self.sourcedata_directory / _MANIFEST_PATH
+        return self.sourcedata_directory / f"{self.dandiset_id}.{_MANIFEST_SUFFIX}"
 
     @property
     def source_dataset_directory(self) -> pathlib.Path:
         """
-        Locate the dataset of the Dandiset that the run mints from the manifest and validates.
+        Locate the dataset of the Dandiset that is minted from the manifest and validated.
 
         Returns
         -------
@@ -323,7 +325,7 @@ class Capsule:
     @property
     def dandiset_yaml_path(self) -> pathlib.Path:
         """
-        Locate the Dandiset's ``dandiset.yaml``, at the root of the dataset the run mints.
+        Locate the Dandiset's ``dandiset.yaml``, at the root of the dataset that is minted.
 
         Returns
         -------
@@ -333,49 +335,22 @@ class Capsule:
         """
         return self.source_dataset_directory / DANDISET_YAML
 
-    @property
-    def submit_script_path(self) -> pathlib.Path:
+    def relative(self, path: pathlib.Path, /) -> str:
         """
-        Locate the capsule's ``submit.sh``.
+        Name a path of the capsule as the capsule's records do, relative to its root.
+
+        Parameters
+        ----------
+        path : pathlib.Path
+            A path inside the capsule.
 
         Returns
         -------
-        pathlib.Path
-            The script.
+        str
+            The path, relative to the capsule, in POSIX form.
 
         """
-        return self.code_directory / _SUBMIT_SCRIPT
-
-
-def _has_files(directory: pathlib.Path, /) -> bool:
-    return directory.is_dir() and any(path.is_file() or path.is_symlink() for path in directory.rglob("*"))
-
-
-def capsule_status(capsule_directory: pathlib.Path, /) -> CapsuleStatus:
-    """
-    Read a capsule's lifecycle status from what it contains.
-
-    Parameters
-    ----------
-    capsule_directory : pathlib.Path
-        The capsule's directory.
-
-    Returns
-    -------
-    CapsuleStatus
-        One of ``pending``, ``stalled``, ``failed``, ``successful`` or ``unknown``.
-
-    """
-    code_directory = capsule_directory / CODE
-    if _has_files(capsule_directory / DERIVATIVES):
-        return "successful"
-    if _has_files(capsule_directory / LOGS):
-        return "failed"
-    if code_directory.is_dir() and any(code_directory.glob(f"{SUBMITTED_MARKER_PREFIX}*")):
-        return "stalled"
-    if code_directory.is_dir():
-        return "pending"
-    return "unknown"
+        return path.relative_to(self.path).as_posix()
 
 
 def _codebase_commit() -> str:
@@ -398,31 +373,6 @@ def _codebase_commit() -> str:
 
 def _codebase_revision(codebase_version: str, /) -> str:
     return f"v{codebase_version}+{_codebase_commit()}"
-
-
-def github_run_url() -> str | None:
-    """
-    Locate the GitHub Actions run that this process is part of.
-
-    Returns
-    -------
-    str or None
-        The URL of the run, or ``None`` outside GitHub Actions.
-
-    """
-    run_id = os.environ.get("GITHUB_RUN_ID")
-    if run_id is None:
-        return None
-    server = os.environ.get("GITHUB_SERVER_URL", GITHUB_URL)
-    repository = os.environ.get("GITHUB_REPOSITORY", "")
-    return f"{server}/{repository}/actions/runs/{run_id}"
-
-
-def _claim_identifier() -> str:
-    if os.environ.get("GITHUB_RUN_ID"):
-        attempt = os.environ.get("GITHUB_RUN_ATTEMPT", "1")
-        return f"{github_run_url()}/attempts/{attempt}"
-    return f"local:{socket.gethostname()}:{os.getpid()}"
 
 
 def read_dataset_description(directory: pathlib.Path, /) -> dict:
@@ -462,76 +412,6 @@ def read_provenance(capsule_directory: pathlib.Path, /) -> dict:
     return read_dataset_description(capsule_directory).get(PROVENANCE_KEY, {})
 
 
-def _capsule_dataset_description(*, capsule: Capsule, pipeline: Pipeline, provenance: dict) -> dict:
-    """
-    Describe a capsule as a BIDS study dataset of its latest run.
-
-    A study dataset holds the raw data it was derived from under ``sourcedata/`` and the results
-    under ``derivatives/``. Here the raw data is the Dandiset, as the archive's S3 manifest that
-    the run validated describes it.
-
-    Parameters
-    ----------
-    capsule : Capsule
-        The capsule.
-    pipeline : Pipeline
-        The pipeline of its latest run.
-    provenance : dict
-        The provenance of its latest run.
-
-    Returns
-    -------
-    dict
-        The content of the capsule's ``dataset_description.json``.
-
-    """
-    digest = provenance["image_digest"]
-    source_datasets = [
-        {
-            "URL": f"{DANDI_ARCHIVE_URL}/dandiset/{capsule.dandiset_id}/{provenance['dandiset_version']}",
-            "Version": provenance["dandiset_version"],
-        },
-    ]
-    return {
-        "Name": f"DANDI Validations: dandi validate of Dandiset {capsule.dandiset_id} with {pipeline.image_reference}",
-        "BIDSVersion": BIDS_VERSION,
-        "DatasetType": "study",
-        "GeneratedBy": [
-            {
-                "Name": "dandi validate",
-                "Description": (
-                    "DANDI CLI validation, streaming the content of annexed files through datalad-fuse "
-                    f"adapters ({provenance['dandi_cli']['reference']})."
-                ),
-                "Version": pipeline.dandi_cli_commit,
-                "CodeURL": pipeline.dandi_cli_code_url,
-            },
-            {
-                "Name": "DANDI Validations: Container",
-                "Description": (
-                    "The dandi-validation image, tagged by its validator version code, run through Apptainer "
-                    "with datalad containers-run."
-                ),
-                "Version": pipeline.version_code,
-                "CodeURL": f"{pipeline.image_reference}@{digest}" if digest else pipeline.image_reference,
-                "Container": {
-                    "Type": "docker",
-                    "Tag": pipeline.version_code,
-                    "URI": pipeline.docker_url(digest),
-                },
-            },
-            {
-                "Name": "DANDI Validations: Code",
-                "Description": "Orchestration of validation jobs on GitHub Actions.",
-                "Version": provenance["codebase_version"],
-                "CodeURL": CODEBASE_URL,
-            },
-        ],
-        "SourceDatasets": source_datasets,
-        PROVENANCE_KEY: provenance,
-    }
-
-
 @dataclasses.dataclass(frozen=True)
 class CapsulePlan:
     """
@@ -550,9 +430,11 @@ class CapsulePlan:
     assets_jsonld : ManifestFile
         The Dandiset's manifest.
     dandiset_yaml_url : str
-        Where the run downloads the Dandiset's ``dandiset.yaml`` from.
+        Where the Dandiset's ``dandiset.yaml`` is downloaded from, when its dataset is minted.
     number_of_assets : int
-        How many assets the manifest lists, each of which the run registers.
+        How many assets the manifest lists, each of which is minted.
+    steps : DandisetSteps or None
+        The steps that the Dandiset's repository adds to its capsules, if any.
 
     """
 
@@ -563,24 +445,7 @@ class CapsulePlan:
     assets_jsonld: ManifestFile
     dandiset_yaml_url: str
     number_of_assets: int
-
-
-@dataclasses.dataclass(frozen=True)
-class PrepareResult:
-    """
-    Report what preparing a capsule did.
-
-    Attributes
-    ----------
-    capsule : Capsule or None
-        The capsule that was written, if any.
-    reason : str
-        What was done, or why nothing was.
-
-    """
-
-    capsule: Capsule | None
-    reason: str
+    steps: DandisetSteps | None = None
 
 
 def plan_capsule(
@@ -597,7 +462,8 @@ def plan_capsule(
     Read a Dandiset's manifest and work out the capsule of the pinned image and this code's version.
 
     The inputs that identify a run are the Dandiset version, the image's version code, the
-    parameter set, and the digest of the Dandiset's files (each asset's path, size and SHA-256).
+    parameter set, the digest of the Dandiset's files (each asset's path, size and SHA-256), and
+    the digest of the steps that the Dandiset's repository adds, in ``code/`` on its main.
 
     Parameters
     ----------
@@ -614,7 +480,7 @@ def plan_capsule(
     assets_jsonld : bytes or None, default=None
         The manifest, if not the archive's current one.
     dandiset_yaml_url : str or None, default=None
-        Where the run downloads ``dandiset.yaml`` from, if not the archive's current one.
+        Where ``dandiset.yaml`` is downloaded from, if not the archive's current one.
 
     Returns
     -------
@@ -636,12 +502,16 @@ def plan_capsule(
     if not assets:
         return f"Dandiset {dandiset_id} ({dandiset_version}) has no assets."
 
+    steps = load_dandiset_steps(repository_root)
     inputs = capsule_inputs(
         pipeline=pipeline,
         parameters=parameters,
         dandiset_version=dandiset_version,
         digest=source_digest(assets),
     )
+    # A capsule without steps of its Dandiset's own records none, so adding, changing or removing
+    # them all read as other inputs.
+    inputs["steps"] = steps.digest if steps is not None else None
     capsule = Capsule(
         repository_root=repository_root,
         dandiset_id=dandiset_id,
@@ -656,6 +526,7 @@ def plan_capsule(
         assets_jsonld=manifest,
         dandiset_yaml_url=dandiset_yaml_url,
         number_of_assets=len(assets),
+        steps=steps,
     )
 
 
@@ -725,7 +596,7 @@ def is_up_to_date(plan: CapsulePlan, /) -> bool:
         Whether the run can be skipped.
 
     """
-    return capsule_status(plan.capsule.path) == "successful" and ran_on(
+    return generic_stamped_capsule.capsule_status(plan.capsule.path) == "successful" and ran_on(
         provenance=read_provenance(plan.capsule.path),
         inputs=plan.inputs,
     )
@@ -749,70 +620,39 @@ def up_to_date_reason(capsule: Capsule, /) -> str:
     return f"{capsule.name} already validated these inputs; nothing to do (use --force to validate again)."
 
 
-def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) -> None:
-    """
-    Replace a capsule's code, source data and results with the next run's, and record its provenance.
+def _params_file_name(*, pipeline: Pipeline, parameters: ParameterSet) -> str:
+    # Named as BIDS names a file: what it configures, which set it is, then what it is.
+    return f"pipeline-{pipeline.name}_desc-{parameters.key}_parameters.json"
 
-    Only what a run writes is replaced. The capsule's dataset and history stay, and so does the
-    registration of its image in ``code/envs/``.
-    The Dandiset's manifest, the run's input, is written to ``sourcedata/`` as it was downloaded.
-    Annexing it needs git-annex (see ``annex_manifest``). The run mints the dataset it validates
-    from it in ``sourcedata/{dandiset_id}/``, and downloads the Dandiset's ``dandiset.yaml`` there.
 
-    Parameters
-    ----------
-    plan : CapsulePlan
-        The plan of the run.
-    now : datetime.datetime or None, default=None
-        When the run is formed, if not now.
+def _without_none(value: object, /) -> object:
+    # TOML has no null, so a value that is not known is left out, as format_toml would leave it.
+    if isinstance(value, dict):
+        return {key: _without_none(item) for key, item in value.items() if item is not None}
+    return value
 
-    """
-    now = now if now is not None else datetime.datetime.now(tz=datetime.UTC)
+
+def _provenance(*, plan: CapsulePlan, image_digest: str | None, now: datetime.datetime) -> dict:
     capsule, pipeline = plan.capsule, plan.pipeline
-    for name in _CAPSULE_CONTENTS:
-        target = capsule.path / name
-        if not target.exists():
-            continue
-        # git-annex leaves directories read-only.
-        for path in target.rglob("*"):
-            if path.is_dir():
-                path.chmod(0o755)
-        if target != capsule.code_directory:
-            shutil.rmtree(target)
-            continue
-        for path in target.iterdir():
-            if path == capsule.environments_directory:
-                continue
-            if path.is_dir() and not path.is_symlink():
-                shutil.rmtree(path)
-            else:
-                path.unlink()
-
-    image_digest = resolve_digest(image=pipeline.container_image, tag=pipeline.version_code)
-    sourcedata = _write_sourcedata(
-        capsule=capsule,
-        assets_jsonld=plan.assets_jsonld,
-        dandiset_yaml_url=plan.dandiset_yaml_url,
-    )
-    _write_code(
-        capsule=capsule,
-        pipeline=pipeline,
-        image_digest=image_digest,
-        parameters=plan.parameters,
-        dandiset_version=plan.inputs["dandiset_version"],
-        dandiset_yaml_url=plan.dandiset_yaml_url,
-        now=now,
-    )
     codebase_revision = _codebase_revision(pipeline.codebase_version)
     provenance = {
         "dandiset_id": capsule.dandiset_id,
         **plan.inputs,
         # The shape of the archive's `validatedRequiredVersions` (dandi/dandi-archive#2987).
         "validator_versions": parse_version_code(pipeline.version_code),
+        # The version of the image's own command, which validates the Dandiset.
+        "image_version": parse_image_command_version(pipeline.version_code),
         "image": pipeline.image_reference,
         "image_digest": image_digest,
         "branch": capsule.tag,
-        "sourcedata": sourcedata,
+        "sourcedata": {
+            "path": SOURCEDATA,
+            "manifest": capsule.relative(capsule.manifest_path),
+            "manifest_url": plan.assets_jsonld.url,
+            "dandiset_yaml": capsule.relative(capsule.dandiset_yaml_path),
+            "dandiset_yaml_url": plan.dandiset_yaml_url,
+            "dataset": capsule.relative(capsule.source_dataset_directory),
+        },
         "pipeline": pipeline.name,
         "params_key": plan.parameters.key,
         "assets": plan.number_of_assets,
@@ -825,123 +665,206 @@ def write_capsule(*, plan: CapsulePlan, now: datetime.datetime | None = None) ->
         "codebase_version": codebase_revision,
         "created_at": now.replace(microsecond=0).isoformat(),
     }
-    description = _capsule_dataset_description(capsule=capsule, pipeline=pipeline, provenance=provenance)
-    (capsule.path / DATASET_DESCRIPTION).write_text(json.dumps(description, indent=2) + "\n")
+    return _without_none(provenance)  # type: ignore[return-value]
 
 
-def prepare_capsule(
+def build_specification(
     *,
-    repository_root: pathlib.Path,
-    dandiset_id: str,
-    dandiset_version: str = DEFAULT_DANDISET_VERSION,
-    params_key: str = DEFAULT_PARAMS_KEY,
-    force: bool = False,
-    now: datetime.datetime | None = None,
-    pipeline: Pipeline | None = None,
-    assets_jsonld: bytes | None = None,
-    dandiset_yaml_url: str | None = None,
-) -> PrepareResult:
+    plan: CapsulePlan,
+    image: str,
+    image_digest: str | None,
+    manifest_location: str,
+    time_limit_minutes: float = 0,
+    now: datetime.datetime,
+) -> dict:
     """
-    Plan a capsule and write it, unless it already validated these inputs.
+    Write the specification of a capsule's next run, for generic-stamped-capsule.
 
-    No git is involved.
+    Its run is ``code/run.sh`` (see ``build_run_script``), whose two commands read this
+    specification. Its source is the Dandiset, minted from its manifest with its ``dandiset.yaml``
+    beside its assets. Its operation is one command of the dandi-validation image, ``dandi-validation run``,
+    which checks the image, validates the Dandiset, streaming the content of its assets itself
+    (``dandi validate --missing-file-content=stream``), and summarizes the results, which are then
+    gzipped. The steps that the Dandiset's repository adds run after it. Only the ``dandiset.yaml``
+    is downloaded, by which dandi validate finds the Dandiset's root.
 
     Parameters
     ----------
-    repository_root : pathlib.Path
-        The root of the clone of the repository's main.
-    dandiset_id : str
-        The six-digit identifier of the Dandiset.
-    dandiset_version : str, default="draft"
-        The Dandiset version.
-    params_key : str, default="default"
-        The registered parameter set.
-    force : bool, default=False
-        Whether to write the capsule even if it already validated these inputs.
-    now : datetime.datetime or None, default=None
-        When the run is formed, if not now.
-    pipeline : Pipeline or None, default=None
-        The pipeline, if not the pinned one.
-    assets_jsonld : bytes or None, default=None
-        The manifest, if not the archive's current one.
-    dandiset_yaml_url : str or None, default=None
-        Where the run downloads ``dandiset.yaml`` from, if not the archive's current one.
+    plan : CapsulePlan
+        The plan of the run.
+    image : str
+        Where Apptainer gets the image: a SIF file, or a URL.
+    image_digest : str or None
+        The digest of the image on its registry, for the provenance.
+    manifest_location : str
+        Where the manifest was read from: the URL of its S3 version, or a file.
+    time_limit_minutes : float, default=0
+        Stop the run after this many minutes (0 for no limit).
+    now : datetime.datetime
+        When the run is formed.
 
     Returns
     -------
-    PrepareResult
-        The capsule that was written, if any, and what was done.
+    dict
+        The specification, as the TOML document of the capsule's ``code/capsule.toml``.
 
     """
-    plan = plan_capsule(
-        repository_root=repository_root,
-        dandiset_id=dandiset_id,
-        dandiset_version=dandiset_version,
-        params_key=params_key,
-        pipeline=pipeline,
-        assets_jsonld=assets_jsonld,
-        dandiset_yaml_url=dandiset_yaml_url,
-    )
-    if isinstance(plan, str):
-        return PrepareResult(capsule=None, reason=plan)
-    if not force and is_up_to_date(plan):
-        return PrepareResult(capsule=None, reason=up_to_date_reason(plan.capsule))
-    write_capsule(plan=plan, now=now)
-    return PrepareResult(capsule=plan.capsule, reason=f"Formed {plan.capsule.name} for {plan.number_of_assets} assets.")
-
-
-def _write_sourcedata(*, capsule: Capsule, assets_jsonld: ManifestFile, dandiset_yaml_url: str) -> dict:
-    capsule.manifest_path.parent.mkdir(parents=True)
-    capsule.manifest_path.write_bytes(assets_jsonld.content)
+    capsule, pipeline = plan.capsule, plan.pipeline
+    params_file_name = _params_file_name(pipeline=pipeline, parameters=plan.parameters)
+    dandiset_version = plan.inputs["dandiset_version"]
     return {
-        "path": SOURCEDATA,
-        "manifest": capsule.manifest_path.relative_to(capsule.path).as_posix(),
-        "manifest_url": assets_jsonld.url,
-        "dandiset_yaml": capsule.dandiset_yaml_path.relative_to(capsule.path).as_posix(),
-        "dandiset_yaml_url": dandiset_yaml_url,
-        "dataset": capsule.source_dataset_directory.relative_to(capsule.path).as_posix(),
+        "capsule": {
+            "name": pipeline.name,
+            "description": f"dandi validate (streaming) of Dandiset {capsule.dandiset_id} ({dandiset_version})",
+        },
+        "sources": [
+            {
+                "name": capsule.dandiset_id,
+                "manifest": manifest_location,
+                "format": "dandi",
+                "url": f"{DANDI_ARCHIVE_URL}/dandiset/{capsule.dandiset_id}/{dandiset_version}",
+                "version": dandiset_version,
+                # dandi validate finds the Dandiset's root by it, and the manifest does not list it.
+                "files": [{"path": DANDISET_YAML, "url": plan.dandiset_yaml_url}],
+            },
+        ],
+        "container": {"name": pipeline.container_name, "image": image, "options": list(_CONTAINER_OPTIONS)},
+        "run": {
+            "code": [RUN_SCRIPT, params_file_name, *(path.name for path in (plan.steps.code if plan.steps else ()))],
+            "stream": "adapter",
+            "fetch": [capsule.relative(capsule.dandiset_yaml_path)],
+            "timeout": time_limit_minutes,
+            # The results are read on GitHub, and downloaded gzipped, which GitHub serves as they are.
+            "gzip": [_RESULTS],
+            "size_limit": _GITHUB_FILE_SIZE_LIMIT,
+        },
+        "steps": _steps(plan),
+        "dataset_description": {
+            "Name": (
+                f"DANDI Validations: dandi validate of Dandiset {capsule.dandiset_id} with {pipeline.image_reference}"
+            ),
+            "GeneratedBy": [
+                {
+                    "Name": "dandi validate",
+                    "Description": (
+                        "DANDI CLI validation, streaming the content of annexed files through datalad-fuse "
+                        f"adapters ({pipeline.dandi_cli_reference or pipeline.dandi_cli_repository})."
+                    ),
+                    "Version": pipeline.dandi_cli_commit,
+                    "CodeURL": pipeline.dandi_cli_code_url,
+                },
+                {
+                    "Name": "DANDI Validations: Container",
+                    "Description": "The dandi-validation image, tagged by its validator version code.",
+                    "Version": pipeline.version_code,
+                    "CodeURL": (
+                        f"{pipeline.image_reference}@{image_digest}" if image_digest else pipeline.image_reference
+                    ),
+                    "Container": {
+                        "Type": "docker",
+                        "Tag": pipeline.version_code,
+                        "URI": pipeline.docker_url(image_digest),
+                    },
+                },
+                {
+                    "Name": "DANDI Validations: Code",
+                    "Description": "Orchestration of validation jobs on GitHub Actions.",
+                    "Version": _codebase_revision(pipeline.codebase_version),
+                    "CodeURL": CODEBASE_URL,
+                },
+            ],
+            PROVENANCE_KEY: _provenance(plan=plan, image_digest=image_digest, now=now),
+        },
     }
 
 
-def _write_code(
-    *,
-    capsule: Capsule,
-    pipeline: Pipeline,
-    image_digest: str | None,
-    parameters: ParameterSet,
-    dandiset_version: str,
-    dandiset_yaml_url: str,
-    now: datetime.datetime,
-) -> None:
-    code_directory = capsule.code_directory
-    code_directory.mkdir(parents=True, exist_ok=True)
+def _steps(plan: CapsulePlan, /) -> list[dict]:
+    params_file_name = _params_file_name(pipeline=plan.pipeline, parameters=plan.parameters)
+    validate = {
+        "name": _VALIDATE_STEP,
+        "command": [
+            IMAGE_COMMAND,
+            "run",
+            plan.capsule.dandiset_id,
+            "--parameters",
+            f"{CODE}/{params_file_name}",
+            "--tag",
+            plan.pipeline.version_code,
+        ],
+        "outputs": [_CONTAINER_VERSIONS, _RESULTS, _SUMMARY],
+    }
+    return [validate, *(plan.steps.steps if plan.steps else ())]
 
-    # Named as BIDS names a file: what it configures, which set it is, then what it is.
-    params_file_path = code_directory / f"pipeline-{pipeline.name}_desc-{parameters.key}_parameters.json"
-    shutil.copyfile(parameters.file_path, params_file_path)
-    for name in (_RUN_SCRIPT, _RUN_STEPS_SCRIPT):
-        shutil.copyfile(CAPSULE_CODE_DIRECTORY / name, code_directory / name)
 
-    submit_script = render_template(
-        template=(TEMPLATES_DIRECTORY / _SUBMIT_SCRIPT).read_text(),
-        capsule_name=capsule.name,
-        capsule_tag=capsule.tag,
-        dandiset_id=capsule.dandiset_id,
-        dandiset_version=dandiset_version,
-        organization=ORGANIZATION,
-        container_name=pipeline.container_name,
-        version_code=pipeline.version_code,
-        image_reference=pipeline.image_reference,
-        image_digest=image_digest or "unknown",
-        docker_url=pipeline.docker_url(image_digest),
-        sif_url=pipeline.sif_url,
-        sif_release_url=pipeline.sif_release_url,
-        params_file_name=params_file_path.name,
-        dandiset_yaml_url=dandiset_yaml_url,
+def build_run_script(plan: CapsulePlan, /) -> str:
+    """
+    Write the run of a capsule as the script that a job runs in it, ``code/run.sh``.
+
+    Each of its two lines is a command of this package and a recorded operation of the capsule:
+    ``setup`` mints the Dandiset's dataset in its folder, and ``validate`` validates that folder
+    in the image. Both read the rest from the capsule's specification, so the Dandiset is all
+    that differs between the scripts of two capsules.
+
+    Parameters
+    ----------
+    plan : CapsulePlan
+        The plan of the run.
+
+    Returns
+    -------
+    str
+        The script.
+
+    """
+    capsule = plan.capsule
+    folder = capsule.relative(capsule.source_dataset_directory)
+    return (
+        "#!/bin/bash\n"
+        "# The run of this capsule, one recorded operation on each line.\n"
+        f"# To run it again: `bash {CODE}/{RUN_SCRIPT}` in the capsule's directory, "
+        "with the dandi-validations of its tag.\n"
+        "set -euo pipefail\n"
+        "\n"
+        f"dandi-validations setup --dandiset-id {capsule.dandiset_id} --dandiset-folder {folder}\n"
+        f"dandi-validations validate --dandiset-folder {folder}\n"
     )
-    capsule.submit_script_path.write_text(submit_script)
-    for name in (_SUBMIT_SCRIPT, _RUN_SCRIPT):
-        (code_directory / name).chmod(0o755)
 
-    marker_name = f"{SUBMITTED_MARKER_PREFIX}{now:%Y+%m+%d}_time-{now:%H+%M+%S}"
-    (code_directory / marker_name).write_text(_claim_identifier() + "\n")
+
+def write_specification(*, specification: dict, plan: CapsulePlan, directory: pathlib.Path) -> pathlib.Path:
+    """
+    Write a run's specification with the files it names, as an operation's directory.
+
+    Parameters
+    ----------
+    specification : dict
+        The specification (see ``build_specification``).
+    plan : CapsulePlan
+        The plan of the run, whose parameter set the run reads, with what the steps of the
+        Dandiset's own run.
+    directory : pathlib.Path
+        Where to write them.
+
+    Returns
+    -------
+    pathlib.Path
+        The specification's file, which ``generic_stamped_capsule.load_spec`` reads.
+
+    Raises
+    ------
+    DandisetStepsError
+        If the Dandiset's own code holds a file named as one that every capsule's ``code/`` holds.
+
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    params_file_name = _params_file_name(pipeline=plan.pipeline, parameters=plan.parameters)
+    shutil.copyfile(plan.parameters.file_path, directory / params_file_name)
+    (directory / RUN_SCRIPT).write_text(build_run_script(plan))
+    (directory / RUN_SCRIPT).chmod(0o755)
+    for path in plan.steps.code if plan.steps else ():
+        if path.name in {params_file_name, SPECIFICATION, RUN_SCRIPT}:
+            message = f"A Dandiset's code/ cannot hold {path.name}, which every capsule's code/ holds."
+            raise DandisetStepsError(message)
+        shutil.copyfile(path, directory / path.name)
+    specification_path = directory / SPECIFICATION
+    specification_path.write_text(generic_stamped_capsule.format_toml(specification))
+    return specification_path
