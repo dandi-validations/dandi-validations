@@ -4,15 +4,13 @@ import importlib.resources
 import json
 import os
 import pathlib
-import secrets
 import shutil
 import subprocess
 import tempfile
-import unittest.mock
 
 import pytest
 
-from dandi_validations import Capsule, Pipeline, load_pipeline, run_job, sync_repository
+from dandi_validations import load_pipeline, sync_repository
 
 DANDISET_YAML_URL = "https://dandiarchive.s3.amazonaws.com/dandisets/000123/draft/dandiset.yaml?versionId=v1"
 
@@ -22,9 +20,6 @@ TESTS_DIRECTORY = pathlib.Path(__file__).parent
 PACKAGE_DIRECTORY = pathlib.Path(str(importlib.resources.files("dandi_validations")))
 EXAMPLE_DANDISET_ID = "000006"
 EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DANDISET_ID
-# The S3 version of the example's dandiset.yaml, which serves exactly the frozen copy beside its
-# manifest, and which a job downloads when it mints the example's dataset.
-EXAMPLE_DANDISET_YAML_URL = "https://dandiarchive.s3.amazonaws.com/dandisets/000006/draft/dandiset.yaml?versionId=UD1Ot2kW1A3j2_Wy5vSM9e4c75H6sf7g"
 
 # The published image the example's expected output was made with, which stands in for the one that
 # pipeline.json pins, so that a new image doesn't rename or change the expected output.
@@ -34,8 +29,6 @@ VERSION_CODE_VARIABLE = "DANDI_VALIDATIONS_VERSION_CODE"
 BIDS_VALIDATOR = "bids-validator-deno"
 # Where scripts/e2e_local.sh leaves the image it builds, for the tests that run it.
 IMAGE_CACHE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_CACHE"
-# What stands in for the image when a test only claims a capsule, which names its image without reading it.
-STAND_IN_IMAGE = b"a stand-in image"
 
 # Everything a job would read from its clock or its environment, fixed.
 NOW = datetime.datetime(2026, 11, 5, 20, 31, 5, tzinfo=datetime.UTC)
@@ -128,8 +121,7 @@ def require_image() -> str:
     pipeline = load_pipeline()
     image_cache = os.environ.get(IMAGE_CACHE_VARIABLE, "")
     image = pathlib.Path(image_cache) / f"{pipeline.container_name}_{pipeline.version_code}.sif"
-    stand_in = image.is_file() and image.stat().st_size == len(STAND_IN_IMAGE)
-    if not image_cache or not image.is_file() or stand_in or shutil.which("apptainer") is None:
+    if not image_cache or not image.is_file() or shutil.which("apptainer") is None:
         pytest.skip(f"Needs Apptainer and the image in ${IMAGE_CACHE_VARIABLE}, as scripts/e2e_local.sh provides.")
     return image_cache
 
@@ -194,78 +186,6 @@ def git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
 def offline_image_digest(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep capsule preparation from asking GHCR for the image's digest."""
     monkeypatch.setenv("DANDI_VALIDATIONS_IMAGE_DIGEST", "sha256:" + "0" * 64)
-
-
-@pytest.fixture(autouse=True)
-def offline_image_release(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep a job from asking GitHub whether the image is published as a release, which it is taken not to be."""
-    monkeypatch.setattr("dandi_validations._run._is_published", lambda _url: False)
-
-
-def claim_capsule(
-    *,
-    root: pathlib.Path,
-    assets_jsonld: bytes | None,
-    dandiset_yaml_url: str,
-    dandiset_id: str = "000123",
-    force: bool = False,
-    now: datetime.datetime = NOW,
-    pipeline: Pipeline | None = None,
-) -> Capsule | None:
-    """
-    Form and claim a capsule in a local clone of a Dandiset's repository, as a job does before it runs.
-
-    Without ``assets_jsonld``, the job reads the manifest from the archive's S3 bucket, as it does
-    on a runner.
-
-    Returns
-    -------
-    Capsule or None
-        The capsule, or None when the job had nothing to claim.
-
-    """
-    root.mkdir(parents=True, exist_ok=True)
-    if not (root / ".git").exists():
-        git("init", "--quiet", "-b", "main", str(root), cwd=root.parent)
-    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=root, check=False).returncode != 0:
-        git("commit", "--quiet", "--allow-empty", "-m", "Start main", cwd=root)
-    manifest_directory = None
-    if assets_jsonld is not None:
-        manifest_directory = root.parent / f"manifest-{secrets.token_hex(4)}"
-        manifest_directory.mkdir()
-        (manifest_directory / "assets.jsonld").write_bytes(assets_jsonld)
-    pipeline = pipeline or load_pipeline()
-    capsule = Capsule(
-        repository_root=root,
-        dandiset_id=dandiset_id,
-        pipeline_name=pipeline.name,
-        tag=pipeline.capsule_tag,
-    )
-
-    def head() -> str:
-        reference = f"refs/heads/{capsule.tag}"
-        result = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", reference],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return result.stdout.strip()
-
-    before = head()
-    with unittest.mock.patch("dandi_validations._capsule.load_pipeline", return_value=pipeline):
-        exit_code = run_job(
-            path=root,
-            dandiset_id=dandiset_id,
-            force=force,
-            manifest_directory=manifest_directory,
-            dandiset_yaml_url=dandiset_yaml_url,
-            claim_only=True,
-            now=now,
-        )
-    assert exit_code == 0
-    return capsule if head() != before else None
 
 
 @pytest.fixture
@@ -346,13 +266,4 @@ def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setenv(VERSION_CODE_VARIABLE, EXAMPLE_VERSION_CODE)
     stand_ins = build_world(tmp_path=tmp_path, monkeypatch=monkeypatch, dandiset_id=EXAMPLE_DANDISET_ID)
     shutil.copytree(EXAMPLE_MANIFEST_DIRECTORY, stand_ins.manifest_directory)
-    # The example's dandiset.yaml is the frozen copy's S3 version, wherever its manifest comes from.
-    monkeypatch.setattr("dandi_validations._capsule.locate_dandiset_yaml", lambda **_: EXAMPLE_DANDISET_YAML_URL)
-    if not os.environ.get(IMAGE_CACHE_VARIABLE):
-        # A job that is only claimed names its image without reading it, so a stand-in keeps it
-        # from asking GitHub where the image is published.
-        image_cache = tmp_path / "images"
-        image_cache.mkdir()
-        (image_cache / f"dandi-validation_{EXAMPLE_VERSION_CODE}.sif").write_bytes(STAND_IN_IMAGE)
-        monkeypatch.setenv(IMAGE_CACHE_VARIABLE, str(image_cache))
     return stand_ins

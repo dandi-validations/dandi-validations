@@ -25,16 +25,15 @@ https://github.com/dandi-validations/000006/   (main)
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-            ├── code/  ← the exact code: capsule.toml, the specification of the run,
-            │   │        validate.sh, the operation, and its parameters
+            ├── code/  ← the exact code: submit.sh, run.sh with run_steps.py, and the parameters
             │   └── envs/dandi-validation/image  ← the image the code relies on
             ├── logs/  ← all runtime records for success or failure: duct's usage and
             │            output, the image's versions, the GitHub Actions run
             ├── derivatives/  ← present only when the validation completed:
             │                   validation.jsonl and all the results
-            └── sourcedata/  ← the manifest (000006.assets.jsonld) as downloaded from S3,
-                               and in 000006/ the dataset minted from it,
-                               which the run validates
+            └── sourcedata/  ← the run's input, the manifest (assets.jsonld) as downloaded from S3
+                               and in 000006/ its output:
+                               the dataset the run mints from it and validates against
 ```
 
 To look at the latest results:

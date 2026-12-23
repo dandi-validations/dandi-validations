@@ -28,13 +28,11 @@ import sys
 
 import pytest
 
-from dandi_validations import Capsule, load_pipeline, read_dataset_description, run_job
+from dandi_validations import load_pipeline, run_job
 
 from .conftest import (
     EXAMPLE_DANDISET_ID,
-    EXAMPLE_DANDISET_YAML_URL,
     EXAMPLE_MANIFEST_DIRECTORY,
-    IMAGE_CACHE_VARIABLE,
     NOW,
     TESTS_DIRECTORY,
     World,
@@ -55,17 +53,9 @@ REGENERATE = os.environ.get("DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT") == "
 CAPSULE_RUN_OUTPUTS = ("logs/", "derivatives/", "code/envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/")
 MAIN_RUN_OUTPUTS = ("derivatives/latest/",)
 CHANGED_BY_RUN = (".datalad/config", ".gitmodules")
-# generic-stamped-capsule adds the image's key to the capsule's provenance once it has the image.
-CAPSULE_CHANGED_BY_RUN = ("dataset_description.json",)
 # These logs hold progress output and samples taken while the run goes. Their expected copies show
 # one run, and only their presence is checked.
-SHOWCASE_LOGS = (
-    "logs/duct_stdout",
-    "logs/duct_stderr",
-    "logs/duct_usage.jsonl",
-    "logs/run.log",
-    f"logs/source-{EXAMPLE_DANDISET_ID}.log",
-)
+SHOWCASE_LOGS = ("logs/duct_stdout", "logs/duct_stderr", "logs/duct_usage.jsonl", "logs/submit.log")
 # Measurements and host details in the other logs, which show as "<varies>".
 VARYING_LOG_FIELDS = {
     "logs/duct_info.json": (
@@ -84,7 +74,7 @@ VARYING_LOG_FIELDS = {
         "execution_summary.start_time",
         "execution_summary.end_time",
     ),
-    "logs/run.json": ("started_at", "finished_at", "host", "image"),
+    "logs/run.json": ("started_at", "finished_at", "host"),
 }
 VARIES = "<varies>"
 
@@ -93,7 +83,7 @@ _DATASET_ID_RE = re.compile(
     re.MULTILINE,
 )
 # Where the run's files are, in the results and logs, which a version bump would otherwise rename.
-_CAPSULE_PATH_RE = re.compile(rf'"[^"\s]*?/(sourcedata/(?={EXAMPLE_DANDISET_ID}[/"]))')
+_CAPSULE_PATH_RE = re.compile(rf'"[^"\s]*?/(intermediate/|sourcedata/(?={EXAMPLE_DANDISET_ID}[/"]))')
 _ANNEX_OBJECT_RE = re.compile(r"\.git/annex/objects/\S+")
 # Only the image's key depends on how it was built. The Dandiset's files and manifest have theirs
 # from the frozen example, so sourcedata/ shows them as they are.
@@ -117,24 +107,6 @@ def labels(world: World, /) -> dict[str, str]:
     for branch, sha in _heads(world.repository).items():
         if branch != "main":
             names[sha] = f"<head of branch {branch}>"
-    image_cache = os.environ.get(IMAGE_CACHE_VARIABLE)
-    if image_cache:
-        names[image_cache] = "<image cache>"
-    # generic-stamped-capsule's record of the run digests its inputs, the image's path among them,
-    # and names the image's key, which depends on how it was built.
-    pipeline = load_pipeline()
-    capsule = Capsule(
-        repository_root=world.runner,
-        dandiset_id=EXAMPLE_DANDISET_ID,
-        pipeline_name=pipeline.name,
-        tag=pipeline.capsule_tag,
-    )
-    stamped = read_dataset_description(capsule.path).get("StampedCapsule", {})
-    if "identity" in stamped:
-        names[stamped["identity"]] = "<identity of the run>"
-    for field in ("key", "sha256"):
-        if field in stamped.get("container", {}):
-            names[stamped["container"][field]] = f"<{field} of the image>"
     return names
 
 
@@ -240,11 +212,6 @@ def _is_run_output(relative: pathlib.Path, /) -> bool:
     return _branch_path(relative).startswith(run_outputs)
 
 
-def _is_changed_by_run(relative: pathlib.Path, /) -> bool:
-    path = _branch_path(relative)
-    return path.startswith(CHANGED_BY_RUN) or (relative.parts[0] != "main" and path in CAPSULE_CHANGED_BY_RUN)
-
-
 def _regenerate(*, actual: pathlib.Path, expected: pathlib.Path, claimed: bool) -> None:
     if not claimed:
         if expected.exists():
@@ -253,7 +220,7 @@ def _regenerate(*, actual: pathlib.Path, expected: pathlib.Path, claimed: bool) 
         return
     for path in actual.rglob("*"):
         relative = path.relative_to(actual)
-        if path.is_file() and not _is_changed_by_run(relative):
+        if path.is_file() and not _branch_path(relative).startswith(CHANGED_BY_RUN):
             (expected / relative).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, expected / relative)
 
@@ -299,11 +266,8 @@ def assert_matches_expected(*, actual: pathlib.Path, expected: pathlib.Path, cla
         f"File trees differ.\nMissing: {sorted(map(str, expected_files - actual_files))}\n"
         f"Unexpected: {sorted(map(str, actual_files - expected_files))}"
     )
-    checked = sorted(
-        path
-        for path in expected_files
-        if not _branch_path(path).startswith(SHOWCASE_LOGS) and not (claimed and _is_changed_by_run(path))
-    )
+    unchecked = SHOWCASE_LOGS + (CHANGED_BY_RUN if claimed else ())
+    checked = sorted(path for path in expected_files if not _branch_path(path).startswith(unchecked))
     differences = [
         difference
         for relative in checked
@@ -365,8 +329,6 @@ def test_claimed_capsule_matches_expected_output(world: World, tmp_path: pathlib
         dandiset_id=EXAMPLE_DANDISET_ID,
         push_to="origin",
         manifest_directory=world.manifest_directory,
-        # The same job as the one that runs below, which its specification records.
-        time_limit_minutes=60,
         claim_only=True,
         now=NOW,
     )
@@ -393,7 +355,6 @@ def test_validated_capsule_matches_expected_output(
             push_to="origin",
             time_limit_minutes=60,
             manifest_directory=world.manifest_directory,
-            dandiset_yaml_url=EXAMPLE_DANDISET_YAML_URL,
             now=NOW,
         )
 
@@ -413,13 +374,7 @@ def test_validated_capsule_matches_expected_output(
     manifest = json.loads((EXAMPLE_MANIFEST_DIRECTORY / "assets.jsonld").read_text())
     blobs = [url for asset in manifest for url in asset["contentUrl"] if "/blobs/" in url]
     assert len(blobs) == len(manifest)
-    assert [url for url in [*blobs, EXAMPLE_DANDISET_YAML_URL] if url not in recorded] == []
-    # The run downloaded only the dandiset.yaml, which is the example's frozen copy.
-    pipeline = load_pipeline()
-    capsule = world.runner / "derivatives" / "capsules" / f"pipeline-{pipeline.name}_tag-{pipeline.capsule_tag}"
-    dataset = capsule / "sourcedata" / EXAMPLE_DANDISET_ID
-    assert (dataset / "dandiset.yaml").read_bytes() == (EXAMPLE_MANIFEST_DIRECTORY / "dandiset.yaml").read_bytes()
-    assert [path for path in dataset.rglob("*.nwb") if path.exists()] == []
+    assert [url for url in blobs if url not in recorded] == []
 
     # A second run finds the successful capsule and does nothing.
     with caplog.at_level(logging.INFO):

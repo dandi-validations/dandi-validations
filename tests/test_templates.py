@@ -1,5 +1,6 @@
 import pathlib
 import re
+import subprocess
 
 import pytest
 
@@ -10,6 +11,8 @@ from dandi_validations import (
     render_template,
     template_placeholders,
 )
+
+from .conftest import PACKAGE_DIRECTORY
 
 
 @pytest.mark.ai_generated
@@ -66,3 +69,12 @@ def test_repository_template_locates_capsules_where_main_holds_them(tmp_path: pa
     }
     assert capsule.submodule_path in paths
     assert paths <= {capsule.submodule_path, f"derivatives/latest/{capsule.name}"}
+
+
+@pytest.mark.ai_generated
+def test_submit_template_is_valid_bash(tmp_path: pathlib.Path) -> None:
+    template = (PACKAGE_DIRECTORY / "templates" / "submit.sh").read_text()
+    script = render_template(template=template, **dict.fromkeys(template_placeholders(template), "x"))
+    path = tmp_path / "submit.sh"
+    path.write_text(script)
+    subprocess.run(["bash", "-n", str(path)], check=True)

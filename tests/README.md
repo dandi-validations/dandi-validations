@@ -7,27 +7,26 @@ The integration tests all run on one example, so that what a job should produce 
 **Input:** [`example_dandiset/000006/`](example_dandiset/000006) holds the archive's S3 manifest of the Dandiset's draft (`assets.jsonld`, pretty-printed for reading, and `dandiset.yaml`).
 Its `assets.jsonld` is cut down to the first three sessions of the first two subjects, so that a run streams only six files.
 It is frozen so that the expectations don't drift with the archive.
-Jobs read it instead of S3 (`dandi-validations run --manifest ...`), from a copy in the test's temporary directory.
-Its `dandiset.yaml` is exactly the S3 version that `EXAMPLE_DANDISET_YAML_URL` of [`conftest.py`](conftest.py) names, which jobs record and download it from.
+Jobs read it instead of S3 (`dandi-validations run --manifest ...`), from a copy in the test's temporary directory, so that the image can download its `dandiset.yaml` by a `file://` URL.
 
 **Expected output:** [`expected_output/`](expected_output) shows what the Dandiset's repository, `https://github.com/dandi-validations/000006`, holds after one validation.
 It has one directory per branch:
 
 - [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `derivatives/capsules/`, and its second one in `derivatives/latest/`.
 - [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
-  - `code/` holds the specification of the run (`capsule.toml`), the operation (`validate.sh`) and its parameters, and in `envs/` the registration of the image.
-  - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`), and what the run and the minting of the dataset printed (`run.log`, `source-000006.log`).
+  - `code/` holds the capsule's code and inputs, and in `envs/` the registration of the image.
+  - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`) and the output of `submit.sh` (`submit.log`).
   - `derivatives/` holds every result in `validation.jsonl`, the same gzipped in `validation.jsonl.gz`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).
     `dandi validate` writes the results in whatever order its workers finish, so they are compared sorted by file, then issue.
-  - `sourcedata/` holds the example's manifest (`000006.assets.jsonld`), the URL of its `dandiset.yaml` (`000006.files.jsonl`), and in `000006/` the dataset minted from them: a link to the annexed key of each of the 6 files validated, and of the `dandiset.yaml`, the only file the run downloads.
+  - `sourcedata/` holds the run's input, the example's manifest (`assets.jsonld`), and in `000006/` the dataset the run mints from it: a link to the annexed key of each of the 6 files validated, and the example's `dandiset.yaml`, which the run downloads.
 
 [`test_expected_output.py`](test_expected_output.py) checks it with three tests.
 The first two run a job offline against local stand-ins for github.com, and compare what it makes with the expected output.
 The third checks the expected output itself.
 
 - `test_claimed_capsule_matches_expected_output` forms and claims the capsule without running it.
-  The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `code/envs/` and `sourcedata/000006/` in the capsule, and `derivatives/latest/` in `main`. The run itself registers the image in the capsule's `.datalad/config`, adds its key to the capsule's `dataset_description.json`, and registers the submodule of `derivatives/latest/` in `main`'s `.gitmodules`, so those files are only checked to be there.
-- `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the example's image (see below), so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which pulls that image from GHCR first. Any directory that holds it as `dandi-validation_{version code}.sif`, named by `DANDI_VALIDATIONS_IMAGE_CACHE`, does too, such as one the image's release was downloaded into.
+  The repository must then hold everything the expected output holds besides what the run writes: `logs/`, `derivatives/`, `code/envs/` and `sourcedata/000006/` in the capsule, and `derivatives/latest/` in `main`. The run itself registers the image in the capsule's `.datalad/config`, and the submodule of `derivatives/latest/` in `main`'s `.gitmodules`, so those files are only checked to be there.
+- `test_validated_capsule_matches_expected_output` runs the job for real, streaming the Dandiset's files from S3, and compares the whole repository. It needs Apptainer and the example's image (see below), so it is marked `container` and skipped without them. The **EndToEnd** job runs it through [`scripts/e2e_local.sh`](../scripts/e2e_local.sh), which pulls that image from GHCR first.
 - `test_expected_output_is_a_valid_bids_dataset` lays the expected output out as a clone of `main` with its submodules checked out, and runs the BIDS validator (`bids-validator-deno`) on `main` and on the capsule in `derivatives/capsules/`, each on its own.
   The validator must report no error for either.
   It needs the validator, which the `test` extra installs, and is skipped without it.
@@ -58,11 +57,9 @@ Values that differ from run to run appear as placeholders:
 | `<annex key of the image>` | where git-annex keeps the image, which depends on the image's build |
 | `<capsule>` | where the capsule was checked out on the runner, in result paths |
 | `<tmp>`, `<image cache>`, `<python>` | the test's directory, the image's cache and the host's Python |
-| `<identity of the run>` | generic-stamped-capsule's digest of the run's inputs, which names the image by its path |
-| `<key of the image>`, `<sha256 of the image>` | the image's key and SHA-256, which depend on its build |
 | `<varies>` | measurements and host details in `duct_info.json` and `run.json` |
 
-Logs that hold progress output and samples taken during the run (`duct_stdout`, `duct_stderr`, `duct_usage.jsonl`, `run.log` and `source-000006.log`) show one run of the container test, from whichever machine last regenerated them.
+Logs that hold progress output and samples taken during the run (`duct_stdout`, `duct_stderr`, `duct_usage.jsonl` and `submit.log`) show one run of the container test, from whichever machine last regenerated them.
 Only their presence is checked.
 
 The rest is fixed in [`conftest.py`](conftest.py), which its `world` fixture applies:
