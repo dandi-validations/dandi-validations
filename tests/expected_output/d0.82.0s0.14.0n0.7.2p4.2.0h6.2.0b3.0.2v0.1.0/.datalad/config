@@ -1,6 +1,0 @@
-[datalad "dataset"]
-	id = <datalad dataset id>
-[datalad "containers.dandi-validation"]
-	image = code/envs/dandi-validation/image
-	cmdexec = generic-stamped-capsule stream --image {img} --annex --option=--cleanenv --option=--env=DANDI_NO_ET=1 --outputs {{outputs}} -- {cmd}
-	extra-input = sourcedata/000006/dandiset.yaml

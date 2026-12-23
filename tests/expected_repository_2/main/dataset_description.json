@@ -1,0 +1,19 @@
+{
+  "Name": "DANDI Validations: Dandiset 000027",
+  "Description": "Records of streaming dandi validate runs over Dandiset 000027 of the DANDI Archive, as a standalone derivative dataset: one capsule (derivatives/capsules/pipeline-dandi+validate_tag-{tag}/) per dandi-validation image and version of DANDI Validations, each a study dataset with its own dataset_description.json recording its provenance. derivatives/latest/ holds a second submodule for the newest capsule that completed a validation, at the commit of that run.",
+  "BIDSVersion": "1.10.1",
+  "DatasetType": "derivative",
+  "License": "CC-BY-4.0",
+  "GeneratedBy": [
+    {
+      "Name": "DANDI Validations",
+      "Description": "Runs dandi validate per Dandiset on GitHub Actions and records each run in a capsule.",
+      "CodeURL": "https://github.com/dandi-validations/dandi-validations"
+    }
+  ],
+  "SourceDatasets": [
+    {
+      "URL": "https://dandiarchive.org/dandiset/000027"
+    }
+  ]
+}

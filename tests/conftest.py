@@ -26,9 +26,10 @@ EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DAND
 # manifest, and which a job downloads when it mints the example's dataset.
 EXAMPLE_DANDISET_YAML_URL = "https://dandiarchive.s3.amazonaws.com/dandisets/000006/draft/dandiset.yaml?versionId=UD1Ot2kW1A3j2_Wy5vSM9e4c75H6sf7g"
 
-# The published image the example's expected output was made with, which stands in for the one that
-# pipeline.json pins, so that a new image doesn't rename or change the expected output.
-EXAMPLE_VERSION_CODE = "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"
+# The image the examples' expected repositories were made with, which stands in for the one that
+# pipeline.json pins, so that a new image doesn't rename or change them. It is the first image that
+# holds the dandi-validation command, which every capsule runs.
+EXAMPLE_VERSION_CODE = "d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0"
 VERSION_CODE_VARIABLE = "DANDI_VALIDATIONS_VERSION_CODE"
 
 BIDS_VALIDATOR = "bids-validator-deno"
@@ -63,6 +64,69 @@ ENVIRONMENT = {
     "DANDI_VALIDATIONS_CODEBASE_VERSION": "0.1.0",
     "DANDI_VALIDATIONS_IMAGE_DIGEST": "sha256:" + "0" * 64,
 }
+
+
+@dataclasses.dataclass(frozen=True)
+class ExampleDandiset:
+    """
+    Name a Dandiset whose repository, after one validation, is kept in tests to be read and compared with.
+
+    Attributes
+    ----------
+    dandiset_id : str
+        The Dandiset, whose frozen manifest and ``dandiset.yaml`` are in ``example_dandiset/``.
+    dandiset_yaml_url : str
+        The S3 version of its ``dandiset.yaml``, which serves exactly the frozen copy.
+    expected_repository : pathlib.Path
+        What its repository holds after one validation, branch by branch.
+
+    """
+
+    dandiset_id: str
+    dandiset_yaml_url: str
+    expected_repository: pathlib.Path
+
+    @property
+    def manifest_directory(self) -> pathlib.Path:
+        """
+        Locate the frozen manifest.
+
+        Returns
+        -------
+        pathlib.Path
+            The directory that holds ``assets.jsonld`` and ``dandiset.yaml``.
+
+        """
+        return TESTS_DIRECTORY / "example_dandiset" / self.dandiset_id
+
+    @property
+    def code_directory(self) -> pathlib.Path:
+        """
+        Locate the steps that the Dandiset's repository adds to its capsules.
+
+        Returns
+        -------
+        pathlib.Path
+            What its main holds in ``code/``, which only a Dandiset with steps of its own has.
+
+        """
+        return self.manifest_directory / "code"
+
+
+# The first is a Dandiset as most are: its capsule runs the image's command, and nothing else. The
+# second adds a step of its own, with the script it runs.
+EXAMPLES = (
+    ExampleDandiset(
+        dandiset_id=EXAMPLE_DANDISET_ID,
+        dandiset_yaml_url=EXAMPLE_DANDISET_YAML_URL,
+        expected_repository=TESTS_DIRECTORY / "expected_repository_1",
+    ),
+    ExampleDandiset(
+        dandiset_id="000027",
+        dandiset_yaml_url="https://dandiarchive.s3.amazonaws.com/dandisets/000027/draft/dandiset.yaml?versionId=Eem85nJe_XBDrYIvxP5PbjzDt89tDZJ3",
+        expected_repository=TESTS_DIRECTORY / "expected_repository_2",
+    ),
+)
 
 
 def make_asset(
@@ -330,12 +394,12 @@ def build_world(*, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, dand
     return stand_ins
 
 
-@pytest.fixture
-def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
+def build_example_world(*, example: ExampleDandiset, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
     """
-    Stand in for github.com for the example, with a copy of its frozen manifest, so jobs run offline.
+    Stand in for github.com for an example, with a copy of its frozen manifest, so jobs run offline.
 
-    Jobs run the example's image, not the one pipeline.json pins.
+    Jobs run the examples' image, not the one pipeline.json pins. The example's own steps, if it
+    has any, are committed to its repository's main, as its maintainers would.
 
     Returns
     -------
@@ -344,10 +408,10 @@ def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
 
     """
     monkeypatch.setenv(VERSION_CODE_VARIABLE, EXAMPLE_VERSION_CODE)
-    stand_ins = build_world(tmp_path=tmp_path, monkeypatch=monkeypatch, dandiset_id=EXAMPLE_DANDISET_ID)
-    shutil.copytree(EXAMPLE_MANIFEST_DIRECTORY, stand_ins.manifest_directory)
+    stand_ins = build_world(tmp_path=tmp_path, monkeypatch=monkeypatch, dandiset_id=example.dandiset_id)
+    shutil.copytree(example.manifest_directory, stand_ins.manifest_directory)
     # The example's dandiset.yaml is the frozen copy's S3 version, wherever its manifest comes from.
-    monkeypatch.setattr("dandi_validations._capsule.locate_dandiset_yaml", lambda **_: EXAMPLE_DANDISET_YAML_URL)
+    monkeypatch.setattr("dandi_validations._capsule.locate_dandiset_yaml", lambda **_: example.dandiset_yaml_url)
     if not os.environ.get(IMAGE_CACHE_VARIABLE):
         # A job that is only claimed names its image without reading it, so a stand-in keeps it
         # from asking GitHub where the image is published.
@@ -355,4 +419,23 @@ def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
         image_cache.mkdir()
         (image_cache / f"dandi-validation_{EXAMPLE_VERSION_CODE}.sif").write_bytes(STAND_IN_IMAGE)
         monkeypatch.setenv(IMAGE_CACHE_VARIABLE, str(image_cache))
+    if example.code_directory.is_dir():
+        shutil.copytree(example.code_directory, stand_ins.runner / "code")
+        git("add", "code", cwd=stand_ins.runner)
+        git("commit", "--quiet", "-m", "Add the steps of this Dandiset's own", cwd=stand_ins.runner)
+        git("push", "--quiet", "origin", "main", cwd=stand_ins.runner)
     return stand_ins
+
+
+@pytest.fixture
+def world(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
+    """
+    Stand in for github.com for the first example, with a copy of its frozen manifest, so jobs run offline.
+
+    Returns
+    -------
+    World
+        The stand-ins, with the example's repository synced from the template and cloned.
+
+    """
+    return build_example_world(example=EXAMPLES[0], tmp_path=tmp_path, monkeypatch=monkeypatch)

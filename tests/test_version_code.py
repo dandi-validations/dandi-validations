@@ -1,8 +1,6 @@
 import ast
 import json
 import pathlib
-import subprocess
-import sys
 import tomllib
 
 import pytest
@@ -12,7 +10,9 @@ from dandi_validations import (
     build_capsule_tag,
     build_version_code,
     load_pipeline,
+    parse_image_command_version,
     parse_version_code,
+    read_image_command_version,
     resolve_digest,
     versions_from_pixi_lock,
 )
@@ -20,12 +20,10 @@ from dandi_validations import (
 from .conftest import PACKAGE_DIRECTORY
 
 CONTAINER_DIRECTORY = pathlib.Path(__file__).parents[1] / "containers" / "dandi-validation"
-# What runs on the Python of the image, which is not the host's (see pixi.toml).
-CAPSULE_CODE_DIRECTORY = PACKAGE_DIRECTORY / "capsule_code"
-# What runs on the image's Python: its own versions script, and the scripts of a capsule's steps.
-IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions", *sorted(CAPSULE_CODE_DIRECTORY.glob("*.py"))]
-# The operation, which forms the image's version code there, as build_version_code does here.
-CHECK_IMAGE_SCRIPT = CAPSULE_CODE_DIRECTORY / "check_image.py"
+# What runs on the Python of the image, which is not the host's (see pixi.toml): its command, the
+# operation of every capsule, and its versions script.
+IMAGE_COMMAND = CONTAINER_DIRECTORY / "dandi-validation"
+IMAGE_SCRIPTS = [IMAGE_COMMAND, CONTAINER_DIRECTORY / "dandi-validation-versions"]
 
 VERSIONS = {
     "dandi": "0.75.0",
@@ -41,6 +39,31 @@ VERSIONS = {
 def test_build_and_parse_the_example_of_the_convention() -> None:
     assert build_version_code(VERSIONS) == "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0"
     assert parse_version_code("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0") == VERSIONS
+    # An image published before it held its own command has no entry for it.
+    assert parse_image_command_version("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0") is None
+
+
+@pytest.mark.ai_generated
+def test_the_version_of_the_images_own_command_ends_the_code() -> None:
+    code = build_version_code({**VERSIONS, "dandi-validation": "0.1.0"})
+
+    assert code == "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0x0.1.0"
+    # The validators are read as from any code, and the command's version apart from them.
+    assert parse_version_code(code) == VERSIONS
+    assert parse_image_command_version(code) == "0.1.0"
+    assert build_capsule_tag(version_code=code, codebase_version="0.20.0") == f"{code}v0.20.0"
+    with pytest.raises(VersionCodeError, match=r"dandi-validation 0\.1\.0rc1 is not a plain"):
+        build_version_code({**VERSIONS, "dandi-validation": "0.1.0rc1"})
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("source", "reported"),
+    [("", "found 0"), ('__version__ = "0.1.0"\n__version__ = "0.2.0"\n', "found 2")],
+)
+def test_a_command_without_one_version_is_refused(source: str, reported: str) -> None:
+    with pytest.raises(VersionCodeError, match=reported):
+        read_image_command_version(source)
 
 
 @pytest.mark.ai_generated
@@ -70,7 +93,14 @@ def test_missing_version() -> None:
 @pytest.mark.ai_generated
 @pytest.mark.parametrize(
     "code",
-    ["d0.75.0", "d0.75.0+1s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0", "d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0", "latest"],
+    [
+        "d0.75.0",
+        "d0.75.0+1s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0",
+        "d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0",
+        "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0x0.1",
+        "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0x0.1.0x0.2.0",
+        "latest",
+    ],
 )
 def test_malformed_version_code(code: str) -> None:
     with pytest.raises(VersionCodeError, match="is not a version code"):
@@ -145,7 +175,10 @@ def test_pipeline_pins_match_the_locked_image() -> None:
     """Check that pipeline.json names the image that containers/dandi-validation builds."""
     pipeline = load_pipeline()
     lock = (CONTAINER_DIRECTORY / "pixi.lock").read_text()
-    assert pipeline.version_code == build_version_code(versions_from_pixi_lock(lock))
+    command_version = read_image_command_version(IMAGE_COMMAND.read_text())
+    locked = {**versions_from_pixi_lock(lock), "dandi-validation": command_version}
+    assert pipeline.version_code == build_version_code(locked)
+    assert parse_image_command_version(pipeline.version_code) == command_version
 
     manifest = tomllib.loads((CONTAINER_DIRECTORY / "pixi.toml").read_text())
     dandi = manifest["pypi-dependencies"]["dandi"]
@@ -187,42 +220,3 @@ def test_resolve_digest_from_ghcr(monkeypatch: pytest.MonkeyPatch) -> None:
     image, tag = image_and_tag.rsplit(":", 1)
     assert resolve_digest(image=image, tag=tag) == digest
     assert resolve_digest(image="ghcr.io/dandi-validations/no-such-image", tag="latest") is None
-
-
-def _check_image(*, directory: pathlib.Path, versions: dict, expected: str) -> subprocess.CompletedProcess:
-    # The image's versions script, as the step finds it on the image's PATH.
-    stand_in = directory / "bin" / "dandi-validation-versions"
-    stand_in.parent.mkdir()
-    stand_in.write_text(f"#!/bin/sh\ncat <<'EOF'\n{json.dumps({'validator_versions': versions})}\nEOF\n")
-    stand_in.chmod(0o755)
-    return subprocess.run(
-        [sys.executable, str(CHECK_IMAGE_SCRIPT), str(directory / "container_versions.json"), expected],
-        capture_output=True,
-        text=True,
-        check=False,
-        env={"PATH": f"{stand_in.parent}:/usr/bin:/bin"},
-    )
-
-
-@pytest.mark.ai_generated
-def test_the_image_step_forms_the_version_code_as_this_code_does(tmp_path: pathlib.Path) -> None:
-    versions = {**VERSIONS, "dandi": "0.75.0+28.gbec91fa4"}
-
-    result = _check_image(directory=tmp_path, versions=versions, expected=build_version_code(VERSIONS))
-
-    assert result.returncode == 0, result.stderr
-    assert result.stdout == f"Version code {build_version_code(VERSIONS)}\n"
-    # The image's record is kept as the image printed it.
-    assert json.loads((tmp_path / "container_versions.json").read_text()) == {"validator_versions": versions}
-
-
-@pytest.mark.ai_generated
-def test_the_image_step_refuses_an_image_of_another_version_code(tmp_path: pathlib.Path) -> None:
-    result = _check_image(directory=tmp_path, versions=VERSIONS, expected="d0.0.0s0.0.0n0.0.0p0.0.0h0.0.0b0.0.0")
-
-    assert result.returncode == 1
-    assert result.stderr == (
-        f"The image's validators make up version code {build_version_code(VERSIONS)}, "
-        "not d0.0.0s0.0.0n0.0.0p0.0.0h0.0.0b0.0.0.\n"
-    )
-    assert (tmp_path / "container_versions.json").is_file()

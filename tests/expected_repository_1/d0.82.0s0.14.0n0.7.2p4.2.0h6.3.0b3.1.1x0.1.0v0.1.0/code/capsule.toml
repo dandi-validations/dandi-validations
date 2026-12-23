@@ -1,0 +1,95 @@
+[capsule]
+name = "dandi+validate"
+description = "dandi validate (streaming) of Dandiset 000006 (draft)"
+
+[[sources]]
+name = "000006"
+manifest = "<tmp>/example/assets.jsonld"
+format = "dandi"
+url = "https://dandiarchive.org/dandiset/000006/draft"
+version = "draft"
+
+[[sources.files]]
+path = "dandiset.yaml"
+url = "https://dandiarchive.s3.amazonaws.com/dandisets/000006/draft/dandiset.yaml?versionId=UD1Ot2kW1A3j2_Wy5vSM9e4c75H6sf7g"
+
+[container]
+name = "dandi-validation"
+image = "<image cache>/dandi-validation_d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0.sif"
+options = ["--cleanenv"]
+
+[run]
+code = ["pipeline-dandi+validate_desc-default_parameters.json"]
+stream = "adapter"
+fetch = ["sourcedata/000006/dandiset.yaml"]
+timeout = 60
+gzip = ["derivatives/validation.jsonl"]
+size_limit = 104857600
+
+[[steps]]
+name = "validate"
+command = ["dandi-validation", "run", "000006", "--parameters", "code/pipeline-dandi+validate_desc-default_parameters.json", "--tag", "d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0"]
+outputs = ["logs/container_versions.json", "derivatives/validation.jsonl", "derivatives/validation_summary.txt"]
+
+[dataset_description]
+Name = "DANDI Validations: dandi validate of Dandiset 000006 with ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0"
+
+[[dataset_description.GeneratedBy]]
+Name = "dandi validate"
+Description = "DANDI CLI validation, streaming the content of annexed files through datalad-fuse adapters (https://github.com/dandi/dandi-cli/pull/1956)."
+Version = "bec91fa43fb3a58d8bb9fa8cb51e6e70199e754e"
+CodeURL = "https://github.com/dandi/dandi-cli/tree/bec91fa43fb3a58d8bb9fa8cb51e6e70199e754e"
+
+[[dataset_description.GeneratedBy]]
+Name = "DANDI Validations: Container"
+Description = "The dandi-validation image, tagged by its validator version code."
+Version = "d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0"
+CodeURL = "ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+[dataset_description.GeneratedBy.Container]
+Type = "docker"
+Tag = "d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0"
+URI = "docker://ghcr.io/dandi-validations/dandi-validation@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+[[dataset_description.GeneratedBy]]
+Name = "DANDI Validations: Code"
+Description = "Orchestration of validation jobs on GitHub Actions."
+Version = "v0.1.0+0000000000000000000000000000000000000000"
+CodeURL = "https://github.com/dandi-validations/dandi-validations"
+
+[dataset_description.DandiValidations]
+dandiset_id = "000006"
+dandiset_version = "draft"
+version = "d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0"
+params = "859c878"
+source_digest = "a7d134f2922a083ee8bd9eb8f3e44eeb335ef131640808f11a2e880d5337680a"
+image_version = "0.1.0"
+image = "ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0"
+image_digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+branch = "d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0v0.1.0"
+pipeline = "dandi+validate"
+params_key = "default"
+assets = 6
+codebase = "v0.1.0"
+codebase_version = "v0.1.0+0000000000000000000000000000000000000000"
+created_at = "2026-11-05T20:31:05+00:00"
+
+[dataset_description.DandiValidations.validator_versions]
+dandi = "0.82.0"
+dandischema = "0.14.0"
+nwbinspector = "0.7.2"
+pynwb = "4.2.0"
+hdmf = "6.3.0"
+bids-validator-deno = "3.1.1"
+
+[dataset_description.DandiValidations.sourcedata]
+path = "sourcedata"
+manifest = "sourcedata/000006.assets.jsonld"
+dandiset_yaml = "sourcedata/000006/dandiset.yaml"
+dandiset_yaml_url = "https://dandiarchive.s3.amazonaws.com/dandisets/000006/draft/dandiset.yaml?versionId=UD1Ot2kW1A3j2_Wy5vSM9e4c75H6sf7g"
+dataset = "sourcedata/000006"
+
+[dataset_description.DandiValidations.dandi_cli]
+commit = "bec91fa43fb3a58d8bb9fa8cb51e6e70199e754e"
+code_url = "https://github.com/dandi/dandi-cli/tree/bec91fa43fb3a58d8bb9fa8cb51e6e70199e754e"
+reference = "https://github.com/dandi/dandi-cli/pull/1956"

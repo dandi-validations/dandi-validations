@@ -38,15 +38,20 @@ def _check_memory_record(run_record: dict, /) -> None:
 
 
 def _check_run_records(*, world: World, tag: str, dandiset_id: str) -> None:
-    """Check that one run record mints the Dandiset's dataset, and one of each step validates it."""
+    """Check that one run record mints the Dandiset's dataset, one validates it, and one gzips the results."""
     records = git("log", "--format=%s", "--grep=DATALAD RUNCMD", tag, cwd=world.repository).splitlines()
     operation = f"[DATALAD RUNCMD] dandi+validate: dandi validate (streaming) of Dandiset {dandiset_id} (draft)"
     assert records == [
         f"{operation}: gzip",
-        f"{operation}: summarize",
-        f"{operation}: validate",
-        f"{operation}: image",
+        operation,
         f"[DATALAD RUNCMD] Mint sourcedata/{dandiset_id} from sourcedata/{dandiset_id}.assets.jsonld",
+    ]
+    # The validation is the image's own command, so the capsule holds no code for it.
+    code = git("ls-tree", "--name-only", f"{tag}:code", cwd=world.repository).splitlines()
+    assert [name for name in code if not name.startswith("submitted_")] == [
+        "capsule.toml",
+        "envs",
+        "pipeline-dandi+validate_desc-default_parameters.json",
     ]
 
 
@@ -94,8 +99,6 @@ def test_a_live_dandiset_validates_end_to_end(
     assert files >= {
         "code/envs/dandi-validation/image",
         "code/capsule.toml",
-        "code/check_image.py",
-        "code/summarize.py",
         f"sourcedata/{dandiset_id}.assets.jsonld",
         f"sourcedata/{dandiset_id}.files.jsonl",
         f"{dataset}/dandiset.yaml",
@@ -105,12 +108,12 @@ def test_a_live_dandiset_validates_end_to_end(
         "derivatives/validation.jsonl.gz",
         "derivatives/validation_summary.txt",
     }
-    # Each step of the run is a recorded run of its own, with duct's records of it.
+    # The validation is a recorded run, with duct's records of it.
     assert files >= {
         "logs/container_versions.json",
         "logs/run.json",
         "logs/run.log",
-        *(f"logs/{step}/duct_info.json" for step in ("image", "validate", "summarize")),
+        "logs/validate/duct_info.json",
     }
     _check_memory_record(json.loads(git("show", f"{tag}:logs/run.json", cwd=world.repository)))
     assert [path for path in files if path.startswith("pipeline-")] == []
