@@ -1,0 +1,8 @@
+# The steps that the capsules of this Dandiset run after its validation, each in the image.
+# Every other file of code/ is copied into each capsule's code/, where a step finds it.
+
+[[steps]]
+name = "issues-by-file"
+command = ["python", "code/count_issues_by_file.py", "derivatives/validation.jsonl", "sourcedata/000027", "derivatives/issues_by_file.tsv"]
+inputs = ["derivatives/validation.jsonl"]
+outputs = ["derivatives/issues_by_file.tsv"]

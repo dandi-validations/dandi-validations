@@ -1,0 +1,13 @@
+get(ok): sourcedata/000027/dandiset.yaml (file)
+dandi-validation image d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0
+dandi validate exited with 1
+run(ok): <tmp>/runner/derivatives/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0v0.1.0 (dataset) [generic-stamped-capsule stream --image c...]
+add(ok): derivatives/validation.jsonl (file)
+add(ok): derivatives/validation_summary.txt (file)
+add(ok): logs/container_versions.json (file)
+save(ok): . (dataset)
+action summary:
+  add (ok: 3)
+  get (notneeded: 1, ok: 1)
+  run (ok: 1)
+  save (ok: 1)

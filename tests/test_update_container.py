@@ -121,7 +121,9 @@ def test_body_shows_every_validator(root: pathlib.Path) -> None:
         "| bids-validator-deno | 3.0.2 | **3.1.0** |",
     ]
     assert "- Bumps dandi-validations to 0.10.4, which names the new capsules." in lines
-    assert [line for line in lines if "tests/expected_output/" in line and "leaves it as it is" in line] != []
+    assert [
+        line for line in lines if "tests/expected_repository_1/" in line and "leaves them as they are" in line
+    ] != []
     assert f"`ghcr.io/dandi-validations/dandi-validation:{CODE}`" in result.stdout
 
 

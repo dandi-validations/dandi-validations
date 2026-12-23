@@ -1,15 +1,20 @@
 """
-The expected output of a job on Dandiset 000006, whose S3 manifest is frozen in tests/example_dandiset.
+The expected repositories of two Dandisets, each after one job on its manifest frozen in tests/example_dandiset.
 
-The job runs a frozen image too (EXAMPLE_VERSION_CODE of conftest.py), so a new image pinned in
+``tests/expected_repository_1`` is Dandiset 000006, a Dandiset as most are: its capsule runs the
+image's ``dandi-validation`` command, and its ``code/`` holds nothing but the specification and the
+parameters. ``tests/expected_repository_2`` is Dandiset 000027, whose repository adds a step of its
+own, with the script that it runs, in ``code/`` on its main.
+
+The jobs run a frozen image too (EXAMPLE_VERSION_CODE of conftest.py), so a new image pinned in
 pipeline.json changes nothing here.
 
-``tests/expected_output`` holds, branch by branch, what the Dandiset's repository holds after one
-validation. ``main/`` is the repository's main branch. The branch named by the capsule's tag holds
-the capsule, with ``code/``, ``logs/``, ``derivatives/`` and ``sourcedata/`` side by side. The jobs
-run against local stand-ins for GitHub. See tests/README.md.
+Each holds, branch by branch, what the Dandiset's repository holds after one validation. ``main/``
+is the repository's main branch. The branch named by the capsule's tag holds the capsule, with
+``code/``, ``logs/``, ``derivatives/`` and ``sourcedata/`` side by side. The jobs run against local
+stand-ins for GitHub. See tests/README.md.
 
-To regenerate the expected output after an intended change, run these tests with
+To regenerate them after an intended change, run these tests with
 ``DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT=1`` and review the diff. Only the test that runs
 the container writes ``logs/``, ``derivatives/`` and ``code/envs/``.
 """
@@ -26,22 +31,23 @@ import shutil
 import subprocess
 import sys
 
+import generic_stamped_capsule
 import pytest
 
-from dandi_validations import load_pipeline, run_job
+from dandi_validations import Capsule, load_pipeline, read_dataset_description, run_job
 
 from .conftest import (
-    EXAMPLE_DANDISET_ID,
-    EXAMPLE_MANIFEST_DIRECTORY,
+    EXAMPLES,
+    IMAGE_CACHE_VARIABLE,
     NOW,
-    TESTS_DIRECTORY,
+    ExampleDandiset,
     World,
+    build_example_world,
     git,
     require_image,
     validate_bids,
 )
 
-EXPECTED_OUTPUT_DIRECTORY = TESTS_DIRECTORY / "expected_output"
 # Where to leave a copy of the repository the run made, as compared, e.g. for CI to upload.
 ACTUAL_OUTPUT_VARIABLE = "DANDI_VALIDATIONS_ACTUAL_OUTPUT"
 
@@ -50,32 +56,34 @@ REGENERATE = os.environ.get("DANDI_VALIDATIONS_REGENERATE_EXPECTED_OUTPUT") == "
 # What the run writes into a claimed capsule, and main's second submodule for it once it succeeds.
 # Then what it changes: `datalad containers-add` registers the image in the capsule's DataLad
 # configuration, and main's .gitmodules names the submodule in derivatives/latest/.
-CAPSULE_RUN_OUTPUTS = ("logs/", "derivatives/", "code/envs/", f"sourcedata/{EXAMPLE_DANDISET_ID}/")
+_CAPSULE_RUN_OUTPUT_RE = re.compile(r"(?:logs|derivatives|code/envs|sourcedata/\d{6})/")
 MAIN_RUN_OUTPUTS = ("derivatives/latest/",)
 CHANGED_BY_RUN = (".datalad/config", ".gitmodules")
+# generic-stamped-capsule adds the image's key to the capsule's provenance once it has the image.
+CAPSULE_CHANGED_BY_RUN = ("dataset_description.json",)
 # These logs hold progress output and samples taken while the run goes. Their expected copies show
-# one run, and only their presence is checked.
-SHOWCASE_LOGS = ("logs/duct_stdout", "logs/duct_stderr", "logs/duct_usage.jsonl", "logs/submit.log")
-# Measurements and host details in the other logs, which show as "<varies>".
-VARYING_LOG_FIELDS = {
-    "logs/duct_info.json": (
-        "system",
-        "execution_summary.wall_clock_time",
-        "execution_summary.peak_rss",
-        "execution_summary.average_rss",
-        "execution_summary.peak_vsz",
-        "execution_summary.average_vsz",
-        "execution_summary.peak_pmem",
-        "execution_summary.average_pmem",
-        "execution_summary.peak_pcpu",
-        "execution_summary.average_pcpu",
-        "execution_summary.num_samples",
-        "execution_summary.num_reports",
-        "execution_summary.start_time",
-        "execution_summary.end_time",
-    ),
-    "logs/run.json": ("started_at", "finished_at", "host"),
-}
+# one run, and only their presence is checked. Each step of the run has its own directory of logs.
+_SHOWCASE_LOG_RE = re.compile(r"logs/(?:[^/]+/duct_(?:stdout|stderr|usage\.jsonl)|run\.log|source-\d{6}\.log)")
+# Measurements and host details in the other logs, which show as "<varies>". A "*" stands for
+# each item of a list.
+_DUCT_INFO_FIELDS = (
+    "system",
+    "execution_summary.wall_clock_time",
+    "execution_summary.peak_rss",
+    "execution_summary.average_rss",
+    "execution_summary.peak_vsz",
+    "execution_summary.average_vsz",
+    "execution_summary.peak_pmem",
+    "execution_summary.average_pmem",
+    "execution_summary.peak_pcpu",
+    "execution_summary.average_pcpu",
+    "execution_summary.num_samples",
+    "execution_summary.num_reports",
+    "execution_summary.start_time",
+    "execution_summary.end_time",
+)
+_DUCT_INFO_RE = re.compile(r"logs/[^/]+/duct_info\.json")
+_RUN_RECORD_FIELDS = ("started_at", "finished_at", "host", "image", "steps.*.started_at", "steps.*.finished_at")
 VARIES = "<varies>"
 
 _DATASET_ID_RE = re.compile(
@@ -83,7 +91,7 @@ _DATASET_ID_RE = re.compile(
     re.MULTILINE,
 )
 # Where the run's files are, in the results and logs, which a version bump would otherwise rename.
-_CAPSULE_PATH_RE = re.compile(rf'"[^"\s]*?/(intermediate/|sourcedata/(?={EXAMPLE_DANDISET_ID}[/"]))')
+_CAPSULE_PATH_RE = re.compile(r'"[^"\s]*?/(sourcedata/(?=\d{6}[/"]))')
 _ANNEX_OBJECT_RE = re.compile(r"\.git/annex/objects/\S+")
 # Only the image's key depends on how it was built. The Dandiset's files and manifest have theirs
 # from the frozen example, so sourcedata/ shows them as they are.
@@ -107,6 +115,24 @@ def labels(world: World, /) -> dict[str, str]:
     for branch, sha in _heads(world.repository).items():
         if branch != "main":
             names[sha] = f"<head of branch {branch}>"
+    image_cache = os.environ.get(IMAGE_CACHE_VARIABLE)
+    if image_cache:
+        names[image_cache] = "<image cache>"
+    # generic-stamped-capsule's record of the run digests its inputs, the image's path among them,
+    # and names the image's key, which depends on how it was built.
+    pipeline = load_pipeline()
+    capsule = Capsule(
+        repository_root=world.runner,
+        dandiset_id=world.dandiset_id,
+        pipeline_name=pipeline.name,
+        tag=pipeline.capsule_tag,
+    )
+    stamped = read_dataset_description(capsule.path).get("StampedCapsule", {})
+    if "identity" in stamped:
+        names[stamped["identity"]] = "<identity of the run>"
+    for field in ("key", "sha256"):
+        if field in stamped.get("container", {}):
+            names[stamped["container"][field]] = f"<{field} of the image>"
     return names
 
 
@@ -140,12 +166,18 @@ def _vary(value: object, /) -> object:
 def _normalize_log(*, path: str, text: str) -> str:
     """Show a JSON log indented, with its measurements and host details as ``<varies>``."""
     content = json.loads(text)
-    for field in VARYING_LOG_FIELDS.get(path, ()):
+    fields: tuple[str, ...] = ()
+    if _DUCT_INFO_RE.fullmatch(path):
+        fields = _DUCT_INFO_FIELDS
+    elif path == "logs/run.json":
+        fields = _RUN_RECORD_FIELDS
+    for field in fields:
         *parents, key = field.split(".")
-        parent = content
+        holders = [content]
         for name in parents:
-            parent = parent[name]
-        parent[key] = _vary(parent[key])
+            holders = [item for holder in holders for item in (holder if name == "*" else [holder[name]])]
+        for holder in holders:
+            holder[key] = _vary(holder[key])
     return json.dumps(content, indent=2) + "\n"
 
 
@@ -208,8 +240,15 @@ def _branch_path(relative: pathlib.Path, /) -> str:
 
 def _is_run_output(relative: pathlib.Path, /) -> bool:
     # main and the capsule each hold a derivatives/, for the capsules and for the results.
-    run_outputs = MAIN_RUN_OUTPUTS if relative.parts[0] == "main" else CAPSULE_RUN_OUTPUTS
-    return _branch_path(relative).startswith(run_outputs)
+    path = _branch_path(relative)
+    if relative.parts[0] == "main":
+        return path.startswith(MAIN_RUN_OUTPUTS)
+    return _CAPSULE_RUN_OUTPUT_RE.match(path) is not None
+
+
+def _is_changed_by_run(relative: pathlib.Path, /) -> bool:
+    path = _branch_path(relative)
+    return path.startswith(CHANGED_BY_RUN) or (relative.parts[0] != "main" and path in CAPSULE_CHANGED_BY_RUN)
 
 
 def _regenerate(*, actual: pathlib.Path, expected: pathlib.Path, claimed: bool) -> None:
@@ -220,7 +259,7 @@ def _regenerate(*, actual: pathlib.Path, expected: pathlib.Path, claimed: bool) 
         return
     for path in actual.rglob("*"):
         relative = path.relative_to(actual)
-        if path.is_file() and not _branch_path(relative).startswith(CHANGED_BY_RUN):
+        if path.is_file() and not _is_changed_by_run(relative):
             (expected / relative).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, expected / relative)
 
@@ -266,8 +305,11 @@ def assert_matches_expected(*, actual: pathlib.Path, expected: pathlib.Path, cla
         f"File trees differ.\nMissing: {sorted(map(str, expected_files - actual_files))}\n"
         f"Unexpected: {sorted(map(str, actual_files - expected_files))}"
     )
-    unchecked = SHOWCASE_LOGS + (CHANGED_BY_RUN if claimed else ())
-    checked = sorted(path for path in expected_files if not _branch_path(path).startswith(unchecked))
+    checked = sorted(
+        path
+        for path in expected_files
+        if not _SHOWCASE_LOG_RE.fullmatch(_branch_path(path)) and not (claimed and _is_changed_by_run(path))
+    )
     differences = [
         difference
         for relative in checked
@@ -308,11 +350,79 @@ def check_out(*, expected: pathlib.Path, destination: pathlib.Path) -> list[str]
     return submodules
 
 
+@pytest.fixture(params=EXAMPLES, ids=lambda example: example.expected_repository.name)
+def example(request: pytest.FixtureRequest) -> ExampleDandiset:
+    """
+    Take each example in turn.
+
+    Returns
+    -------
+    ExampleDandiset
+        The example.
+
+    """
+    chosen: ExampleDandiset = request.param
+    return chosen
+
+
+@pytest.fixture
+def example_world(example: ExampleDandiset, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> World:
+    """
+    Stand in for github.com for the example.
+
+    Returns
+    -------
+    World
+        The stand-ins (see ``build_example_world``).
+
+    """
+    return build_example_world(example=example, tmp_path=tmp_path, monkeypatch=monkeypatch)
+
+
+def _capsule_code(example: ExampleDandiset, /) -> list[str]:
+    (branch,) = (branch for branch in example.expected_repository.iterdir() if branch.name != "main")
+    return sorted(path.name for path in (branch / "code").iterdir() if not path.name.startswith("submitted_"))
+
+
 @pytest.mark.ai_generated
-def test_expected_output_is_a_valid_bids_dataset(tmp_path: pathlib.Path) -> None:
-    clone = tmp_path / EXAMPLE_DANDISET_ID
-    submodules = check_out(expected=EXPECTED_OUTPUT_DIRECTORY, destination=clone)
-    (tag,) = (branch.name for branch in EXPECTED_OUTPUT_DIRECTORY.iterdir() if branch.name != "main")
+def test_a_capsule_holds_only_the_code_of_its_own_operation() -> None:
+    parameters = "pipeline-dandi+validate_desc-default_parameters.json"
+    plain, with_steps = EXAMPLES
+
+    # What validates a Dandiset is in the image, and in this package. A capsule holds its run,
+    # the two commands of run.sh, and what they read.
+    assert _capsule_code(plain) == ["capsule.toml", "envs", parameters, "run.sh"]
+    assert not plain.code_directory.exists()
+    # A Dandiset's own steps are on its main, and each capsule holds what they run.
+    assert _capsule_code(with_steps) == ["capsule.toml", "count_issues_by_file.py", "envs", parameters, "run.sh"]
+    # The Dandiset is all that differs between the runs of two capsules.
+    (plain_branch,) = (branch for branch in plain.expected_repository.iterdir() if branch.name != "main")
+    (steps_branch,) = (branch for branch in with_steps.expected_repository.iterdir() if branch.name != "main")
+    plain_run = (plain_branch / "code" / "run.sh").read_text()
+    assert plain_run.splitlines()[-2:] == [
+        "dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006",
+        "dandi-validations validate --dandiset-folder sourcedata/000006",
+    ]
+    assert (steps_branch / "code" / "run.sh").read_text() == plain_run.replace("000006", "000027")
+    assert sorted(path.name for path in (with_steps.expected_repository / "main" / "code").iterdir()) == [
+        "count_issues_by_file.py",
+        "steps.toml",
+    ]
+    (branch,) = (branch for branch in with_steps.expected_repository.iterdir() if branch.name != "main")
+    assert (branch / "derivatives" / "issues_by_file.tsv").read_text().splitlines()[0].split("\t") == [
+        "path",
+        "critical",
+        "error",
+        "warning",
+        "hint",
+    ]
+
+
+@pytest.mark.ai_generated
+def test_expected_repository_is_a_valid_bids_dataset(example: ExampleDandiset, tmp_path: pathlib.Path) -> None:
+    clone = tmp_path / example.dandiset_id
+    submodules = check_out(expected=example.expected_repository, destination=clone)
+    (tag,) = (branch.name for branch in example.expected_repository.iterdir() if branch.name != "main")
     capsule = f"derivatives/capsules/pipeline-dandi+validate_tag-{tag}"
     assert submodules == [capsule, f"derivatives/latest/pipeline-dandi+validate_tag-{tag}"]
 
@@ -323,38 +433,47 @@ def test_expected_output_is_a_valid_bids_dataset(tmp_path: pathlib.Path) -> None
 
 
 @pytest.mark.ai_generated
-def test_claimed_capsule_matches_expected_output(world: World, tmp_path: pathlib.Path) -> None:
+def test_claimed_capsule_matches_expected_repository(
+    example: ExampleDandiset,
+    example_world: World,
+    tmp_path: pathlib.Path,
+) -> None:
     exit_code = run_job(
-        path=world.runner,
-        dandiset_id=EXAMPLE_DANDISET_ID,
+        path=example_world.runner,
+        dandiset_id=example.dandiset_id,
         push_to="origin",
-        manifest_directory=world.manifest_directory,
+        manifest_directory=example_world.manifest_directory,
+        # The same job as the one that runs below, which its specification records.
+        time_limit_minutes=60,
         claim_only=True,
         now=NOW,
     )
     assert exit_code == 0
 
     actual = tmp_path / "actual"
-    _materialize_branches(world=world, names=labels(world), destination=actual)
-    assert_matches_expected(actual=actual, expected=EXPECTED_OUTPUT_DIRECTORY, claimed=True)
+    _materialize_branches(world=example_world, names=labels(example_world), destination=actual)
+    assert_matches_expected(actual=actual, expected=example.expected_repository, claimed=True)
 
 
 @pytest.mark.ai_generated
 @pytest.mark.container
-def test_validated_capsule_matches_expected_output(
-    world: World,
+def test_validated_capsule_matches_expected_repository(
+    example: ExampleDandiset,
+    example_world: World,
     tmp_path: pathlib.Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     image_cache = require_image()
+    world = example_world
 
     def validate() -> int:
         return run_job(
             path=world.runner,
-            dandiset_id=EXAMPLE_DANDISET_ID,
+            dandiset_id=example.dandiset_id,
             push_to="origin",
             time_limit_minutes=60,
             manifest_directory=world.manifest_directory,
+            dandiset_yaml_url=example.dandiset_yaml_url,
             now=NOW,
         )
 
@@ -364,19 +483,68 @@ def test_validated_capsule_matches_expected_output(
     actual = tmp_path / "actual"
     _materialize_branches(world=world, names=names, destination=actual)
     if os.environ.get(ACTUAL_OUTPUT_VARIABLE):
-        shutil.copytree(actual, os.environ[ACTUAL_OUTPUT_VARIABLE], dirs_exist_ok=True)
-    assert_matches_expected(actual=actual, expected=EXPECTED_OUTPUT_DIRECTORY)
+        destination = pathlib.Path(os.environ[ACTUAL_OUTPUT_VARIABLE]) / example.expected_repository.name
+        shutil.copytree(actual, destination, dirs_exist_ok=True)
+    assert_matches_expected(actual=actual, expected=example.expected_repository)
     # The world pins the version of dandi-validations, which names the capsule's branch.
     assert "[DATALAD RUNCMD]" in git("log", "--format=%s", load_pipeline().capsule_tag, cwd=world.repository)
     # The run registered each file it minted in the clone's one git-annex, whose branch records
     # where each file downloads from for every clone.
     recorded = git("log", "--patch", "git-annex", cwd=world.repository)
-    manifest = json.loads((EXAMPLE_MANIFEST_DIRECTORY / "assets.jsonld").read_text())
+    manifest = json.loads((example.manifest_directory / "assets.jsonld").read_text())
     blobs = [url for asset in manifest for url in asset["contentUrl"] if "/blobs/" in url]
     assert len(blobs) == len(manifest)
-    assert [url for url in blobs if url not in recorded] == []
+    assert [url for url in [*blobs, example.dandiset_yaml_url] if url not in recorded] == []
+    # The run downloaded only the dandiset.yaml, which is the example's frozen copy.
+    pipeline = load_pipeline()
+    capsule = world.runner / "derivatives" / "capsules" / f"pipeline-{pipeline.name}_tag-{pipeline.capsule_tag}"
+    dataset = capsule / "sourcedata" / example.dandiset_id
+    assert (dataset / "dandiset.yaml").read_bytes() == (example.manifest_directory / "dandiset.yaml").read_bytes()
+    assert [path for path in dataset.rglob("*.nwb") if path.exists()] == []
 
     # A second run finds the successful capsule and does nothing.
     with caplog.at_level(logging.INFO):
         assert validate() == 0
     assert "already validated these inputs" in caplog.text
+
+
+@pytest.mark.ai_generated
+@pytest.mark.container
+def test_a_capsule_is_run_again_from_a_clone_by_its_script(world: World, tmp_path: pathlib.Path) -> None:
+    require_image()
+    exit_code = run_job(
+        path=world.runner,
+        dandiset_id=world.dandiset_id,
+        push_to="origin",
+        time_limit_minutes=60,
+        manifest_directory=world.manifest_directory,
+        now=NOW,
+    )
+    assert exit_code == 0
+    tag = load_pipeline().capsule_tag
+
+    # A clone of the capsule's branch holds neither the image nor any content of the Dandiset.
+    clone = tmp_path / "clone"
+    git("clone", "--quiet", "--branch", tag, str(world.repository), str(clone), cwd=tmp_path)
+    results = clone / "derivatives" / "validation.jsonl"
+    # Results name the files they are about by where the capsule is, which shows as <capsule>.
+    recorded = _sort_results(normalize(text=results.read_text(), names={}))
+    head = git("rev-parse", "HEAD", cwd=clone).strip()
+
+    # Its whole run is its script: the Dandiset's folder is minted already, and is validated again.
+    again = subprocess.run(
+        ["bash", "code/run.sh"],
+        cwd=clone,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=generic_stamped_capsule.tool_environment(),
+    )
+
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "Nothing to do" in again.stderr
+    subjects = git("log", "--format=%s", f"{head}..HEAD", cwd=clone).splitlines()
+    assert [subject.startswith("[DATALAD RUNCMD] dandi+validate: ") for subject in subjects] == [True, True]
+    # The same results, wherever the capsule is.
+    assert _sort_results(normalize(text=results.read_text(), names={})) == recorded
+    assert json.loads((clone / "logs" / "run.json").read_text())["exit_code"] == 0

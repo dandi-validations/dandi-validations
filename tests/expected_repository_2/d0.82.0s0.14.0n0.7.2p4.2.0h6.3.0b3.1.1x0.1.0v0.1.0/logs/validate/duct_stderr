@@ -1,0 +1,22 @@
+[INFO] Making sure inputs are available (this may take some time) 
+[INFO] == Command start (output follows) ===== 
+2026-12-23 21:25:36,838 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-23 21:25:37,335 [    INFO] Validating 1 file
+2026-12-23 21:25:41,090 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-23 21:25:43,202 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
+2026-12-23 21:25:43,684 [    INFO] [1/1] sub-RAT123/sub-RAT123.nwb: 3 issues
+2026-12-23 21:25:44,157 [    INFO] Validation output written to derivatives/validation.jsonl
+
+--- Validation Summary ---
+Total issues: 4
+By severity:
+  ERROR: 3
+  INFO: 1
+By validator:
+  dandi: 2
+  nwbinspector: 2
+By standard:
+  N/A: 3
+  DANDI-LAYOUT: 1
+2026-12-23 21:25:44,157 [    INFO] Logs saved in /root/.local/state/dandi-cli/log/2026.12.23-21.25.33Z-1224.log
+[INFO] == Command exit (modification check follows) ===== 

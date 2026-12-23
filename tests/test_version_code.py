@@ -10,7 +10,9 @@ from dandi_validations import (
     build_capsule_tag,
     build_version_code,
     load_pipeline,
+    parse_image_command_version,
     parse_version_code,
+    read_image_command_version,
     resolve_digest,
     versions_from_pixi_lock,
 )
@@ -18,8 +20,10 @@ from dandi_validations import (
 from .conftest import PACKAGE_DIRECTORY
 
 CONTAINER_DIRECTORY = pathlib.Path(__file__).parents[1] / "containers" / "dandi-validation"
-# What runs on the Python of the image, which is not the host's (see pixi.toml).
-IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions", PACKAGE_DIRECTORY / "capsule_code" / "run_steps.py"]
+# What runs on the Python of the image, which is not the host's (see pixi.toml): its command, the
+# operation of every capsule, and its versions script.
+IMAGE_COMMAND = CONTAINER_DIRECTORY / "dandi-validation"
+IMAGE_SCRIPTS = [IMAGE_COMMAND, CONTAINER_DIRECTORY / "dandi-validation-versions"]
 
 VERSIONS = {
     "dandi": "0.75.0",
@@ -35,6 +39,31 @@ VERSIONS = {
 def test_build_and_parse_the_example_of_the_convention() -> None:
     assert build_version_code(VERSIONS) == "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0"
     assert parse_version_code("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0") == VERSIONS
+    # An image published before it held its own command has no entry for it.
+    assert parse_image_command_version("d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0") is None
+
+
+@pytest.mark.ai_generated
+def test_the_version_of_the_images_own_command_ends_the_code() -> None:
+    code = build_version_code({**VERSIONS, "dandi-validation": "0.1.0"})
+
+    assert code == "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0x0.1.0"
+    # The validators are read as from any code, and the command's version apart from them.
+    assert parse_version_code(code) == VERSIONS
+    assert parse_image_command_version(code) == "0.1.0"
+    assert build_capsule_tag(version_code=code, codebase_version="0.20.0") == f"{code}v0.20.0"
+    with pytest.raises(VersionCodeError, match=r"dandi-validation 0\.1\.0rc1 is not a plain"):
+        build_version_code({**VERSIONS, "dandi-validation": "0.1.0rc1"})
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("source", "reported"),
+    [("", "found 0"), ('__version__ = "0.1.0"\n__version__ = "0.2.0"\n', "found 2")],
+)
+def test_a_command_without_one_version_is_refused(source: str, reported: str) -> None:
+    with pytest.raises(VersionCodeError, match=reported):
+        read_image_command_version(source)
 
 
 @pytest.mark.ai_generated
@@ -64,7 +93,14 @@ def test_missing_version() -> None:
 @pytest.mark.ai_generated
 @pytest.mark.parametrize(
     "code",
-    ["d0.75.0", "d0.75.0+1s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0", "d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0", "latest"],
+    [
+        "d0.75.0",
+        "d0.75.0+1s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0",
+        "d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0",
+        "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0x0.1",
+        "d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0x0.1.0x0.2.0",
+        "latest",
+    ],
 )
 def test_malformed_version_code(code: str) -> None:
     with pytest.raises(VersionCodeError, match="is not a version code"):
@@ -139,7 +175,10 @@ def test_pipeline_pins_match_the_locked_image() -> None:
     """Check that pipeline.json names the image that containers/dandi-validation builds."""
     pipeline = load_pipeline()
     lock = (CONTAINER_DIRECTORY / "pixi.lock").read_text()
-    assert pipeline.version_code == build_version_code(versions_from_pixi_lock(lock))
+    command_version = read_image_command_version(IMAGE_COMMAND.read_text())
+    locked = {**versions_from_pixi_lock(lock), "dandi-validation": command_version}
+    assert pipeline.version_code == build_version_code(locked)
+    assert parse_image_command_version(pipeline.version_code) == command_version
 
     manifest = tomllib.loads((CONTAINER_DIRECTORY / "pixi.toml").read_text())
     dandi = manifest["pypi-dependencies"]["dandi"]
