@@ -49,6 +49,8 @@ dandi-validations list-dandisets --limit 5
 dandi-validations version-code --lock containers/dandi-validation/pixi.lock
 dandi-validations run --dandiset 000006 --claim                      # form and claim a capsule only
 dandi-validations run --dandiset 000006 --push origin                 # what the Validate workflow runs
+dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006  # in a capsule: line 1 of its code/run.sh
+dandi-validations validate --dandiset-folder sourcedata/000006                    # in a capsule: line 2 of its code/run.sh
 dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
 dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
@@ -64,8 +66,9 @@ To run jobs locally end to end (needs Docker and Apptainer, and `pip install ".[
 bash scripts/e2e_local.sh 000006
 ```
 
-It builds the image that `pipeline.json` pins, pulls the one the expected repositories are frozen with unless that is the same, and runs the three tests that need them.
+It builds the image that `pipeline.json` pins, pulls the one the expected repositories are frozen with unless that is the same, and runs the four tests that need them.
 Two validate the frozen examples of `tests/` with the frozen image and compare the results with `tests/expected_repository_1` and `tests/expected_repository_2`.
+One clones the first example's capsule and runs it again with its `code/run.sh`, for the same results.
 The other validates the Dandiset given with the pinned image, on the manifest the archive holds now, so any public Dandiset can be tried before a change is merged.
 
 ## Development

@@ -61,7 +61,7 @@ from ._repositories import (
     render_repository_template,
     sync_repository,
 )
-from ._run import pin_capsule, run_job
+from ._run import pin_capsule, run_job, setup_dandiset, validate_dandiset
 from ._steps import DandisetSteps, DandisetStepsError, load_dandiset_steps
 from ._templates import render_template, template_placeholders
 from ._version_code import (
@@ -122,9 +122,11 @@ __all__ = [
     "render_template",
     "resolve_digest",
     "run_job",
+    "setup_dandiset",
     "source_digest",
     "sync_repository",
     "template_placeholders",
+    "validate_dandiset",
     "versions_from_pixi_lock",
     "wait_for_image",
     "write_records",

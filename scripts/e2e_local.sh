@@ -12,6 +12,7 @@
 #   compares each repository with tests/expected_repository_1 and tests/expected_repository_2,
 #   branch by branch. A new image changes neither. The normalized repositories are left in
 #   WORK_DIRECTORY/actual, and the logs that test only shows are printed in collapsed groups.
+#   It also clones the first capsule and runs it again with its code/run.sh, for the same results.
 # - tests/test_live_dandiset.py runs the job with the pinned image on the archive's current
 #   manifest of DANDISET_ID, which may be any public Dandiset. It checks that the capsule
 #   succeeded, that every asset was streamed and recorded, and that a second run skips.
@@ -71,8 +72,8 @@ for log in "${ACTUAL}"/*/*/logs/* "${ACTUAL}"/*/*/logs/*/*; do
     cat "$log"
     echo "::endgroup::"
 done
-# The three tests skip without the image, which must not pass for a run.
-if [ "$status" -ne 0 ] || ! grep -q " 3 passed" "${WORK_DIRECTORY}/pytest.log"; then
+# The four tests skip without the image, which must not pass for a run.
+if [ "$status" -ne 0 ] || ! grep -q " 4 passed" "${WORK_DIRECTORY}/pytest.log"; then
     echo "End-to-end tests failed." >&2
     exit 1
 fi

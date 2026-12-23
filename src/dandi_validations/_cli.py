@@ -37,7 +37,7 @@ from ._repositories import (
     is_error,
     list_dandisets,
 )
-from ._run import run_job
+from ._run import MEMORY_RESERVE_VARIABLE, run_job, setup_dandiset, validate_dandiset
 from ._steps import DandisetStepsError
 from ._version_code import (
     IMAGE_COMMAND,
@@ -161,6 +161,59 @@ def _add_capsule_arguments(parser: argparse.ArgumentParser, /) -> None:
     parser.add_argument("--path", type=pathlib.Path, default=pathlib.Path.cwd(), help="A path in the clone of main.")
 
 
+def _add_dandiset_folder_argument(parser: argparse.ArgumentParser, /) -> None:
+    parser.add_argument(
+        "--dandiset-folder",
+        dest="dandiset_folder",
+        type=pathlib.Path,
+        required=True,
+        metavar="FOLDER",
+        help="Where the capsule holds the Dandiset: sourcedata/{dandiset_id}, in the capsule.",
+    )
+
+
+def _add_script_commands(commands: argparse._SubParsersAction[argparse.ArgumentParser], /) -> None:
+    # The two lines of a capsule's code/run.sh, each a recorded operation of the capsule.
+    setup_parser = commands.add_parser(
+        "setup",
+        help=(
+            "Mint a Dandiset's dataset in its folder of a capsule, as a recorded run: every asset annexed "
+            "with its S3 URL, none downloaded. The first line of a capsule's code/run.sh."
+        ),
+    )
+    setup_parser.set_defaults(handler=_setup)
+    setup_parser.add_argument(
+        "--dandiset-id",
+        dest="dandiset_id",
+        type=_dandiset_id,
+        required=True,
+        metavar="ID",
+        help="The six-digit identifier of the Dandiset.",
+    )
+    _add_dandiset_folder_argument(setup_parser)
+
+    validate_parser = commands.add_parser(
+        "validate",
+        help=(
+            "Validate a Dandiset's folder of a capsule in the capsule's image, streaming, as a recorded run. "
+            "The second line of a capsule's code/run.sh."
+        ),
+    )
+    validate_parser.set_defaults(handler=_validate)
+    _add_dandiset_folder_argument(validate_parser)
+    validate_parser.add_argument(
+        "--reserve",
+        dest="memory_reserve_gib",
+        metavar="GIB",
+        type=float,
+        default=None,
+        help=(
+            "Cap the run's memory at the machine's less this many GiB. "
+            f"When not given, ${MEMORY_RESERVE_VARIABLE} says, as a job sets it, or else there is no cap."
+        ),
+    )
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dandi-validations", description=__doc__)
     parser.add_argument(
@@ -225,6 +278,8 @@ def _build_parser() -> argparse.ArgumentParser:
             "that needs more is recorded as failed (needs cgroup v2 and sudo without a password)."
         ),
     )
+
+    _add_script_commands(commands)
 
     list_parser = commands.add_parser("list-dandisets", help="List the Dandisets to validate.")
     list_parser.set_defaults(handler=_list_dandisets)
@@ -354,6 +409,18 @@ def _run(arguments: argparse.Namespace, /) -> int:
     )
 
 
+def _setup(arguments: argparse.Namespace, /) -> int:
+    setup_dandiset(dandiset_id=arguments.dandiset_id, dandiset_folder=arguments.dandiset_folder)
+    return 0
+
+
+def _validate(arguments: argparse.Namespace, /) -> int:
+    reserve = arguments.memory_reserve_gib
+    if reserve is None:
+        reserve = float(os.environ.get(MEMORY_RESERVE_VARIABLE) or 0)
+    return validate_dandiset(dandiset_folder=arguments.dandiset_folder, memory_reserve_gib=reserve)
+
+
 def _list_dandisets(arguments: argparse.Namespace, /) -> int:
     print("\n".join(_dandiset_ids(arguments=arguments)))
     return 0
@@ -466,7 +533,10 @@ def main(argv: list[str] | None = None, /) -> int:
         ImageNotPublishedError,
         InvalidDandisetError,
         ManifestNotFoundError,
+        # A folder that is not a Dandiset's in a capsule, and a Dandiset that cannot be minted.
+        generic_stamped_capsule.CapsuleError,
         generic_stamped_capsule.MemoryCapError,
+        generic_stamped_capsule.MintError,
         # Steps of a Dandiset's own that are not steps a capsule can run.
         generic_stamped_capsule.SpecError,
         VersionCodeError,

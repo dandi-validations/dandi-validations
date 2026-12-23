@@ -34,11 +34,12 @@ jobs:
         run: python -m pytest -v
 
   EndToEnd:
-    # Builds the container locally and runs three real jobs, streamed from S3, the way a Dandiset
+    # Builds the container locally and runs real jobs, streamed from S3, the way a Dandiset
     # repository's Validate workflow does, against local stand-ins for GitHub. Two run the image
     # that tests/expected_repository_1 and tests/expected_repository_2 are frozen with on the
-    # frozen manifests of Dandisets 000006 and 000027, and are compared with them. The other runs
-    # the image just built on the manifest the archive holds now for Dandiset 000006.
+    # frozen manifests of Dandisets 000006 and 000027, and are compared with them. One clones the
+    # first capsule and runs it again with its code/run.sh. The last runs the image just built on
+    # the manifest the archive holds now for Dandiset 000006.
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
