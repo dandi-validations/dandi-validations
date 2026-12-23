@@ -46,7 +46,7 @@ from ._globals import (
     USER_AGENT,
 )
 from ._pipeline import Pipeline
-from ._registry import resolve_digest
+from ._registry import resolve_digest, wait_for_image
 
 __all__ = [
     "pin_capsule",
@@ -61,6 +61,9 @@ _IMAGE_CACHE_VARIABLE = "DANDI_VALIDATIONS_IMAGE_CACHE"
 _PUBLISHED_TIMEOUT_SECONDS = 30
 # GitHub collapses a file marked so in diffs. The summary only counts what validation.jsonl holds.
 _GITATTRIBUTES = "derivatives/validation_summary.txt linguist-generated=true\n"
+# The build of a new image takes a few minutes, plus its time in the queue. This and the run's own time
+# limit (330 minutes) must fit in the Validate workflow's timeout-minutes (355).
+_IMAGE_WAIT_SECONDS = 15 * 60
 
 
 def _is_published(url: str, /) -> bool:
@@ -214,7 +217,9 @@ def run_job(
     for the capsule is pinned after the claim and after the record, and main's
     ``derivatives/latest/`` once a run of it succeeds. After the run, the URL the image is published
     at is recorded in the git-annex branch, so that ``datalad get`` and ``datalad rerun`` work in
-    any clone. With ``push_to``, the clone is first rebased onto the remote's main.
+    any clone. A job whose image is not published yet waits for it before it claims the capsule,
+    and raises ``ImageNotPublishedError`` if it does not appear, so that no run is recorded as
+    failed for it. With ``push_to``, the clone is first rebased onto the remote's main.
 
     Parameters
     ----------
@@ -289,6 +294,14 @@ def run_job(
     reserve = 0 if claim_only else memory_reserve_gib
     # A machine that cannot cap the run's memory stops the job before it starts the capsule.
     generic_stamped_capsule.memory_limit_bytes(reserve)
+    # A new image is pinned before it is published. A run claimed without it would be recorded as failed,
+    # and a failed run is not dispatched again until the Dandiset changes.
+    if not claim_only:
+        wait_for_image(
+            image=plan.pipeline.container_image,
+            tag=plan.pipeline.sif_tag,
+            timeout_seconds=_IMAGE_WAIT_SECONDS,
+        )
     generic_stamped_capsule.create_capsule(path=capsule.path)
     _mark_generated_files(capsule)
     if plan.assets_jsonld.url is not None:
