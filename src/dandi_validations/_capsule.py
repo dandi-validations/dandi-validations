@@ -14,8 +14,8 @@ completed a validation::
         └── capsules/
             └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
                 ├── dataset_description.json  ← a study dataset with the provenance of its latest run
-                ├── code/  ← capsule.toml, the specification of its latest run, the script it ran
-                │            (validate.sh) and its parameters, and in envs/ the image's registration
+                ├── code/  ← capsule.toml, the specification of its latest run and its steps, the
+                │            scripts they run and the parameters, and in envs/ the image's registration
                 ├── logs/  ← all runtime records of that run, for success or failure
                 ├── derivatives/  ← the validation results (only for a completed run)
                 └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3, and in
@@ -23,8 +23,9 @@ completed a validation::
 
 A capsule is a capsule of generic-stamped-capsule: it is formed, minted, run and recorded by that
 framework, from the specification that ``build_specification`` writes for each run. Its history
-holds two kinds of ``[DATALAD RUNCMD]`` record: one mints the Dandiset's dataset from its manifest,
-and the other validates that dataset in the dandi-validation image.
+holds a ``[DATALAD RUNCMD]`` record of each step: one mints the Dandiset's dataset from its
+manifest, and in the dandi-validation image, one checks the image, one validates that dataset, and
+one summarizes the results, which a last one gzips.
 
 Both datasets hold only directories that BIDS names, so the BIDS validator accepts each of them,
 validated on its own. It does not look into main's ``derivatives/``, nor into a capsule's
@@ -123,10 +124,18 @@ LEGACY_CAPSULES_DIRECTORIES = ("", "capsules", DERIVATIVES)
 LEGACY_LATEST = "latest"
 CAPSULE_NAME_RE = re.compile(r"pipeline-(?P<pipeline_name>[A-Za-z0-9+]+)_tag-(?P<capsule_tag>[A-Za-z0-9_.+-]+)")
 
-# The operation, which runs inside the image, and how it is run there.
-_VALIDATE_SCRIPT = "validate.sh"
-_CONTAINER_OPTIONS = ("--cleanenv",)
+# The scripts of the operation's steps, which run inside the image, and how it is run there.
+_CHECK_IMAGE_SCRIPT = "check_image.py"
+_SUMMARIZE_SCRIPT = "summarize.py"
+_SCRIPTS = (_CHECK_IMAGE_SCRIPT, _SUMMARIZE_SCRIPT)
+# DANDI_NO_ET keeps dandi from asking a server for its latest version.
+_CONTAINER_OPTIONS = ("--cleanenv", "--env=DANDI_NO_ET=1")
 _SPECIFICATION = "capsule.toml"
+_RESULTS = f"{DERIVATIVES}/validation.jsonl"
+_SUMMARY = f"{DERIVATIVES}/validation_summary.txt"
+_CONTAINER_VERSIONS = "logs/container_versions.json"
+# GitHub refuses any file over 100 MiB. Results over it are kept gzipped only.
+_GITHUB_FILE_SIZE_LIMIT = 100 * 1024 * 1024
 
 # Stands in for the commit of dandi-validations, which the setup action resolves on a runner.
 _CODEBASE_COMMIT_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_COMMIT"
@@ -656,9 +665,11 @@ def build_specification(
     Write the specification of a capsule's next run, for generic-stamped-capsule.
 
     Its source is the Dandiset, minted from its manifest with its ``dandiset.yaml`` beside its
-    assets. Its operation is ``validate.sh`` in the dandi-validation image, which streams the
-    content of the assets itself (``dandi validate --missing-file-content=stream``). Only the
-    ``dandiset.yaml`` is downloaded, by which dandi validate finds the Dandiset's root.
+    assets. Its operation is three steps in the dandi-validation image: ``check_image.py`` records
+    the image's software and checks its version code, ``dandi validate`` streams the content of the
+    assets itself (``--missing-file-content=stream``), and ``summarize.py`` summarizes its results,
+    which are then gzipped. Only the ``dandiset.yaml`` is downloaded, by which dandi validate finds
+    the Dandiset's root.
 
     Parameters
     ----------
@@ -702,18 +713,15 @@ def build_specification(
         ],
         "container": {"name": pipeline.container_name, "image": image, "options": list(_CONTAINER_OPTIONS)},
         "run": {
-            "command": [
-                "bash",
-                f"{CODE}/{_VALIDATE_SCRIPT}",
-                capsule.relative(capsule.source_dataset_directory),
-                f"{CODE}/{params_file_name}",
-                pipeline.version_code,
-            ],
-            "code": [_VALIDATE_SCRIPT, params_file_name],
+            "code": [*_SCRIPTS, params_file_name],
             "stream": "adapter",
             "fetch": [capsule.relative(capsule.dandiset_yaml_path)],
             "timeout": time_limit_minutes,
+            # The results are read on GitHub, and downloaded gzipped, which GitHub serves as they are.
+            "gzip": [_RESULTS],
+            "size_limit": _GITHUB_FILE_SIZE_LIMIT,
         },
+        "steps": _steps(plan),
         "dataset_description": {
             "Name": (
                 f"DANDI Validations: dandi validate of Dandiset {capsule.dandiset_id} with {pipeline.image_reference}"
@@ -753,6 +761,46 @@ def build_specification(
     }
 
 
+def _steps(plan: CapsulePlan, /) -> list[dict]:
+    parameters = plan.parameters.values
+    return [
+        {
+            "name": "image",
+            "command": ["python", f"{CODE}/{_CHECK_IMAGE_SCRIPT}", _CONTAINER_VERSIONS, plan.pipeline.version_code],
+            "outputs": [_CONTAINER_VERSIONS],
+        },
+        {
+            "name": "validate",
+            "command": [
+                "dandi",
+                "validate",
+                f"--missing-file-content={parameters['missing_file_content']}",
+                "--jobs",
+                str(parameters["jobs"]),
+                "--min-severity",
+                parameters["min_severity"],
+                "--format",
+                "json_lines",
+                "--output",
+                _RESULTS,
+                "--summary",
+                plan.capsule.relative(plan.capsule.source_dataset_directory),
+            ],
+            "outputs": [_RESULTS],
+            # dandi validate exits 1 whenever it reports an error, which is a completed validation.
+            # It writes --output only once every file has been validated.
+            "exit_codes": [0, 1],
+            "creates": [_RESULTS],
+        },
+        {
+            "name": "summarize",
+            "command": ["python", f"{CODE}/{_SUMMARIZE_SCRIPT}", _RESULTS, _SUMMARY],
+            "inputs": [_RESULTS],
+            "outputs": [_SUMMARY],
+        },
+    ]
+
+
 def write_specification(*, specification: dict, plan: CapsulePlan, directory: pathlib.Path) -> pathlib.Path:
     """
     Write a run's specification with the files it names, as an operation's directory.
@@ -773,8 +821,8 @@ def write_specification(*, specification: dict, plan: CapsulePlan, directory: pa
 
     """
     directory.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(CAPSULE_CODE_DIRECTORY / _VALIDATE_SCRIPT, directory / _VALIDATE_SCRIPT)
-    (directory / _VALIDATE_SCRIPT).chmod(0o755)
+    for script in _SCRIPTS:
+        shutil.copyfile(CAPSULE_CODE_DIRECTORY / script, directory / script)
     params_file_name = _params_file_name(pipeline=plan.pipeline, parameters=plan.parameters)
     shutil.copyfile(plan.parameters.file_path, directory / params_file_name)
     specification_path = directory / _SPECIFICATION
