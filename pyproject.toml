@@ -15,7 +15,7 @@ dependencies = [
     # Forms, mints, runs and records each job capsule, with DataLad, datalad-container, git-annex
     # and duct on the host. The validation itself runs inside the dandi-validation container (see
     # containers/dandi-validation), not with these. Pinned to a commit until it is released.
-    "generic-stamped-capsule @ git+https://github.com/CodyCBakerPhD/generic-stamped-capsule@5f6568e98c3445bfecaa0319d3c9b7b1a84a1940",
+    "generic-stamped-capsule @ git+https://github.com/CodyCBakerPhD/generic-stamped-capsule@9abd1403f241b712f90578d7dc8ed9c4dbb87a16",
     "git-annex",
     "jinja2 >= 3.1",
     "requests >= 2.28",

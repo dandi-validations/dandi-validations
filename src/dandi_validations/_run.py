@@ -11,6 +11,7 @@ import datetime
 import logging
 import os
 import pathlib
+import subprocess
 import tempfile
 
 import generic_stamped_capsule
@@ -29,6 +30,10 @@ from ._branches import (
     remote_url,
 )
 from ._capsule import (
+    CODE,
+    RUN_SCRIPT,
+    SOURCEDATA,
+    SPECIFICATION,
     Capsule,
     CapsulePlan,
     build_specification,
@@ -49,8 +54,11 @@ from ._pipeline import Pipeline
 from ._registry import resolve_digest, wait_for_image
 
 __all__ = [
+    "MEMORY_RESERVE_VARIABLE",
     "pin_capsule",
     "run_job",
+    "setup_dandiset",
+    "validate_dandiset",
 ]
 
 _log = logging.getLogger(__name__)
@@ -64,6 +72,9 @@ _GITATTRIBUTES = "derivatives/validation_summary.txt linguist-generated=true\n"
 # The build of a new image takes a few minutes, plus its time in the queue. This and the run's own time
 # limit (330 minutes) must fit in the Validate workflow's timeout-minutes (355).
 _IMAGE_WAIT_SECONDS = 15 * 60
+# How many GiB of the machine's memory a capsule's run leaves free, which a job says to the
+# `validate` of the capsule's code/run.sh this way, since it is the machine's and not the capsule's.
+MEMORY_RESERVE_VARIABLE = "DANDI_VALIDATIONS_MEMORY_RESERVE_GIB"
 
 
 def _is_published(url: str, /) -> bool:
@@ -152,6 +163,99 @@ def pin_capsule(
         generic_stamped_capsule.push_annex(root=main_root, remote=push_to)
 
 
+def _capsule_directory(dandiset_folder: pathlib.Path, /) -> pathlib.Path:
+    folder = dandiset_folder.resolve()
+    capsule_directory = folder.parent.parent
+    if folder.parent.name != SOURCEDATA or not (capsule_directory / CODE / SPECIFICATION).is_file():
+        message = (
+            f"{dandiset_folder} is not a Dandiset's folder in a capsule: "
+            f"{SOURCEDATA}/{{dandiset_id}}, beside the capsule's {CODE}/{SPECIFICATION}."
+        )
+        raise generic_stamped_capsule.CapsuleError(message)
+    return capsule_directory
+
+
+def setup_dandiset(*, dandiset_id: str, dandiset_folder: pathlib.Path) -> None:
+    """
+    Mint a Dandiset's dataset in its folder of a capsule, as a recorded run.
+
+    This is the first line of a capsule's ``code/run.sh``, and its first recorded operation. The
+    dataset is minted from the manifest that the capsule holds beside the folder, by
+    generic-stamped-capsule: every asset is annexed with its S3 URL, and none is downloaded. A
+    folder that is already minted from that manifest is left alone.
+
+    Parameters
+    ----------
+    dandiset_id : str
+        The six-digit identifier of the Dandiset.
+    dandiset_folder : pathlib.Path
+        Where the capsule holds the Dandiset, ``sourcedata/{dandiset_id}`` in the capsule.
+
+    Raises
+    ------
+    generic_stamped_capsule.CapsuleError
+        If the folder is not that of this Dandiset in a capsule with a claimed run.
+
+    """
+    capsule_directory = _capsule_directory(dandiset_folder)
+    claim = generic_stamped_capsule.open_claim(path=capsule_directory)
+    sources = [source.name for source in claim.spec.sources]
+    if dandiset_folder.resolve().name != dandiset_id or sources != [dandiset_id]:
+        message = (
+            f"{dandiset_folder} is not the folder of Dandiset {dandiset_id} in its capsule, "
+            f"which validates {', '.join(sources)} in {SOURCEDATA}/."
+        )
+        raise generic_stamped_capsule.CapsuleError(message)
+    generic_stamped_capsule.mint_sources(claim)
+
+
+def validate_dandiset(*, dandiset_folder: pathlib.Path, memory_reserve_gib: float = 0) -> int:
+    """
+    Validate a Dandiset's folder of a capsule in the capsule's image, as a recorded run.
+
+    This is the second line of a capsule's ``code/run.sh``, and its second recorded operation.
+    generic-stamped-capsule runs the image's ``dandi-validation`` command over the folder with
+    ``datalad containers-run``, wrapped in duct, then the steps of the Dandiset's own, and gzips
+    the results. The content of the Dandiset's files is streamed as it is read.
+
+    Parameters
+    ----------
+    dandiset_folder : pathlib.Path
+        Where the capsule holds the Dandiset, which ``setup_dandiset`` minted.
+    memory_reserve_gib : float, default=0
+        Cap the run's memory at the machine's less this many GiB (0 for no cap).
+
+    Returns
+    -------
+    int
+        0 when the validation completed, whatever it found, or else the exit code of the run.
+
+    Raises
+    ------
+    generic_stamped_capsule.CapsuleError
+        If the folder is not a Dandiset's in a capsule with a claimed run, or is not set up.
+
+    """
+    capsule_directory = _capsule_directory(dandiset_folder)
+    folder = dandiset_folder.resolve()
+    if not folder.is_dir() or not any(folder.iterdir()):
+        message = (
+            f"{dandiset_folder} is not set up. Run `dandi-validations setup --dandiset-id {folder.name} "
+            f"--dandiset-folder {dandiset_folder}` first."
+        )
+        raise generic_stamped_capsule.CapsuleError(message)
+    claim = generic_stamped_capsule.open_claim(path=capsule_directory, memory_reserve_gib=memory_reserve_gib)
+    return generic_stamped_capsule.run_claimed(claim)
+
+
+def _run_script(*, capsule: Capsule, memory_reserve_gib: float) -> int:
+    # The capsule's run is the script it holds, whose two commands are this package's.
+    environment = {**generic_stamped_capsule.tool_environment(), MEMORY_RESERVE_VARIABLE: f"{memory_reserve_gib:g}"}
+    script = f"{CODE}/{RUN_SCRIPT}"
+    _log.info("Running %s of %s.", script, capsule.name)
+    return subprocess.run(["bash", script], cwd=capsule.path, env=environment, check=False).returncode
+
+
 def _claim(
     *,
     plan: CapsulePlan,
@@ -212,8 +316,10 @@ def run_job(
     Validate a Dandiset in the capsule of the pinned image, from a clone of the repository's main.
 
     The capsule's branch is checked out (or started) as a worktree of this clone. generic-stamped-capsule
-    forms the run and claims it, mints the Dandiset's dataset from its manifest, validates it in
-    the image, and records the run, committing and pushing the branch each time. Main's submodule
+    forms the run and claims it. The job then runs the capsule's ``code/run.sh``, whose two commands
+    mint the Dandiset's dataset from its manifest (``setup_dandiset``) and validate it in the image
+    (``validate_dandiset``), and generic-stamped-capsule records the run, committing and pushing
+    the branch each time. Main's submodule
     for the capsule is pinned after the claim and after the record, and main's
     ``derivatives/latest/`` once a run of it succeeds. After the run, the URL the image is published
     at is recorded in the git-annex branch, so that ``datalad get`` and ``datalad rerun`` work in
@@ -336,7 +442,11 @@ def run_job(
         if claim_only:
             _log.info("%s: claimed, not run.", capsule.name)
             return 0
-        result = generic_stamped_capsule.complete_run(claim)
+        script_exit_code = _run_script(capsule=capsule, memory_reserve_gib=reserve)
+        if script_exit_code != 0:
+            _log.warning("%s/%s of %s exited with %d.", CODE, RUN_SCRIPT, capsule.name, script_exit_code)
+        # Whatever the script's outcome, what it logged and wrote is committed and pushed.
+        result = generic_stamped_capsule.record_run(claim)
 
     register_image_url(
         capsule=capsule,

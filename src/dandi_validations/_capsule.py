@@ -14,8 +14,9 @@ completed a validation::
         └── capsules/
             └── pipeline-dandi+validate_tag-{tag}/  ← submodule, this repository's branch {tag}
                 ├── dataset_description.json  ← a study dataset with the provenance of its latest run
-                ├── code/  ← capsule.toml, the specification of its latest run, its parameters, what
-                │            the Dandiset's own steps run, if any, and in envs/ the image's registration
+                ├── code/  ← run.sh, the two commands that are its run, capsule.toml, the specification
+                │            they read, its parameters, what the Dandiset's own steps run, if any, and
+                │            in envs/ the image's registration
                 ├── logs/  ← all runtime records of that run, for success or failure
                 ├── derivatives/  ← the validation results (only for a completed run)
                 └── sourcedata/  ← the Dandiset's manifest, as downloaded from S3, and in
@@ -87,10 +88,13 @@ __all__ = [
     "LEGACY_LATEST",
     "LOGS",
     "RUN_RECORD",
+    "RUN_SCRIPT",
     "SOURCEDATA",
+    "SPECIFICATION",
     "SUBMITTED_MARKER_PREFIX",
     "Capsule",
     "CapsulePlan",
+    "build_run_script",
     "build_specification",
     "capsule_inputs",
     "capsule_name",
@@ -127,7 +131,9 @@ CAPSULE_NAME_RE = re.compile(r"pipeline-(?P<pipeline_name>[A-Za-z0-9+]+)_tag-(?P
 
 # How the image is run, and the step that every capsule runs in it: the image's own command.
 _CONTAINER_OPTIONS = ("--cleanenv",)
-_SPECIFICATION = "capsule.toml"
+SPECIFICATION = "capsule.toml"
+# The run of a capsule, as the two commands of this package that a job runs, one after the other.
+RUN_SCRIPT = "run.sh"
 _VALIDATE_STEP = "validate"
 # What that command writes, which the image's command and this code must agree on (a test checks it).
 _RESULTS = f"{DERIVATIVES}/validation.jsonl"
@@ -674,8 +680,9 @@ def build_specification(
     """
     Write the specification of a capsule's next run, for generic-stamped-capsule.
 
-    Its source is the Dandiset, minted from its manifest with its ``dandiset.yaml`` beside its
-    assets. Its operation is one command of the dandi-validation image, ``dandi-validation run``,
+    Its run is ``code/run.sh`` (see ``build_run_script``), whose two commands read this
+    specification. Its source is the Dandiset, minted from its manifest with its ``dandiset.yaml``
+    beside its assets. Its operation is one command of the dandi-validation image, ``dandi-validation run``,
     which checks the image, validates the Dandiset, streaming the content of its assets itself
     (``dandi validate --missing-file-content=stream``), and summarizes the results, which are then
     gzipped. The steps that the Dandiset's repository adds run after it. Only the ``dandiset.yaml``
@@ -723,7 +730,7 @@ def build_specification(
         ],
         "container": {"name": pipeline.container_name, "image": image, "options": list(_CONTAINER_OPTIONS)},
         "run": {
-            "code": [params_file_name, *(path.name for path in (plan.steps.code if plan.steps else ()))],
+            "code": [RUN_SCRIPT, params_file_name, *(path.name for path in (plan.steps.code if plan.steps else ()))],
             "stream": "adapter",
             "fetch": [capsule.relative(capsule.dandiset_yaml_path)],
             "timeout": time_limit_minutes,
@@ -789,6 +796,40 @@ def _steps(plan: CapsulePlan, /) -> list[dict]:
     return [validate, *(plan.steps.steps if plan.steps else ())]
 
 
+def build_run_script(plan: CapsulePlan, /) -> str:
+    """
+    Write the run of a capsule as the script that a job runs in it, ``code/run.sh``.
+
+    Each of its two lines is a command of this package and a recorded operation of the capsule:
+    ``setup`` mints the Dandiset's dataset in its folder, and ``validate`` validates that folder
+    in the image. Both read the rest from the capsule's specification, so the Dandiset is all
+    that differs between the scripts of two capsules.
+
+    Parameters
+    ----------
+    plan : CapsulePlan
+        The plan of the run.
+
+    Returns
+    -------
+    str
+        The script.
+
+    """
+    capsule = plan.capsule
+    folder = capsule.relative(capsule.source_dataset_directory)
+    return (
+        "#!/bin/bash\n"
+        "# The run of this capsule, one recorded operation on each line.\n"
+        f"# To run it again: `bash {CODE}/{RUN_SCRIPT}` in the capsule's directory, "
+        "with the dandi-validations of its tag.\n"
+        "set -euo pipefail\n"
+        "\n"
+        f"dandi-validations setup --dandiset-id {capsule.dandiset_id} --dandiset-folder {folder}\n"
+        f"dandi-validations validate --dandiset-folder {folder}\n"
+    )
+
+
 def write_specification(*, specification: dict, plan: CapsulePlan, directory: pathlib.Path) -> pathlib.Path:
     """
     Write a run's specification with the files it names, as an operation's directory.
@@ -817,11 +858,13 @@ def write_specification(*, specification: dict, plan: CapsulePlan, directory: pa
     directory.mkdir(parents=True, exist_ok=True)
     params_file_name = _params_file_name(pipeline=plan.pipeline, parameters=plan.parameters)
     shutil.copyfile(plan.parameters.file_path, directory / params_file_name)
+    (directory / RUN_SCRIPT).write_text(build_run_script(plan))
+    (directory / RUN_SCRIPT).chmod(0o755)
     for path in plan.steps.code if plan.steps else ():
-        if path.name in {params_file_name, _SPECIFICATION}:
+        if path.name in {params_file_name, SPECIFICATION, RUN_SCRIPT}:
             message = f"A Dandiset's code/ cannot hold {path.name}, which every capsule's code/ holds."
             raise DandisetStepsError(message)
         shutil.copyfile(path, directory / path.name)
-    specification_path = directory / _SPECIFICATION
+    specification_path = directory / SPECIFICATION
     specification_path.write_text(generic_stamped_capsule.format_toml(specification))
     return specification_path
