@@ -41,26 +41,13 @@ SPDX-FileCopyrightText = "Contributor Covenant contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 # The metadata of Dandiset 000006 as the DANDI Archive publishes it, which the tests use as their
-# first example. Its dandiset.yaml names its contributors and its license. tests/README.md says how
-# the copy of its manifest was cut down.
+# example. Its dandiset.yaml names its contributors and its license. tests/README.md says how the
+# copy of its manifest was cut down.
 [[annotations]]
 path = [
     "tests/example_dandiset/000006/**",
-    "tests/expected_repository_1/*/sourcedata/000006/dandiset.yaml",
+    "tests/expected_output/*/sourcedata/000006/dandiset.yaml",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Michael N. Economo and Karel Svoboda"
-SPDX-License-Identifier = "CC-BY-4.0"
-
-# The metadata of Dandiset 000027 as the DANDI Archive publishes it, which the tests use as their
-# second example. Its dandiset.yaml names its contributor and its license. The steps that the tests
-# give its repository, in code/, are this project's.
-[[annotations]]
-path = [
-    "tests/example_dandiset/000027/assets.jsonld",
-    "tests/example_dandiset/000027/dandiset.yaml",
-    "tests/expected_repository_2/*/sourcedata/000027/dandiset.yaml",
-]
-precedence = "aggregate"
-SPDX-FileCopyrightText = "Yaroslav O. Halchenko"
 SPDX-License-Identifier = "CC-BY-4.0"

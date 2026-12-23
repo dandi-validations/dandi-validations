@@ -9,7 +9,7 @@ default_language_version:
 
 # The golden example's inputs and expected output must stay byte for byte as they are, and so must
 # the license texts.
-exclude: ^(LICENSES/|tests/(example_dandiset|expected_repository_[12])/)
+exclude: ^(LICENSES/|tests/(example_dandiset|expected_output)/)
 
 repos:
 - repo: https://github.com/pre-commit/pre-commit-hooks
