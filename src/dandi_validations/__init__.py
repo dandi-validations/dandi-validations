@@ -62,12 +62,15 @@ from ._repositories import (
     sync_repository,
 )
 from ._run import pin_capsule, run_job
+from ._steps import DandisetSteps, DandisetStepsError, load_dandiset_steps
 from ._templates import render_template, template_placeholders
 from ._version_code import (
     VersionCodeError,
     build_capsule_tag,
     build_version_code,
+    parse_image_command_version,
     parse_version_code,
+    read_image_command_version,
     versions_from_pixi_lock,
 )
 
@@ -75,6 +78,8 @@ __all__ = [
     "Capsule",
     "CapsulePlan",
     "DandisetListingError",
+    "DandisetSteps",
+    "DandisetStepsError",
     "GitHub",
     "ImageNotPublishedError",
     "IncompleteCollectionError",
@@ -99,14 +104,17 @@ __all__ = [
     "fetch_assets_jsonld",
     "find_changes",
     "list_dandisets",
+    "load_dandiset_steps",
     "load_pipeline",
     "locate_dandiset_yaml",
     "parse_assets_jsonld",
+    "parse_image_command_version",
     "parse_version_code",
     "pin_capsule",
     "plan_capsule",
     "prune_submodules",
     "read_dataset_description",
+    "read_image_command_version",
     "read_provenance",
     "register_image_url",
     "remote_heads",

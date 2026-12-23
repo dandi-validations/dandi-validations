@@ -4,9 +4,10 @@
 #   packages, Python, git, git-annex, DataLad, datalad-container and con-duct, with checksums.
 # - Two stages: the official pixi image installs the locked environment, and a plain Ubuntu
 #   receives only that environment, its lock and an activation script. Both are pinned by digest.
+# - It holds the operation of every capsule, the `dandi-validation` command, beside the environment.
 # - It is published as ghcr.io/dandi-validations/dandi-validation:<version code>, where the
-#   version code is derived from the six validator versions it contains (see
-#   .github/workflows/build_container.yml and src/dandi_validations/_version_code.py).
+#   version code is derived from the six validator versions it contains and the version of that
+#   command (see .github/workflows/build_container.yml and src/dandi_validations/_version_code.py).
 #
 # The environment lives at the same path in both stages, since conda environments are not
 # relocatable.
@@ -32,7 +33,7 @@ LABEL org.opencontainers.image.licenses="MIT"
 
 COPY --from=build /opt/dandi-validation/.pixi/envs/default /opt/dandi-validation/.pixi/envs/default
 COPY --from=build /opt/dandi-validation/pixi.toml /opt/dandi-validation/pixi.lock /opt/dandi-validation/activate.sh /opt/dandi-validation/
-COPY dandi-validation-versions /usr/local/bin/dandi-validation-versions
+COPY dandi-validation dandi-validation-versions /usr/local/bin/
 
 # What activate.sh sets, as image environment, so that `apptainer exec` (which sources nothing)
 # finds the environment too.
@@ -40,7 +41,8 @@ ENV CONDA_PREFIX=/opt/dandi-validation/.pixi/envs/default \
     PATH=/opt/dandi-validation/.pixi/envs/default/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     DANDI_NO_ET=1
 
-RUN chmod 0755 /usr/local/bin/dandi-validation-versions \
+RUN chmod 0755 /usr/local/bin/dandi-validation /usr/local/bin/dandi-validation-versions \
+    && dandi-validation --version \
     && dandi-validation-versions > /opt/dandi-validation/versions.json \
     && cat /opt/dandi-validation/versions.json \
     && git annex version --raw \
