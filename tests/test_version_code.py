@@ -21,9 +21,11 @@ from .conftest import PACKAGE_DIRECTORY
 
 CONTAINER_DIRECTORY = pathlib.Path(__file__).parents[1] / "containers" / "dandi-validation"
 # What runs on the Python of the image, which is not the host's (see pixi.toml).
-IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions"]
+CAPSULE_CODE_DIRECTORY = PACKAGE_DIRECTORY / "capsule_code"
+# What runs on the image's Python: its own versions script, and the scripts of a capsule's steps.
+IMAGE_SCRIPTS = [CONTAINER_DIRECTORY / "dandi-validation-versions", *sorted(CAPSULE_CODE_DIRECTORY.glob("*.py"))]
 # The operation, which forms the image's version code there, as build_version_code does here.
-VALIDATE_SCRIPT = PACKAGE_DIRECTORY / "capsule_code" / "validate.sh"
+CHECK_IMAGE_SCRIPT = CAPSULE_CODE_DIRECTORY / "check_image.py"
 
 VERSIONS = {
     "dandi": "0.75.0",
@@ -187,25 +189,40 @@ def test_resolve_digest_from_ghcr(monkeypatch: pytest.MonkeyPatch) -> None:
     assert resolve_digest(image="ghcr.io/dandi-validations/no-such-image", tag="latest") is None
 
 
-@pytest.mark.ai_generated
-def test_the_operation_forms_the_version_code_as_this_code_does(tmp_path: pathlib.Path) -> None:
-    # The first Python that validate.sh hands the image's interpreter forms the code from the image's record.
-    script = VALIDATE_SCRIPT.read_text()
-    snippet = script.split("<<'EOF'\n", 1)[1].split("\nEOF\n", 1)[0]
-    record = tmp_path / "container_versions.json"
-    record.write_text(json.dumps({"validator_versions": {**VERSIONS, "dandi": "0.75.0+28.gbec91fa4"}}))
-
-    formed = subprocess.run(
-        [sys.executable, "-", str(record)],
-        input=snippet,
+def _check_image(*, directory: pathlib.Path, versions: dict, expected: str) -> subprocess.CompletedProcess:
+    # The image's versions script, as the step finds it on the image's PATH.
+    stand_in = directory / "bin" / "dandi-validation-versions"
+    stand_in.parent.mkdir()
+    stand_in.write_text(f"#!/bin/sh\ncat <<'EOF'\n{json.dumps({'validator_versions': versions})}\nEOF\n")
+    stand_in.chmod(0o755)
+    return subprocess.run(
+        [sys.executable, str(CHECK_IMAGE_SCRIPT), str(directory / "container_versions.json"), expected],
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout.strip()
-
-    assert formed == build_version_code(VERSIONS)
+        check=False,
+        env={"PATH": f"{stand_in.parent}:/usr/bin:/bin"},
+    )
 
 
 @pytest.mark.ai_generated
-def test_the_operation_is_valid_bash() -> None:
-    subprocess.run(["bash", "-n", str(VALIDATE_SCRIPT)], check=True)
+def test_the_image_step_forms_the_version_code_as_this_code_does(tmp_path: pathlib.Path) -> None:
+    versions = {**VERSIONS, "dandi": "0.75.0+28.gbec91fa4"}
+
+    result = _check_image(directory=tmp_path, versions=versions, expected=build_version_code(VERSIONS))
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"Version code {build_version_code(VERSIONS)}\n"
+    # The image's record is kept as the image printed it.
+    assert json.loads((tmp_path / "container_versions.json").read_text()) == {"validator_versions": versions}
+
+
+@pytest.mark.ai_generated
+def test_the_image_step_refuses_an_image_of_another_version_code(tmp_path: pathlib.Path) -> None:
+    result = _check_image(directory=tmp_path, versions=VERSIONS, expected="d0.0.0s0.0.0n0.0.0p0.0.0h0.0.0b0.0.0")
+
+    assert result.returncode == 1
+    assert result.stderr == (
+        f"The image's validators make up version code {build_version_code(VERSIONS)}, "
+        "not d0.0.0s0.0.0n0.0.0p0.0.0h0.0.0b0.0.0.\n"
+    )
+    assert (tmp_path / "container_versions.json").is_file()

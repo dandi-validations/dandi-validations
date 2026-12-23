@@ -59,32 +59,34 @@ CHANGED_BY_RUN = (".datalad/config", ".gitmodules")
 CAPSULE_CHANGED_BY_RUN = ("dataset_description.json",)
 # These logs hold progress output and samples taken while the run goes. Their expected copies show
 # one run, and only their presence is checked.
+# Each step of the run is in its own directory of logs.
+STEPS = ("image", "validate", "summarize")
 SHOWCASE_LOGS = (
-    "logs/duct_stdout",
-    "logs/duct_stderr",
-    "logs/duct_usage.jsonl",
+    *(f"logs/{step}/{name}" for step in STEPS for name in ("duct_stdout", "duct_stderr", "duct_usage.jsonl")),
     "logs/run.log",
     f"logs/source-{EXAMPLE_DANDISET_ID}.log",
 )
-# Measurements and host details in the other logs, which show as "<varies>".
+# Measurements and host details in the other logs, which show as "<varies>". A "*" stands for
+# each item of a list.
+_DUCT_INFO_FIELDS = (
+    "system",
+    "execution_summary.wall_clock_time",
+    "execution_summary.peak_rss",
+    "execution_summary.average_rss",
+    "execution_summary.peak_vsz",
+    "execution_summary.average_vsz",
+    "execution_summary.peak_pmem",
+    "execution_summary.average_pmem",
+    "execution_summary.peak_pcpu",
+    "execution_summary.average_pcpu",
+    "execution_summary.num_samples",
+    "execution_summary.num_reports",
+    "execution_summary.start_time",
+    "execution_summary.end_time",
+)
 VARYING_LOG_FIELDS = {
-    "logs/duct_info.json": (
-        "system",
-        "execution_summary.wall_clock_time",
-        "execution_summary.peak_rss",
-        "execution_summary.average_rss",
-        "execution_summary.peak_vsz",
-        "execution_summary.average_vsz",
-        "execution_summary.peak_pmem",
-        "execution_summary.average_pmem",
-        "execution_summary.peak_pcpu",
-        "execution_summary.average_pcpu",
-        "execution_summary.num_samples",
-        "execution_summary.num_reports",
-        "execution_summary.start_time",
-        "execution_summary.end_time",
-    ),
-    "logs/run.json": ("started_at", "finished_at", "host", "image"),
+    **{f"logs/{step}/duct_info.json": _DUCT_INFO_FIELDS for step in STEPS},
+    "logs/run.json": ("started_at", "finished_at", "host", "image", "steps.*.started_at", "steps.*.finished_at"),
 }
 VARIES = "<varies>"
 
@@ -170,10 +172,11 @@ def _normalize_log(*, path: str, text: str) -> str:
     content = json.loads(text)
     for field in VARYING_LOG_FIELDS.get(path, ()):
         *parents, key = field.split(".")
-        parent = content
+        holders = [content]
         for name in parents:
-            parent = parent[name]
-        parent[key] = _vary(parent[key])
+            holders = [item for holder in holders for item in (holder if name == "*" else [holder[name]])]
+        for holder in holders:
+            holder[key] = _vary(holder[key])
     return json.dumps(content, indent=2) + "\n"
 
 

@@ -128,8 +128,9 @@ def test_capsule_keeps_what_the_dataset_to_validate_is_minted_from(
     assert dandiset_yaml_url in files_manifest.read_text()
     assert sorted(path.name for path in capsule.code_directory.iterdir() if not path.name.startswith("submitted_")) == [
         "capsule.toml",
+        "check_image.py",
         "pipeline-dandi+validate_desc-default_parameters.json",
-        "validate.sh",
+        "summarize.py",
     ]
     # A manifest that was not downloaded from S3 has no URL, so none is recorded.
     assert read_provenance(capsule.path)["sourcedata"] == {
@@ -177,20 +178,72 @@ def test_the_specification_mints_the_dandiset_and_validates_it_streaming(
     ]
     params_file = "pipeline-dandi+validate_desc-default_parameters.json"
     assert specification["run"] == {
-        "command": ["bash", "code/validate.sh", "sourcedata/000123", f"code/{params_file}", pipeline.version_code],
-        "code": ["validate.sh", params_file],
-        # validate.sh streams the assets itself, so only the dandiset.yaml is downloaded.
+        "code": ["check_image.py", "summarize.py", params_file],
+        # dandi validate streams the assets itself, so only the dandiset.yaml is downloaded.
         "stream": "adapter",
         "fetch": ["sourcedata/000123/dandiset.yaml"],
         "timeout": 330,
+        "gzip": ["derivatives/validation.jsonl"],
+        "size_limit": 100 * 1024 * 1024,
     }
+    # Each step is a command in the image, configured here, with the parameters of the set.
+    assert specification["steps"] == [
+        {
+            "name": "image",
+            "command": [
+                "python",
+                "code/check_image.py",
+                "logs/container_versions.json",
+                pipeline.version_code,
+            ],
+            "outputs": ["logs/container_versions.json"],
+        },
+        {
+            "name": "validate",
+            "command": [
+                "dandi",
+                "validate",
+                "--missing-file-content=stream",
+                "--jobs",
+                "8",
+                "--min-severity",
+                "INFO",
+                "--format",
+                "json_lines",
+                "--output",
+                "derivatives/validation.jsonl",
+                "--summary",
+                "sourcedata/000123",
+            ],
+            "outputs": ["derivatives/validation.jsonl"],
+            "exit_codes": [0, 1],
+            "creates": ["derivatives/validation.jsonl"],
+        },
+        {
+            "name": "summarize",
+            "command": [
+                "python",
+                "code/summarize.py",
+                "derivatives/validation.jsonl",
+                "derivatives/validation_summary.txt",
+            ],
+            "inputs": ["derivatives/validation.jsonl"],
+            "outputs": ["derivatives/validation_summary.txt"],
+        },
+    ]
 
     # Written out, it is a specification of generic-stamped-capsule, with the files it names.
     spec_file = write_specification(specification=specification, plan=plan, directory=tmp_path / "operation")
     assert tomllib.loads(spec_file.read_text()) == specification
     spec = generic_stamped_capsule.load_spec(spec_file)
-    assert spec.inputs == ["code/validate.sh", f"code/{params_file}", "sourcedata/000123"]
-    assert sorted(path.name for path in spec_file.parent.iterdir()) == ["capsule.toml", params_file, "validate.sh"]
+    assert spec.inputs == ["code/check_image.py", "code/summarize.py", f"code/{params_file}", "sourcedata/000123"]
+    assert [step.name for step in spec.operation.steps] == ["image", "validate", "summarize"]
+    assert sorted(path.name for path in spec_file.parent.iterdir()) == [
+        "capsule.toml",
+        "check_image.py",
+        params_file,
+        "summarize.py",
+    ]
     assert spec.dataset_description["DandiValidations"]["assets"] == 2
 
 
@@ -257,10 +310,11 @@ def test_reruns_keep_the_image_registered_in_code(
     assert image.read_text() == "the image"
     assert sorted(path.name for path in first.code_directory.iterdir()) == [
         "capsule.toml",
+        "check_image.py",
         "envs",
         "pipeline-dandi+validate_desc-default_parameters.json",
         "submitted_date-2026+11+06_time-20+31+05",
-        "validate.sh",
+        "summarize.py",
     ]
 
 

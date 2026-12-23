@@ -31,6 +31,32 @@
   "stopped": false,
   "started_at": "<varies>",
   "finished_at": "<varies>",
+  "steps": [
+    {
+      "name": "image",
+      "exit_code": 0,
+      "completed": true,
+      "stopped": false,
+      "started_at": "<varies>",
+      "finished_at": "<varies>"
+    },
+    {
+      "name": "validate",
+      "exit_code": 1,
+      "completed": true,
+      "stopped": false,
+      "started_at": "<varies>",
+      "finished_at": "<varies>"
+    },
+    {
+      "name": "summarize",
+      "exit_code": 0,
+      "completed": true,
+      "stopped": false,
+      "started_at": "<varies>",
+      "finished_at": "<varies>"
+    }
+  ],
   "image": {
     "key": "<varies>",
     "sha256": "<varies>"

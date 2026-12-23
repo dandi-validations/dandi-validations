@@ -16,14 +16,33 @@ url = "https://dandiarchive.s3.amazonaws.com/dandisets/000006/draft/dandiset.yam
 [container]
 name = "dandi-validation"
 image = "<image cache>/dandi-validation_d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2.sif"
-options = ["--cleanenv"]
+options = ["--cleanenv", "--env=DANDI_NO_ET=1"]
 
 [run]
-command = ["bash", "code/validate.sh", "sourcedata/000006", "code/pipeline-dandi+validate_desc-default_parameters.json", "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"]
-code = ["validate.sh", "pipeline-dandi+validate_desc-default_parameters.json"]
+code = ["check_image.py", "summarize.py", "pipeline-dandi+validate_desc-default_parameters.json"]
 stream = "adapter"
 fetch = ["sourcedata/000006/dandiset.yaml"]
 timeout = 60
+gzip = ["derivatives/validation.jsonl"]
+size_limit = 104857600
+
+[[steps]]
+name = "image"
+command = ["python", "code/check_image.py", "logs/container_versions.json", "d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"]
+outputs = ["logs/container_versions.json"]
+
+[[steps]]
+name = "validate"
+command = ["dandi", "validate", "--missing-file-content=stream", "--jobs", "8", "--min-severity", "INFO", "--format", "json_lines", "--output", "derivatives/validation.jsonl", "--summary", "sourcedata/000006"]
+outputs = ["derivatives/validation.jsonl"]
+exit_codes = [0, 1]
+creates = ["derivatives/validation.jsonl"]
+
+[[steps]]
+name = "summarize"
+command = ["python", "code/summarize.py", "derivatives/validation.jsonl", "derivatives/validation_summary.txt"]
+inputs = ["derivatives/validation.jsonl"]
+outputs = ["derivatives/validation_summary.txt"]
 
 [dataset_description]
 Name = "DANDI Validations: dandi validate of Dandiset 000006 with ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2"

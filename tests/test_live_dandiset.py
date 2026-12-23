@@ -38,10 +38,14 @@ def _check_memory_record(run_record: dict, /) -> None:
 
 
 def _check_run_records(*, world: World, tag: str, dandiset_id: str) -> None:
-    """Check that one run record mints the Dandiset's dataset, and the other validates it."""
+    """Check that one run record mints the Dandiset's dataset, and one of each step validates it."""
     records = git("log", "--format=%s", "--grep=DATALAD RUNCMD", tag, cwd=world.repository).splitlines()
+    operation = f"[DATALAD RUNCMD] dandi+validate: dandi validate (streaming) of Dandiset {dandiset_id} (draft)"
     assert records == [
-        f"[DATALAD RUNCMD] dandi+validate: dandi validate (streaming) of Dandiset {dandiset_id} (draft)",
+        f"{operation}: gzip",
+        f"{operation}: summarize",
+        f"{operation}: validate",
+        f"{operation}: image",
         f"[DATALAD RUNCMD] Mint sourcedata/{dandiset_id} from sourcedata/{dandiset_id}.assets.jsonld",
     ]
 
@@ -90,7 +94,8 @@ def test_a_live_dandiset_validates_end_to_end(
     assert files >= {
         "code/envs/dandi-validation/image",
         "code/capsule.toml",
-        "code/validate.sh",
+        "code/check_image.py",
+        "code/summarize.py",
         f"sourcedata/{dandiset_id}.assets.jsonld",
         f"sourcedata/{dandiset_id}.files.jsonl",
         f"{dataset}/dandiset.yaml",
@@ -100,7 +105,13 @@ def test_a_live_dandiset_validates_end_to_end(
         "derivatives/validation.jsonl.gz",
         "derivatives/validation_summary.txt",
     }
-    assert files >= {"logs/duct_info.json", "logs/container_versions.json", "logs/run.json", "logs/run.log"}
+    # Each step of the run is a recorded run of its own, with duct's records of it.
+    assert files >= {
+        "logs/container_versions.json",
+        "logs/run.json",
+        "logs/run.log",
+        *(f"logs/{step}/duct_info.json" for step in ("image", "validate", "summarize")),
+    }
     _check_memory_record(json.loads(git("show", f"{tag}:logs/run.json", cwd=world.repository)))
     assert [path for path in files if path.startswith("pipeline-")] == []
     capsule_description = json.loads(git("show", f"{tag}:dataset_description.json", cwd=world.repository))

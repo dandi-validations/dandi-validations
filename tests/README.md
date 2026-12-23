@@ -15,8 +15,8 @@ It has one directory per branch:
 
 - [`main/`](expected_output/main) is the derivative dataset, with the capsule's submodule in `derivatives/capsules/`, and its second one in `derivatives/latest/`.
 - [`d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0/`](expected_output/d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.1.0) is the capsule's branch, named by the image's tag and the version of dandi-validations. It is a study dataset with these side by side:
-  - `code/` holds the specification of the run (`capsule.toml`), the operation (`validate.sh`) and its parameters, and in `envs/` the registration of the image.
-  - `logs/` holds duct's records (`duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`), and what the run and the minting of the dataset printed (`run.log`, `source-000006.log`).
+  - `code/` holds the specification of the run (`capsule.toml`), with its steps, the scripts of two of them (`check_image.py`, `summarize.py`) and the parameters, and in `envs/` the registration of the image.
+  - `logs/` holds duct's records of each step in a directory of its own (`image/`, `validate/`, `summarize/`, each with `duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`), and what the run and the minting of the dataset printed (`run.log`, `source-000006.log`).
   - `derivatives/` holds every result in `validation.jsonl`, the same gzipped in `validation.jsonl.gz`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).
     `dandi validate` writes the results in whatever order its workers finish, so they are compared sorted by file, then issue.
   - `sourcedata/` holds the example's manifest (`000006.assets.jsonld`), the URL of its `dandiset.yaml` (`000006.files.jsonl`), and in `000006/` the dataset minted from them: a link to the annexed key of each of the 6 files validated, and of the `dandiset.yaml`, the only file the run downloads.

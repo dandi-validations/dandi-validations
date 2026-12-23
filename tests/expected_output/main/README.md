@@ -25,8 +25,8 @@ https://github.com/dandi-validations/000006/   (main)
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-            ├── code/  ← the exact code: capsule.toml, the specification of the run,
-            │   │        validate.sh, the operation, and its parameters
+            ├── code/  ← the exact code: capsule.toml, the specification of the run and its
+            │   │        steps, the scripts they run, and the parameters
             │   └── envs/dandi-validation/image  ← the image the code relies on
             ├── logs/  ← all runtime records for success or failure: duct's usage and
             │            output, the image's versions, the GitHub Actions run

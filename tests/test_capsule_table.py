@@ -69,6 +69,30 @@ def test_capsule_row(git_repository: pathlib.Path, assets_jsonld: bytes, dandise
 
 
 @pytest.mark.ai_generated
+def test_capsule_row_adds_up_the_steps_of_its_run(
+    git_repository: pathlib.Path,
+    assets_jsonld: bytes,
+    dandiset_yaml_url: str,
+) -> None:
+    capsule = _successful_capsule(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
+    # A capsule whose run had steps holds duct's records of each in logs/{step}/.
+    (capsule.logs_directory / "duct_info.json").unlink()
+    for step, wall_clock_time, peak_rss in (
+        ("image", 2.5, 100),
+        ("validate", 41.948, 1925668864),
+        ("summarize", 1.0, 5),
+    ):
+        (capsule.logs_directory / step).mkdir()
+        (capsule.logs_directory / step / "duct_info.json").write_text(
+            json.dumps({"execution_summary": {"wall_clock_time": wall_clock_time, "peak_rss": peak_rss}}),
+        )
+
+    row = capsule_row(capsule.path)
+
+    assert (row["wall_clock_seconds"], row["peak_rss_bytes"]) == (45.4, 1925668864)
+
+
+@pytest.mark.ai_generated
 def test_capsule_row_says_whether_the_results_are_gzipped_too(
     git_repository: pathlib.Path,
     assets_jsonld: bytes,
