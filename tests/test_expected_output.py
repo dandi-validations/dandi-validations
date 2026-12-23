@@ -31,6 +31,7 @@ import shutil
 import subprocess
 import sys
 
+import generic_stamped_capsule
 import pytest
 
 from dandi_validations import Capsule, load_pipeline, read_dataset_description, run_job
@@ -388,11 +389,21 @@ def test_a_capsule_holds_only_the_code_of_its_own_operation() -> None:
     parameters = "pipeline-dandi+validate_desc-default_parameters.json"
     plain, with_steps = EXAMPLES
 
-    # What validates a Dandiset is in the image. A capsule holds what says how it was called.
-    assert _capsule_code(plain) == ["capsule.toml", "envs", parameters]
+    # What validates a Dandiset is in the image, and in this package. A capsule holds its run,
+    # the two commands of run.sh, and what they read.
+    assert _capsule_code(plain) == ["capsule.toml", "envs", parameters, "run.sh"]
     assert not plain.code_directory.exists()
     # A Dandiset's own steps are on its main, and each capsule holds what they run.
-    assert _capsule_code(with_steps) == ["capsule.toml", "count_issues_by_file.py", "envs", parameters]
+    assert _capsule_code(with_steps) == ["capsule.toml", "count_issues_by_file.py", "envs", parameters, "run.sh"]
+    # The Dandiset is all that differs between the runs of two capsules.
+    (plain_branch,) = (branch for branch in plain.expected_repository.iterdir() if branch.name != "main")
+    (steps_branch,) = (branch for branch in with_steps.expected_repository.iterdir() if branch.name != "main")
+    plain_run = (plain_branch / "code" / "run.sh").read_text()
+    assert plain_run.splitlines()[-2:] == [
+        "dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006",
+        "dandi-validations validate --dandiset-folder sourcedata/000006",
+    ]
+    assert (steps_branch / "code" / "run.sh").read_text() == plain_run.replace("000006", "000027")
     assert sorted(path.name for path in (with_steps.expected_repository / "main" / "code").iterdir()) == [
         "count_issues_by_file.py",
         "steps.toml",
@@ -495,3 +506,45 @@ def test_validated_capsule_matches_expected_repository(
     with caplog.at_level(logging.INFO):
         assert validate() == 0
     assert "already validated these inputs" in caplog.text
+
+
+@pytest.mark.ai_generated
+@pytest.mark.container
+def test_a_capsule_is_run_again_from_a_clone_by_its_script(world: World, tmp_path: pathlib.Path) -> None:
+    require_image()
+    exit_code = run_job(
+        path=world.runner,
+        dandiset_id=world.dandiset_id,
+        push_to="origin",
+        time_limit_minutes=60,
+        manifest_directory=world.manifest_directory,
+        now=NOW,
+    )
+    assert exit_code == 0
+    tag = load_pipeline().capsule_tag
+
+    # A clone of the capsule's branch holds neither the image nor any content of the Dandiset.
+    clone = tmp_path / "clone"
+    git("clone", "--quiet", "--branch", tag, str(world.repository), str(clone), cwd=tmp_path)
+    results = clone / "derivatives" / "validation.jsonl"
+    # Results name the files they are about by where the capsule is, which shows as <capsule>.
+    recorded = _sort_results(normalize(text=results.read_text(), names={}))
+    head = git("rev-parse", "HEAD", cwd=clone).strip()
+
+    # Its whole run is its script: the Dandiset's folder is minted already, and is validated again.
+    again = subprocess.run(
+        ["bash", "code/run.sh"],
+        cwd=clone,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=generic_stamped_capsule.tool_environment(),
+    )
+
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert "Nothing to do" in again.stderr
+    subjects = git("log", "--format=%s", f"{head}..HEAD", cwd=clone).splitlines()
+    assert [subject.startswith("[DATALAD RUNCMD] dandi+validate: ") for subject in subjects] == [True, True]
+    # The same results, wherever the capsule is.
+    assert _sort_results(normalize(text=results.read_text(), names={})) == recorded
+    assert json.loads((clone / "logs" / "run.json").read_text())["exit_code"] == 0

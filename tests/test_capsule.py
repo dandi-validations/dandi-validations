@@ -130,6 +130,7 @@ def test_capsule_keeps_what_the_dataset_to_validate_is_minted_from(
     assert sorted(path.name for path in capsule.code_directory.iterdir() if not path.name.startswith("submitted_")) == [
         "capsule.toml",
         "pipeline-dandi+validate_desc-default_parameters.json",
+        "run.sh",
     ]
     # A manifest that was not downloaded from S3 has no URL, so none is recorded.
     assert read_provenance(capsule.path)["sourcedata"] == {
@@ -177,7 +178,7 @@ def test_the_specification_mints_the_dandiset_and_validates_it_streaming(
     ]
     params_file = "pipeline-dandi+validate_desc-default_parameters.json"
     assert specification["run"] == {
-        "code": [params_file],
+        "code": ["run.sh", params_file],
         # The image's command streams the assets itself, so only the dandiset.yaml is downloaded.
         "stream": "adapter",
         "fetch": ["sourcedata/000123/dandiset.yaml"],
@@ -210,9 +211,18 @@ def test_the_specification_mints_the_dandiset_and_validates_it_streaming(
     spec_file = write_specification(specification=specification, plan=plan, directory=tmp_path / "operation")
     assert tomllib.loads(spec_file.read_text()) == specification
     spec = generic_stamped_capsule.load_spec(spec_file)
-    assert spec.inputs == [f"code/{params_file}", "sourcedata/000123"]
+    assert spec.inputs == ["code/run.sh", f"code/{params_file}", "sourcedata/000123"]
     assert [step.name for step in spec.operation.steps] == ["validate"]
-    assert sorted(path.name for path in spec_file.parent.iterdir()) == ["capsule.toml", params_file]
+    assert sorted(path.name for path in spec_file.parent.iterdir()) == ["capsule.toml", params_file, "run.sh"]
+    # The capsule's run is two commands of this package, which is all that a job runs in it.
+    run_script = spec_file.parent / "run.sh"
+    assert [line for line in run_script.read_text().splitlines() if line and not line.startswith("#")] == [
+        "set -euo pipefail",
+        "dandi-validations setup --dandiset-id 000123 --dandiset-folder sourcedata/000123",
+        "dandi-validations validate --dandiset-folder sourcedata/000123",
+    ]
+    assert os.access(run_script, os.X_OK)
+    subprocess.run(["bash", "-n", str(run_script)], check=True)
     provenance = spec.dataset_description["DandiValidations"]
     assert provenance["image_version"] == parse_image_command_version(pipeline.version_code)
     assert "steps" not in provenance
@@ -284,6 +294,7 @@ def test_reruns_keep_the_image_registered_in_code(
         "capsule.toml",
         "envs",
         "pipeline-dandi+validate_desc-default_parameters.json",
+        "run.sh",
         "submitted_date-2026+11+06_time-20+31+05",
     ]
 

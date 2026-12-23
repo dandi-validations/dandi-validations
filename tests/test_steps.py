@@ -120,16 +120,17 @@ def test_a_capsule_runs_its_dandisets_steps_after_the_validation(
     spec_file = write_specification(specification=specification, plan=plan, directory=tmp_path / "operation")
 
     assert tomllib.loads(spec_file.read_text()) == specification
-    assert specification["run"]["code"] == [PARAMETERS, "count_issues_by_file.py"]
+    assert specification["run"]["code"] == ["run.sh", PARAMETERS, "count_issues_by_file.py"]
     assert [step["name"] for step in specification["steps"]] == ["validate", "issues-by-file"]
     assert sorted(path.name for path in spec_file.parent.iterdir()) == [
         "capsule.toml",
         "count_issues_by_file.py",
         PARAMETERS,
+        "run.sh",
     ]
     # Every step records the code as its input, and the Dandiset's own reads the results too.
     spec = generic_stamped_capsule.load_spec(spec_file)
-    assert spec.inputs == [f"code/{PARAMETERS}", "code/count_issues_by_file.py", "sourcedata/000123"]
+    assert spec.inputs == ["code/run.sh", f"code/{PARAMETERS}", "code/count_issues_by_file.py", "sourcedata/000123"]
     assert spec.operation.steps[1].inputs == ("derivatives/validation.jsonl",)
     assert spec.dataset_description["DandiValidations"]["steps"] == plan.steps.digest
 

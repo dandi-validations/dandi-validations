@@ -52,6 +52,7 @@ def _check_run_records(*, world: World, tag: str, dandiset_id: str) -> None:
         "capsule.toml",
         "envs",
         "pipeline-dandi+validate_desc-default_parameters.json",
+        "run.sh",
     ]
 
 

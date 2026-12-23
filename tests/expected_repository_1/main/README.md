@@ -26,8 +26,8 @@ https://github.com/dandi-validations/000006/   (main)
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-            ├── code/  ← capsule.toml, the specification of the run, and its parameters;
-            │   │        the validation itself is the image's dandi-validation command
+            ├── code/  ← run.sh, the two commands that are the capsule's run, with
+            │   │        capsule.toml, the specification they read, and its parameters
             │   └── envs/dandi-validation/image  ← the image the code relies on
             ├── logs/  ← all runtime records for success or failure: duct's usage and
             │            output, the image's versions, the GitHub Actions run
@@ -58,6 +58,8 @@ datalad get -n derivatives/capsules/pipeline-dandi+validate_tag-{tag}
 cd derivatives/capsules/pipeline-dandi+validate_tag-{tag}
 datalad rerun "$(git log --format=%H --grep='DATALAD RUNCMD' -1)"
 ```
+
+A capsule that holds a `code/run.sh` says its whole run there, in two lines, and `bash code/run.sh` runs it again, with the dandi-validations of the capsule's tag installed.
 
 ---
 

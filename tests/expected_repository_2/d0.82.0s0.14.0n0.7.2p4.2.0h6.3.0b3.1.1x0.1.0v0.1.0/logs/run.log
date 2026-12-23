@@ -1,17 +1,17 @@
 === validate ===
-2026-12-23T20:03:43+0000 [INFO    ] con-duct: python-dotenv not installed, skipping .env file loading
-2026-12-23T20:03:43+0000 [INFO    ] con-duct: duct 0.23.0 is executing 'datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): validate --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --output logs/container_versions.json --output derivatives/validation.jsonl --output derivatives/validation_summary.txt dandi-validation run 000027 --parameters code/pipeline-dandi+validate_desc-default_parameters.json --tag d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0'...
-2026-12-23T20:03:43+0000 [INFO    ] con-duct: Log files will be written to logs/validate/duct_
+2026-12-23T21:25:29+0000 [INFO    ] con-duct: python-dotenv not installed, skipping .env file loading
+2026-12-23T21:25:29+0000 [INFO    ] con-duct: duct 0.23.0 is executing 'datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): validate --input code/run.sh --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --output logs/container_versions.json --output derivatives/validation.jsonl --output derivatives/validation_summary.txt dandi-validation run 000027 --parameters code/pipeline-dandi+validate_desc-default_parameters.json --tag d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0'...
+2026-12-23T21:25:29+0000 [INFO    ] con-duct: Log files will be written to logs/validate/duct_
 [INFO] Making sure inputs are available (this may take some time) 
 get(ok): sourcedata/000027/dandiset.yaml (file)
 [INFO] == Command start (output follows) ===== 
 dandi-validation image d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0
-2026-12-23 20:03:49,407 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-23 20:03:49,824 [    INFO] Validating 1 file
-2026-12-23 20:03:52,870 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-23 20:03:54,776 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
-2026-12-23 20:03:55,221 [    INFO] [1/1] sub-RAT123/sub-RAT123.nwb: 3 issues
-2026-12-23 20:03:55,609 [    INFO] Validation output written to derivatives/validation.jsonl
+2026-12-23 21:25:36,838 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-23 21:25:37,335 [    INFO] Validating 1 file
+2026-12-23 21:25:41,090 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-23 21:25:43,202 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
+2026-12-23 21:25:43,684 [    INFO] [1/1] sub-RAT123/sub-RAT123.nwb: 3 issues
+2026-12-23 21:25:44,157 [    INFO] Validation output written to derivatives/validation.jsonl
 
 --- Validation Summary ---
 Total issues: 4
@@ -24,7 +24,7 @@ By validator:
 By standard:
   N/A: 3
   DANDI-LAYOUT: 1
-2026-12-23 20:03:55,609 [    INFO] Logs saved in /root/.local/state/dandi-cli/log/2026.12.23-20.03.46Z-8869.log
+2026-12-23 21:25:44,157 [    INFO] Logs saved in /root/.local/state/dandi-cli/log/2026.12.23-21.25.33Z-1224.log
 dandi validate exited with 1
 [INFO] == Command exit (modification check follows) ===== 
 run(ok): <tmp>/runner/derivatives/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0v0.1.0 (dataset) [generic-stamped-capsule stream --image c...]
@@ -37,24 +37,24 @@ action summary:
   get (notneeded: 1, ok: 1)
   run (ok: 1)
   save (ok: 1)
-2026-12-23T20:03:57+0000 [INFO    ] con-duct: Summary:
+2026-12-23T21:25:46+0000 [INFO    ] con-duct: Summary:
 Exit Code: 0
-Command: datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): validate --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --output logs/container_versions.json --output derivatives/validation.jsonl --output derivatives/validation_summary.txt dandi-validation run 000027 --parameters code/pipeline-dandi+validate_desc-default_parameters.json --tag d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0
+Command: datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): validate --input code/run.sh --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --output logs/container_versions.json --output derivatives/validation.jsonl --output derivatives/validation_summary.txt dandi-validation run 000027 --parameters code/pipeline-dandi+validate_desc-default_parameters.json --tag d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0
 Log files location: logs/validate/duct_
-Wall Clock Time: 13.666 sec
-Memory Peak Usage (RSS): 518.0 MB
-Memory Average Usage (RSS): 310.8 MB
+Wall Clock Time: 16.941 sec
+Memory Peak Usage (RSS): 512.3 MB
+Memory Average Usage (RSS): 301.1 MB
 Virtual Memory Peak Usage (VSZ): 1.1 TB
-Virtual Memory Average Usage (VSZ): 81.3 GB
-Memory Peak Percentage: 2.70%
-Memory Average Percentage: 1.50%
-CPU Peak Usage: 205.10%
-Average CPU Usage: 124.61%
+Virtual Memory Average Usage (VSZ): 67.2 GB
+Memory Peak Percentage: 2.60%
+Memory Average Percentage: 1.44%
+CPU Peak Usage: 195.40%
+Average CPU Usage: 121.04%
 
 === issues-by-file ===
-2026-12-23T20:03:57+0000 [INFO    ] con-duct: python-dotenv not installed, skipping .env file loading
-2026-12-23T20:03:57+0000 [INFO    ] con-duct: duct 0.23.0 is executing 'datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): issues-by-file --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --input derivatives/validation.jsonl --output derivatives/issues_by_file.tsv python code/count_issues_by_file.py derivatives/validation.jsonl sourcedata/000027 derivatives/issues_by_file.tsv'...
-2026-12-23T20:03:57+0000 [INFO    ] con-duct: Log files will be written to logs/issues-by-file/duct_
+2026-12-23T21:25:46+0000 [INFO    ] con-duct: python-dotenv not installed, skipping .env file loading
+2026-12-23T21:25:46+0000 [INFO    ] con-duct: duct 0.23.0 is executing 'datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): issues-by-file --input code/run.sh --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --input derivatives/validation.jsonl --output derivatives/issues_by_file.tsv python code/count_issues_by_file.py derivatives/validation.jsonl sourcedata/000027 derivatives/issues_by_file.tsv'...
+2026-12-23T21:25:46+0000 [INFO    ] con-duct: Log files will be written to logs/issues-by-file/duct_
 [INFO] Making sure inputs are available (this may take some time) 
 [INFO] == Command start (output follows) ===== 
 [INFO] == Command exit (modification check follows) ===== 
@@ -66,24 +66,24 @@ action summary:
   get (notneeded: 2)
   run (ok: 1)
   save (ok: 1)
-2026-12-23T20:03:58+0000 [INFO    ] con-duct: Summary:
+2026-12-23T21:25:48+0000 [INFO    ] con-duct: Summary:
 Exit Code: 0
-Command: datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): issues-by-file --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --input derivatives/validation.jsonl --output derivatives/issues_by_file.tsv python code/count_issues_by_file.py derivatives/validation.jsonl sourcedata/000027 derivatives/issues_by_file.tsv
+Command: datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): issues-by-file --input code/run.sh --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --input derivatives/validation.jsonl --output derivatives/issues_by_file.tsv python code/count_issues_by_file.py derivatives/validation.jsonl sourcedata/000027 derivatives/issues_by_file.tsv
 Log files location: logs/issues-by-file/duct_
-Wall Clock Time: 1.312 sec
-Memory Peak Usage (RSS): 87.5 MB
-Memory Average Usage (RSS): 48.7 MB
-Virtual Memory Peak Usage (VSZ): 1.1 TB
-Virtual Memory Average Usage (VSZ): 550.2 GB
-Memory Peak Percentage: 0.40%
-Memory Average Percentage: 0.20%
-CPU Peak Usage: 71.90%
-Average CPU Usage: 35.95%
+Wall Clock Time: 1.659 sec
+Memory Peak Usage (RSS): 111.4 MB
+Memory Average Usage (RSS): 60.6 MB
+Virtual Memory Peak Usage (VSZ): 2.2 GB
+Virtual Memory Average Usage (VSZ): 1.1 GB
+Memory Peak Percentage: 0.50%
+Memory Average Percentage: 0.25%
+CPU Peak Usage: 169.70%
+Average CPU Usage: 84.85%
 
 === gzip ===
 [INFO] Making sure inputs are available (this may take some time) 
 [INFO] == Command start (output follows) ===== 
-derivatives/validation.jsonl.gz: 4877 bytes, 1083 gzipped
+derivatives/validation.jsonl.gz: 4888 bytes, 1084 gzipped
 [INFO] == Command exit (modification check follows) ===== 
 run(ok): <tmp>/runner/derivatives/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0v0.1.0 (dataset) [generic-stamped-capsule gzip --limit 104...]
 add(ok): derivatives/validation.jsonl.gz (file)

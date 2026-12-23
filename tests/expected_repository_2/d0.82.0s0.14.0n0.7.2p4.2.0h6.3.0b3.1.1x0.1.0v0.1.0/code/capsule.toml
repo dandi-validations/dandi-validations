@@ -19,7 +19,7 @@ image = "<image cache>/dandi-validation_d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0
 options = ["--cleanenv"]
 
 [run]
-code = ["pipeline-dandi+validate_desc-default_parameters.json", "count_issues_by_file.py"]
+code = ["run.sh", "pipeline-dandi+validate_desc-default_parameters.json", "count_issues_by_file.py"]
 stream = "adapter"
 fetch = ["sourcedata/000027/dandiset.yaml"]
 timeout = 60

@@ -1,5 +1,5 @@
 {
-  "command": "datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): issues-by-file --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --input derivatives/validation.jsonl --output derivatives/issues_by_file.tsv python code/count_issues_by_file.py derivatives/validation.jsonl sourcedata/000027 derivatives/issues_by_file.tsv",
+  "command": "datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): issues-by-file --input code/run.sh --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --input derivatives/validation.jsonl --output derivatives/issues_by_file.tsv python code/count_issues_by_file.py derivatives/validation.jsonl sourcedata/000027 derivatives/issues_by_file.tsv",
   "system": {
     "cpu_total": "<varies>",
     "memory_total": "<varies>",
@@ -27,7 +27,7 @@
   "schema_version": "0.2.3",
   "execution_summary": {
     "exit_code": 0,
-    "command": "datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): issues-by-file --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --input derivatives/validation.jsonl --output derivatives/issues_by_file.tsv python code/count_issues_by_file.py derivatives/validation.jsonl sourcedata/000027 derivatives/issues_by_file.tsv",
+    "command": "datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000027 (draft): issues-by-file --input code/run.sh --input code/pipeline-dandi+validate_desc-default_parameters.json --input code/count_issues_by_file.py --input sourcedata/000027 --input derivatives/validation.jsonl --output derivatives/issues_by_file.tsv python code/count_issues_by_file.py derivatives/validation.jsonl sourcedata/000027 derivatives/issues_by_file.tsv",
     "logs_prefix": "logs/issues-by-file/duct_",
     "wall_clock_time": "<varies>",
     "peak_rss": "<varies>",

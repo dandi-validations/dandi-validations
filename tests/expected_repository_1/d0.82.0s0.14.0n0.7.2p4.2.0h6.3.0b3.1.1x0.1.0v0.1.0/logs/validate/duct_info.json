@@ -1,5 +1,5 @@
 {
-  "command": "datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000006 (draft) --input code/pipeline-dandi+validate_desc-default_parameters.json --input sourcedata/000006 --output logs/container_versions.json --output derivatives/validation.jsonl --output derivatives/validation_summary.txt dandi-validation run 000006 --parameters code/pipeline-dandi+validate_desc-default_parameters.json --tag d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0",
+  "command": "datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000006 (draft) --input code/run.sh --input code/pipeline-dandi+validate_desc-default_parameters.json --input sourcedata/000006 --output logs/container_versions.json --output derivatives/validation.jsonl --output derivatives/validation_summary.txt dandi-validation run 000006 --parameters code/pipeline-dandi+validate_desc-default_parameters.json --tag d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0",
   "system": {
     "cpu_total": "<varies>",
     "memory_total": "<varies>",
@@ -27,7 +27,7 @@
   "schema_version": "0.2.3",
   "execution_summary": {
     "exit_code": 0,
-    "command": "datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000006 (draft) --input code/pipeline-dandi+validate_desc-default_parameters.json --input sourcedata/000006 --output logs/container_versions.json --output derivatives/validation.jsonl --output derivatives/validation_summary.txt dandi-validation run 000006 --parameters code/pipeline-dandi+validate_desc-default_parameters.json --tag d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0",
+    "command": "datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs --message dandi+validate: dandi validate (streaming) of Dandiset 000006 (draft) --input code/run.sh --input code/pipeline-dandi+validate_desc-default_parameters.json --input sourcedata/000006 --output logs/container_versions.json --output derivatives/validation.jsonl --output derivatives/validation_summary.txt dandi-validation run 000006 --parameters code/pipeline-dandi+validate_desc-default_parameters.json --tag d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0",
     "logs_prefix": "logs/validate/duct_",
     "wall_clock_time": "<varies>",
     "peak_rss": "<varies>",

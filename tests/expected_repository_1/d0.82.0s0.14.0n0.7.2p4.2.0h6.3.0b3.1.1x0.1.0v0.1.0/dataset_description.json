@@ -144,9 +144,11 @@
         }
       ],
       "code": [
+        "code/run.sh",
         "code/pipeline-dandi+validate_desc-default_parameters.json"
       ],
       "inputs": [
+        "code/run.sh",
         "code/pipeline-dandi+validate_desc-default_parameters.json",
         "sourcedata/000006"
       ],

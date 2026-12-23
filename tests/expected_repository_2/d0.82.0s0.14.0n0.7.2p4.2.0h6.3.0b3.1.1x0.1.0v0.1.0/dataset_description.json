@@ -165,10 +165,12 @@
         }
       ],
       "code": [
+        "code/run.sh",
         "code/pipeline-dandi+validate_desc-default_parameters.json",
         "code/count_issues_by_file.py"
       ],
       "inputs": [
+        "code/run.sh",
         "code/pipeline-dandi+validate_desc-default_parameters.json",
         "code/count_issues_by_file.py",
         "sourcedata/000027"
