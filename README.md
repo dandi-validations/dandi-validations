@@ -17,7 +17,7 @@ Every Dandiset gets its own repository, `https://github.com/dandi-validations/{d
 Nothing is downloaded: the content-dependent validators (pynwb, nwbinspector) read only what they need, straight from S3.
 Each run is recorded in a **capsule** per image and version of this code, laid out after [DANDI Compute's job capsules](https://github.com/dandi-compute/001697): a DataLad dataset on its own branch of the Dandiset's repository, which `main` holds as a submodule.
 Each capsule is formed, minted, run and recorded by [generic-stamped-capsule](https://github.com/CodyCBakerPhD/generic-stamped-capsule), from a specification this code writes for each run.
-What this repository keeps of its own is the operation, `validate.sh`, and how a Dandiset's repository holds its capsules.
+What this repository keeps of its own is the operation, configured as three steps with two small scripts, and how a Dandiset's repository holds its capsules.
 
 The validation runs in a `dandi-validation` image that this repository mints on GHCR, tagged by its **validator version code** following the convention of [dandi/dandi-archive#2987](https://github.com/dandi/dandi-archive/pull/2987), e.g.
 `ghcr.io/dandi-validations/dandi-validation:d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2`.
@@ -38,12 +38,12 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-            ├── code/  ← capsule.toml, the specification of its latest run,
-            │   │        validate.sh, the operation, and
-            │   │        pipeline-dandi+validate_desc-default_parameters.json, its parameters,
+            ├── code/  ← capsule.toml, the specification of its latest run and its steps,
+            │   │        check_image.py and summarize.py, the scripts of two of them,
+            │   │        pipeline-dandi+validate_desc-default_parameters.json, the parameters,
             │   │        submitted_date-... (claim marker)
             │   └── envs/dandi-validation/image  ← the image the code relies on
-            ├── logs/  ← duct_info.json, duct_usage.jsonl, duct_stdout, duct_stderr,
+            ├── logs/  ← {step}/ with duct's records of each step (image, validate, summarize),
             │            container_versions.json, run.json, run.log, source-{dandiset_id}.log
             ├── derivatives/  ← validation.jsonl, as `dandi validate` writes it (plain text),
             │                   validation.jsonl.gz, the same gzipped (alone when the plain file would exceed 100 MiB),
@@ -130,28 +130,33 @@ datalad rerun --assume-ready inputs "$(git log --format=%H --grep='DATALAD RUNCM
 On the runner of `https://github.com/dandi-validations/{dandiset_id}` (its **Validate** workflow), `dandi-validations run`, from a checkout of `main`, decides what to validate and where the capsule lives, and hands the rest to [generic-stamped-capsule](https://github.com/CodyCBakerPhD/generic-stamped-capsule):
 
 1. **Plans the run.** It reads the Dandiset's manifest from the archive's S3 bucket (`dandisets/{id}/draft/assets.jsonld`), noting its S3 version, and notes the S3 version of the `dandiset.yaml` beside it. It checks the capsule's branch (the pinned image's tag and this code's version) out at the capsule's path as a worktree, or starts it. It stops there if the capsule's latest run already succeeded on the same inputs: the Dandiset version, the image's version code, the parameters and a digest of each asset's path, size and SHA-256.
-2. **Writes the specification** of the run, `capsule.toml`: the Dandiset as its source, minted from the manifest with its `dandiset.yaml` beside its assets; the image, as the SIF published as a release of this repository; and the operation, `validate.sh` with its parameters. It also resolves the image's digest on GHCR, for the provenance it adds to the capsule's `dataset_description.json`.
+2. **Writes the specification** of the run, `capsule.toml`: the Dandiset as its source, minted from the manifest with its `dandiset.yaml` beside its assets; the image, as the SIF published as a release of this repository; and the operation, as three steps, with the parameters. It also resolves the image's digest on GHCR, for the provenance it adds to the capsule's `dataset_description.json`.
    A new image is pinned before it is published, so a job then waits up to 15 minutes for its SIF. If it does not appear, the job fails without claiming the capsule, which can still be dispatched as *new*.
 3. **Claims it.** generic-stamped-capsule writes the capsule's `code/`, `sourcedata/` and `dataset_description.json`, commits them to the branch, and pushes the branch. The job then pins `main`'s submodule to it and pushes `main`. A run that never reports back therefore reads as *stalled*.
    The `git-annex` branch, which records where the manifest downloads from, is pushed too.
 4. **Mints the Dandiset's dataset** in `sourcedata/{dandiset_id}/`, with `datalad addurls --key 'et:SHA256-s{size}--{sha256}'`, as a run of its own: every asset gets its git-annex key and S3 URL, and nothing is fetched. A run that cannot mint every asset is recorded as *failed*, with the reason in `logs/error.txt`.
-5. **Validates it** in the `dandi-validation` image, registered with `datalad containers-add`, with `datalad containers-run`, wrapped in [duct](https://github.com/con/duct):
+5. **Validates it** in the `dandi-validation` image, registered with `datalad containers-add`, in three steps, each a `datalad containers-run` of its own, wrapped in [duct](https://github.com/con/duct), with its records in `logs/{step}/`:
 
    ```bash
-   duct --output-prefix logs/duct_ --fail-time 0 \
+   duct --output-prefix logs/validate/duct_ --fail-time 0 \
        datalad containers-run --container-name dandi-validation --explicit --assume-ready inputs \
-           --input code/validate.sh --input code/... --input sourcedata/{dandiset_id} \
-           --output derivatives \
-           "bash code/validate.sh sourcedata/{dandiset_id} code/... {version code}"
+           --input code/... --input sourcedata/{dandiset_id} \
+           --output derivatives/validation.jsonl \
+           "dandi validate --missing-file-content=stream --jobs 8 ... --output derivatives/validation.jsonl sourcedata/{dandiset_id}"
    ```
 
+   - **image** runs `code/check_image.py`, which records the image's software in `logs/container_versions.json`, and refuses to go on unless the image's installed validators make up the expected version code.
+   - **validate** runs `dandi validate --missing-file-content=stream`, following the recipe at the top of [dandi/dandi-cli#1956](https://github.com/dandi/dandi-cli/pull/1956), which reads only what the validators need of each asset, straight from S3, and writes its results to `derivatives/validation.jsonl`. It needs no script: its command is in `capsule.toml`.
+   - **summarize** runs `code/summarize.py`, which writes the summary that `dandi validate --summary` prints of the results to `derivatives/validation_summary.txt`.
+
+   generic-stamped-capsule then gzips the results, as a run of its own, and keeps them gzipped only when they would exceed GitHub's 100 MiB limit for a file.
    `--assume-ready inputs` keeps DataLad from downloading the Dandiset. Only `dandiset.yaml` is fetched, as the image's registration names it.
-   Inside the image, `validate.sh` follows the recipe at the top of [dandi/dandi-cli#1956](https://github.com/dandi/dandi-cli/pull/1956). It records the image's software in `logs/container_versions.json`, and refuses to go on unless the image's installed validators make up the expected version code. It then runs `dandi validate --missing-file-content=stream -J 8 --format json_lines`, which reads only what the validators need of each asset, straight from S3, and writes its results and a summary of them to `derivatives/`.
-   The Validate workflow caps the run's memory, without swap, at the runner's less 2 GiB (`--reserve 2`). A run that needs more is stopped by the kernel and recorded as *failed*, with its logs, rather than taking the runner down with it, which left it *stalled*. `logs/run.json` records the cap, the most memory charged to the run at once (page cache included), and how many of its processes the kernel stopped.
+   The Validate workflow caps each step's memory, without swap, at the runner's less 2 GiB (`--reserve 2`). A step that needs more is stopped by the kernel and the run recorded as *failed*, with its logs, rather than taking the runner down with it, which left it *stalled*. `logs/run.json` records the cap, the most memory charged to a step at once (page cache included), and how many processes the kernel stopped.
 6. **Records it.** duct's records, the image's versions, the host's tools, the GitHub Actions run and everything the run printed go to `logs/`. generic-stamped-capsule commits them to the branch and pushes it. The job records the URL of the image's release for its git-annex key, pins `main`'s submodule again, and, if the run succeeded, the capsule's submodule in `main`'s `derivatives/latest/` too, unless that holds a newer capsule. Both are pushed.
    The `git-annex` branch, which now also records the URLs of the files minted and of the image's release, is pushed too.
 
 `dandi validate` exits 1 whenever it reports an error, which is still a completed validation: it writes `--output` only once every file has been validated, so that file is what marks success.
+`capsule.toml` says so (`exit_codes = [0, 1]`, `creates = ["derivatives/validation.jsonl"]`), and the step's run record keeps the exit code, which `datalad rerun` then expects.
 A run that fails, runs out of memory or hits the time limit keeps its logs and leaves no `derivatives/`, which marks the capsule *failed*.
 
 ## The image

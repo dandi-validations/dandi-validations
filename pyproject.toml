@@ -15,7 +15,7 @@ dependencies = [
     # Forms, mints, runs and records each job capsule, with DataLad, datalad-container, git-annex
     # and duct on the host. The validation itself runs inside the dandi-validation container (see
     # containers/dandi-validation), not with these. Pinned to a commit until it is released.
-    "generic-stamped-capsule @ git+https://github.com/CodyCBakerPhD/generic-stamped-capsule@3028d6517e4a9b97642f4bdfca835662a698a850",
+    "generic-stamped-capsule @ git+https://github.com/CodyCBakerPhD/generic-stamped-capsule@5f6568e98c3445bfecaa0319d3c9b7b1a84a1940",
     "git-annex",
     "jinja2 >= 3.1",
     "requests >= 2.28",
@@ -121,6 +121,9 @@ ignore-one-line-docstrings = true
 # The linter of `run:` steps and the script that hides home page sections are scripts too
 "scripts/lint_run_steps.py" = ["T201", "INP001"]
 "scripts/hide_home_page_sections/run.py" = ["T201", "INP001"]
+# The scripts of a capsule's steps run in the image, not as modules of this package. summarize.py
+# reads dandi's results and summary with what dandi keeps private, pinned by the image.
+"src/dandi_validations/capsule_code/*.py" = ["T201", "INP001", "PLC2701"]
 # Tests rely on `assert` (S101), commonly access private members (SLF001),
 # and omit per-module, per-function and per-package docstrings (D100, D103, D104)
 "tests/**/*.py" = [
