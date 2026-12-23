@@ -38,7 +38,14 @@ from ._repositories import (
     list_dandisets,
 )
 from ._run import run_job
-from ._version_code import VersionCodeError, build_version_code, versions_from_pixi_lock
+from ._steps import DandisetStepsError
+from ._version_code import (
+    IMAGE_COMMAND,
+    VersionCodeError,
+    build_version_code,
+    read_image_command_version,
+    versions_from_pixi_lock,
+)
 
 __all__ = [
     "main",
@@ -225,11 +232,21 @@ def _build_parser() -> argparse.ArgumentParser:
 
     code_parser = commands.add_parser(
         "version-code",
-        help="Print the validator version code (dandi/dandi-archive#2987) of a lock or an image.",
+        help=(
+            "Print the version code of an image: its validators (dandi/dandi-archive#2987) "
+            "and its own dandi-validation command."
+        ),
     )
     code_parser.set_defaults(handler=_version_code)
     code_source = code_parser.add_mutually_exclusive_group(required=True)
-    code_source.add_argument("--lock", type=pathlib.Path, help="A pixi.lock to read the versions from.")
+    code_source.add_argument(
+        "--lock",
+        type=pathlib.Path,
+        help=(
+            "The pixi.lock of an image's recipe, to read the validators' versions from. "
+            "The dandi-validation command beside it gives its own."
+        ),
+    )
     code_source.add_argument(
         "--versions",
         type=pathlib.Path,
@@ -345,9 +362,16 @@ def _list_dandisets(arguments: argparse.Namespace, /) -> int:
 def _version_code(arguments: argparse.Namespace, /) -> int:
     if arguments.lock is not None:
         versions = versions_from_pixi_lock(arguments.lock.read_text())
+        command = arguments.lock.parent / IMAGE_COMMAND
+        if not command.is_file():
+            message = f"There is no {IMAGE_COMMAND} command beside {arguments.lock}."
+            raise VersionCodeError(message)
+        versions[IMAGE_COMMAND] = read_image_command_version(command.read_text())
     else:
         text = sys.stdin.read() if str(arguments.versions) == "-" else arguments.versions.read_text()
-        versions = json.loads(text)["validator_versions"]
+        report = json.loads(text)
+        # An image published before it held the command reports no version of it.
+        versions = {**report["validator_versions"], IMAGE_COMMAND: report.get("image_version")}
     print(build_version_code(versions))
     return 0
 
@@ -438,10 +462,13 @@ def main(argv: list[str] | None = None, /) -> int:
         exit_code: int = arguments.handler(arguments)
     except (
         DandisetListingError,
+        DandisetStepsError,
         ImageNotPublishedError,
         InvalidDandisetError,
         ManifestNotFoundError,
         generic_stamped_capsule.MemoryCapError,
+        # Steps of a Dandiset's own that are not steps a capsule can run.
+        generic_stamped_capsule.SpecError,
         VersionCodeError,
     ) as error:
         # What a caller got wrong, or what the archive does not have or cannot say, is said in one line.

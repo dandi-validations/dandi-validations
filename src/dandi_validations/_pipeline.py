@@ -11,7 +11,6 @@ from ._globals import CODEBASE_URL
 from ._version_code import build_capsule_tag
 
 __all__ = [
-    "CAPSULE_CODE_DIRECTORY",
     "REPOSITORY_TEMPLATE_DIRECTORY",
     "ParameterSet",
     "Pipeline",
@@ -22,7 +21,6 @@ __all__ = [
 _PACKAGE_DIRECTORY = pathlib.Path(__file__).parent
 _PIPELINE_FILE_PATH = _PACKAGE_DIRECTORY / "pipeline.json"
 _PARAMS_DIRECTORY = _PACKAGE_DIRECTORY / "params"
-CAPSULE_CODE_DIRECTORY = _PACKAGE_DIRECTORY / "capsule_code"
 REPOSITORY_TEMPLATE_DIRECTORY = _PACKAGE_DIRECTORY / "repository_template"
 _CODEBASE_VERSION_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_CODEBASE_VERSION"
 _VERSION_CODE_OVERRIDE_VARIABLE = "DANDI_VALIDATIONS_VERSION_CODE"

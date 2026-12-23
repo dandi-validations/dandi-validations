@@ -69,12 +69,16 @@ target-version = ["py314"]
 line-length = 120
 extend-exclude = [
   "tests/example_dandiset",
-  "tests/expected_output",
+  "tests/expected_repository_1",
+  "tests/expected_repository_2",
 ]
+# The image's scripts have no suffix.
+extend-include = ["containers/dandi-validation/dandi-validation", "containers/dandi-validation/dandi-validation-versions"]
 
 # Code that runs inside the dandi-validation image must run on the image's Python, which
 # containers/dandi-validation/pixi.toml pins.
 [tool.ruff.per-file-target-version]
+"containers/dandi-validation/dandi-validation" = "py313"
 "containers/dandi-validation/dandi-validation-versions" = "py313"
 
 [tool.ruff.lint]
@@ -121,9 +125,9 @@ ignore-one-line-docstrings = true
 # The linter of `run:` steps and the script that hides home page sections are scripts too
 "scripts/lint_run_steps.py" = ["T201", "INP001"]
 "scripts/hide_home_page_sections/run.py" = ["T201", "INP001"]
-# The scripts of a capsule's steps run in the image, not as modules of this package. summarize.py
-# reads dandi's results and summary with what dandi keeps private, pinned by the image.
-"src/dandi_validations/capsule_code/*.py" = ["T201", "INP001", "PLC2701"]
+# The image's own command reads dandi's results and summary with what dandi keeps private, which
+# the image pins, and imports dandi only once it needs it, so that `--version` needs none of it.
+"containers/dandi-validation/dandi-validation" = ["T201", "PLC2701", "PLC0415"]
 # Tests rely on `assert` (S101), commonly access private members (SLF001),
 # and omit per-module, per-function and per-package docstrings (D100, D103, D104)
 "tests/**/*.py" = [
@@ -158,4 +162,4 @@ python_version = "3.14"
 files = ["src/dandi_validations"]
 
 [tool.codespell]
-skip = "*.jsonld,*.tsv,*.lock,./tests/expected_output,./tests/example_dandiset"
+skip = "*.jsonld,*.tsv,*.lock,./tests/expected_repository_1,./tests/expected_repository_2,./tests/example_dandiset"

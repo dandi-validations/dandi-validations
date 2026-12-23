@@ -19,14 +19,15 @@ That is the image's tag (its validator version code), followed by `v` and the ve
 ```
 https://github.com/{{ organization }}/{{ dandiset_id }}/   (main)
 ├── dataset_description.json  ← the derivative dataset that collects the capsules
+├── code/  ← only if this Dandiset adds steps of its own to its capsules: steps.toml, and what they run
 └── derivatives/
     ├── latest/
     │   └── {{ capsule_pattern }}/  ← submodule: the newest successful capsule
     └── capsules/
         └── {{ capsule_pattern }}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-            ├── code/  ← the exact code: capsule.toml, the specification of the run and its
-            │   │        steps, the scripts they run, and the parameters
+            ├── code/  ← capsule.toml, the specification of the run, and its parameters;
+            │   │        the validation itself is the image's dandi-validation command
             │   └── envs/dandi-validation/image  ← the image the code relies on
             ├── logs/  ← all runtime records for success or failure: duct's usage and
             │            output, the image's versions, the GitHub Actions run
