@@ -75,6 +75,7 @@ target-version = ["py314"]
 line-length = 120
 extend-exclude = [
   "tests/example_dandiset",
+  "tests/example_dandiset_steps",
   "tests/expected_repository_1",
   "tests/expected_repository_2",
 ]
@@ -168,4 +169,4 @@ python_version = "3.14"
 files = ["src/dandi_validations"]
 
 [tool.codespell]
-skip = "*.jsonld,*.tsv,*.lock,./tests/expected_repository_1,./tests/expected_repository_2,./tests/example_dandiset"
+skip = "*.jsonld,*.tsv,*.lock,./tests/expected_repository_1,./tests/expected_repository_2,./tests/example_dandiset,./tests/example_dandiset_steps"

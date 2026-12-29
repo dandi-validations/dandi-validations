@@ -9,35 +9,36 @@ The integration tests run on two examples, so that what a job should produce can
 | [`expected_repository_1/`](expected_repository_1) | **000006** | A Dandiset as most are. Its capsule runs the image's `dandi-validation` command, and its `code/` holds nothing but the specification and the parameters. |
 | [`expected_repository_2/`](expected_repository_2) | **000027** | A Dandiset that adds a step of its own. Its `main` holds the step and the script it runs in `code/`, and its capsule runs that step after the validation. |
 
-**Input:** [`example_dandiset/{dandiset_id}/`](example_dandiset) holds what a job on each example reads.
-It is not a capsule, and nothing in it is laid out as one: a capsule is what the job makes of it, in the expected repository.
+**Input:** two directories hold what a job on an example starts from.
+Neither is a capsule, nor laid out as one: a capsule is what the job makes of them, in the expected repository.
 
 ```
-example_dandiset/
-├── 000006/
-│   └── archive/        ← what the archive's S3 bucket serves in dandisets/000006/draft/, frozen
+tests/
+├── example_dandiset/            ← the Dandiset, as the archive's S3 bucket serves its draft (dandisets/{dandiset_id}/draft/)
+│   ├── 000006/
+│   │   ├── assets.jsonld
+│   │   └── dandiset.yaml
+│   └── 000027/
 │       ├── assets.jsonld
 │       └── dandiset.yaml
-└── 000027/
-    ├── archive/
-    │   ├── assets.jsonld
-    │   └── dandiset.yaml
-    └── main/           ← what the repository of Dandiset 000027 holds on main, beside what the template gives it
+└── example_dandiset_steps/      ← what a Dandiset's repository adds on its main, for its own capsules
+    └── 000027/
         └── code/
             ├── steps.toml
             └── count_issues_by_file.py
 ```
 
-- `archive/` is the archive's S3 manifest of the Dandiset's draft (`assets.jsonld`, pretty-printed for reading, and `dandiset.yaml`).
+- [`example_dandiset/{dandiset_id}/`](example_dandiset) is the archive's S3 manifest of the Dandiset's draft (`assets.jsonld`, pretty-printed for reading, and `dandiset.yaml`).
   The `assets.jsonld` of 000006 is cut down to the first three sessions of the first two subjects, so that a run streams only six files.
   That of 000027 lists the Dandiset's one file.
   They are frozen so that the expectations don't drift with the archive.
   Jobs read them instead of S3 (`dandi-validations run --manifest ...`), from a copy in the test's temporary directory.
   Each `dandiset.yaml` is exactly the S3 version that `EXAMPLES` of [`conftest.py`](conftest.py) names, which jobs record and download it from.
   A capsule holds both under its `sourcedata/`: the manifest as `sourcedata/{dandiset_id}.assets.jsonld`, and the `dandiset.yaml` in the dataset minted from it, `sourcedata/{dandiset_id}/`.
-- [`main/code/`](example_dandiset/000027/main/code) is what the second example's repository holds in `code/` on its `main`: `steps.toml`, and `count_issues_by_file.py`, which its step runs.
-  The tests commit it there before the job, as the Dandiset's maintainers would.
-  It shows again as [`expected_repository_2/main/code/`](expected_repository_2/main/code), and its script in the capsule's `code/`.
+- [`example_dandiset_steps/000027/code/`](example_dandiset_steps/000027/code) is the one operation that is the second example's own: `steps.toml` names a step that its capsules run after the validation, and `count_issues_by_file.py` is the script that the step runs.
+  The maintainers of a Dandiset's repository, `dandi-validations/{dandiset_id}`, commit such files to `code/` on its `main`, and the tests do so before the job.
+  They show again in [`expected_repository_2/main/code/`](expected_repository_2/main/code), and the script in the capsule's `code/`, where the step finds it.
+  The first example has none, as most Dandisets.
 
 **Expected repository:** each shows what the Dandiset's repository, `https://github.com/dandi-validations/{dandiset_id}`, holds after one validation.
 It has one directory per branch:
@@ -45,7 +46,7 @@ It has one directory per branch:
 - `main/` is the derivative dataset, with the capsule's submodule in `derivatives/capsules/`, and its second one in `derivatives/latest/`.
   That of the second example also holds its own steps, in [`code/`](expected_repository_2/main/code).
 - `d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0v0.1.0/` is the capsule's branch, named by the image's tag and the version of dandi-validations ([first](expected_repository_1/d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0v0.1.0), [second](expected_repository_2/d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0v0.1.0)). It is a study dataset with these side by side:
-  - `code/` holds the run of the capsule (`run.sh`, the two `dandi-validations` commands that the job ran), the specification they read (`capsule.toml`, which says how the image's `dandi-validation` command is called), the parameters, and in `envs/` the registration of the image.
+  - `code/` holds the run of the capsule (`run.sh`, the two `generic-stamped-capsule dandi-validations` commands that the job ran), the specification they read (`capsule.toml`, which says how the image's `dandi-validation` command is called), the parameters, and in `envs/` the registration of the image.
     That of the second example also holds `count_issues_by_file.py`, and its `capsule.toml` the step that runs it.
   - `logs/` holds duct's records of each step in a directory of its own (`validate/`, and `issues-by-file/` in the second example, each with `duct_info.json`, `duct_usage.jsonl`, `duct_stdout`, `duct_stderr`), the image's versions (`container_versions.json`), the run's record (`run.json`), and what the run and the minting of the dataset printed (`run.log`, `source-{dandiset_id}.log`).
   - `derivatives/` holds every result in `validation.jsonl`, the same gzipped in `validation.jsonl.gz`, and their counts by severity, validator and standard in `validation_summary.txt` (`dandi validate --summary`).
@@ -132,4 +133,4 @@ It also checks that capsules record the URL of a manifest they share once betwee
 The other test files check single functions on small synthetic inputs (see [`conftest.py`](conftest.py)).
 They cover version codes, manifests, templates, the command line, the capsule table, the steps of a Dandiset's own ([`test_steps.py`](test_steps.py)), and capsule behavior without git.
 [`test_image_command.py`](test_image_command.py) runs the image's `dandi-validation` command outside the image, with stand-ins for `dandi` and for the image's versions script.
-[`test_run_script.py`](test_run_script.py) checks the two commands of a capsule's `code/run.sh`: `setup` mints the first example's dataset for real, and `validate`, which runs the image, is checked for what it refuses.
+[`test_run_script.py`](test_run_script.py) checks the two commands of a capsule's `code/run.sh`, which are the group that this package adds to the `generic-stamped-capsule` command line: `setup` mints the first example's dataset for real, and `validate`, which runs the image, is checked for what it refuses.

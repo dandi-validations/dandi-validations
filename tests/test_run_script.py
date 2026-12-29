@@ -6,14 +6,17 @@ How the two commands of a capsule's ``code/run.sh`` behave, each a recorded oper
 the tests of the expected repositories and of a live Dandiset, whose jobs run the script.
 """
 
+import importlib.metadata
 import json
 import pathlib
 import subprocess
 import sys
 
+import click
 import generic_stamped_capsule
 import pytest
 
+import dandi_validations
 from dandi_validations import Capsule, load_pipeline, run_job, setup_dandiset, validate_dandiset
 
 from .conftest import EXAMPLE_DANDISET_ID, NOW, World, claim_capsule, git
@@ -88,7 +91,10 @@ def test_validate_needs_a_folder_that_is_set_up(
 ) -> None:
     capsule = _claimed(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
 
-    with pytest.raises(generic_stamped_capsule.CapsuleError, match=r"is not set up\. Run `dandi-validations setup "):
+    with pytest.raises(
+        generic_stamped_capsule.CapsuleError,
+        match=r"is not set up\. Run `generic-stamped-capsule dandi-validations setup ",
+    ):
         validate_dandiset(dandiset_folder=capsule.path / "sourcedata" / "000123")
     with pytest.raises(generic_stamped_capsule.CapsuleError, match="is not a Dandiset's folder in a capsule"):
         validate_dandiset(dandiset_folder=tmp_path / "nowhere" / "000123")
@@ -103,8 +109,9 @@ def test_validate_needs_a_folder_that_is_set_up(
     ],
 )
 def test_the_commands_say_in_one_line_what_is_not_a_capsule(tmp_path: pathlib.Path, arguments: tuple[str, ...]) -> None:
+    # As a capsule's code/run.sh runs them: on the framework's command line, in this package's group.
     result = subprocess.run(
-        [sys.executable, "-m", "dandi_validations", *arguments],
+        [sys.executable, "-m", "generic_stamped_capsule", "dandi-validations", *arguments],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -113,7 +120,76 @@ def test_the_commands_say_in_one_line_what_is_not_a_capsule(tmp_path: pathlib.Pa
 
     assert result.returncode == 1
     (line,) = result.stderr.splitlines()
+    assert line.startswith("error: ")
     assert "sourcedata/000123 is not a Dandiset's folder in a capsule" in line
+
+
+@pytest.mark.ai_generated
+def test_the_commands_are_a_group_that_the_framework_offers() -> None:
+    (entry_point,) = importlib.metadata.entry_points(
+        group=generic_stamped_capsule.PLUGIN_ENTRY_POINT_GROUP,
+        name="dandi-validations",
+    )
+
+    assert entry_point.load() is dandi_validations.commands
+    assert isinstance(dandi_validations.commands, click.Group)
+    assert sorted(dandi_validations.commands.commands) == ["setup", "validate"]
+    # They are a capsule's, not a job's: the package's own command line does not offer them.
+    for command in ("setup", "validate"):
+        result = subprocess.run(
+            [sys.executable, "-m", "dandi_validations", command, "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 2
+        assert "invalid choice" in result.stderr
+
+
+@pytest.mark.ai_generated
+def test_a_dandiset_identifier_that_is_not_one_is_a_usage_error(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = generic_stamped_capsule.main(
+        ["dandi-validations", "setup", "--dandiset-id", "27", "--dandiset-folder", "sourcedata/27"],
+    )
+
+    assert exit_code == 2
+    assert "'27' is not a six-digit Dandiset identifier." in capsys.readouterr().err
+
+
+@pytest.mark.ai_generated
+@pytest.mark.parametrize(
+    ("arguments", "environment", "expected_reserve"),
+    [
+        ([], {}, 0),
+        # A job says what the machine keeps free in the environment, since run.sh is the capsule's.
+        ([], {"DANDI_VALIDATIONS_MEMORY_RESERVE_GIB": "1.5"}, 1.5),
+        (["--reserve", "2"], {"DANDI_VALIDATIONS_MEMORY_RESERVE_GIB": "1.5"}, 2),
+    ],
+)
+def test_validate_reads_the_memory_to_keep_free_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    arguments: list[str],
+    environment: dict[str, str],
+    expected_reserve: float,
+) -> None:
+    calls: list[dict[str, object]] = []
+
+    def stand_in(**keywords: object) -> int:
+        calls.append(keywords)
+        return 3
+
+    monkeypatch.setattr("dandi_validations._commands.validate_dandiset", stand_in)
+    monkeypatch.delenv("DANDI_VALIDATIONS_MEMORY_RESERVE_GIB", raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+
+    exit_code = generic_stamped_capsule.main(
+        ["dandi-validations", "validate", "--dandiset-folder", "sourcedata/000123", *arguments],
+    )
+
+    # The command's exit code is that of the run.
+    assert exit_code == 3
+    assert calls == [{"dandiset_folder": pathlib.Path("sourcedata/000123"), "memory_reserve_gib": expected_reserve}]
 
 
 @pytest.mark.ai_generated
@@ -125,10 +201,12 @@ def test_a_claimed_capsule_holds_its_run_as_two_commands(
     capsule = _claimed(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
 
     script = capsule.code_directory / "run.sh"
-    commands = [line for line in script.read_text().splitlines() if line.startswith("dandi-validations ")]
-    assert commands == [
-        "dandi-validations setup --dandiset-id 000123 --dandiset-folder sourcedata/000123",
-        "dandi-validations validate --dandiset-folder sourcedata/000123",
+    assert script.read_text().splitlines() == [
+        "#!/bin/bash",
+        "set -euo pipefail",
+        "",
+        "generic-stamped-capsule dandi-validations setup --dandiset-id 000123 --dandiset-folder sourcedata/000123",
+        "generic-stamped-capsule dandi-validations validate --dandiset-folder sourcedata/000123",
     ]
     # The script is tracked with the capsule's code, and is one of the inputs that its run records.
     assert "code/run.sh" in git("ls-files", "code", cwd=capsule.path).splitlines()

@@ -1,38 +1,38 @@
 [INFO] Making sure inputs are available (this may take some time) 
 [INFO] == Command start (output follows) ===== 
-2026-12-29 15:50:21,693 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-29 15:50:22,132 [    INFO] Validating 6 files
-2026-12-29 15:50:26,749 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-29 15:50:26,867 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-29 15:50:26,907 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-29 15:50:27,128 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-29 15:50:27,251 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-29 15:50:27,306 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
-2026-12-29 15:50:29,622 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
-2026-12-29 15:50:29,696 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
-2026-12-29 15:50:29,873 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
-2026-12-29 15:50:30,313 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
-2026-12-29 15:50:30,336 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
-2026-12-29 15:50:30,397 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
+2026-12-29 16:15:37,807 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-29 16:15:38,244 [    INFO] Validating 6 files
+2026-12-29 16:15:42,969 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-29 16:15:43,407 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-29 16:15:43,462 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-29 16:15:43,482 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-29 16:15:43,849 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-29 16:15:43,898 [ WARNING] It is highly recommended to configure Git before using DataLad. Set both 'user.name' and 'user.email' configuration variables.
+2026-12-29 16:15:46,190 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
+2026-12-29 16:15:46,658 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
+2026-12-29 16:15:46,712 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
+2026-12-29 16:15:46,744 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
+2026-12-29 16:15:46,751 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
+2026-12-29 16:15:46,821 [ WARNING] Failed to retrieve NWB Inspector version due to RuntimeError: Connection to server could not be made
 /opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
   stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
-2026-12-29 15:50:30,616 [    INFO] [1/6] sub-anm369963/sub-anm369963_ses-20170228.nwb: 17 issues
+2026-12-29 16:15:47,193 [    INFO] [1/6] sub-anm369963/sub-anm369963_ses-20170227.nwb: 17 issues
 /opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
   stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
-2026-12-29 15:50:30,692 [    INFO] [2/6] sub-anm369963/sub-anm369963_ses-20170226.nwb: 17 issues
+2026-12-29 16:15:47,517 [    INFO] [2/6] sub-anm369962/sub-anm369962_ses-20170309.nwb: 17 issues
 /opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
   stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
-2026-12-29 15:50:30,874 [    INFO] [3/6] sub-anm369963/sub-anm369963_ses-20170227.nwb: 17 issues
+2026-12-29 16:15:47,529 [    INFO] [3/6] sub-anm369962/sub-anm369962_ses-20170310.nwb: 17 issues
 /opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
   stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
-2026-12-29 15:50:31,077 [    INFO] [4/6] sub-anm369962/sub-anm369962_ses-20170309.nwb: 17 issues
+2026-12-29 16:15:47,544 [    INFO] [4/6] sub-anm369963/sub-anm369963_ses-20170228.nwb: 17 issues
 /opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
   stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
-2026-12-29 15:50:31,169 [    INFO] [5/6] sub-anm369962/sub-anm369962_ses-20170310.nwb: 17 issues
+2026-12-29 16:15:47,634 [    INFO] [5/6] sub-anm369963/sub-anm369963_ses-20170226.nwb: 17 issues
 /opt/dandi-validation/.pixi/envs/default/lib/python3.13/site-packages/nwbinspector/checks/_tables.py:366: RuntimeWarning: All-NaN slice encountered
   stop_times.append(float(np.nanmax(time_intervals["stop_time"][-NELEMS:])))
-2026-12-29 15:50:31,312 [    INFO] [6/6] sub-anm369962/sub-anm369962_ses-20170313.nwb: 17 issues
-2026-12-29 15:50:32,135 [    INFO] Validation output written to derivatives/validation.jsonl
+2026-12-29 16:15:48,052 [    INFO] [6/6] sub-anm369962/sub-anm369962_ses-20170313.nwb: 17 issues
+2026-12-29 16:15:48,797 [    INFO] Validation output written to derivatives/validation.jsonl
 
 --- Validation Summary ---
 Total issues: 108
@@ -48,5 +48,5 @@ By standard:
   N/A: 54
   NWB: 48
   DANDI-LAYOUT: 6
-2026-12-29 15:50:32,135 [    INFO] Logs saved in /root/.local/state/dandi-cli/log/2026.12.29-15.50.18Z-3239.log
+2026-12-29 16:15:48,797 [    INFO] Logs saved in /root/.local/state/dandi-cli/log/2026.12.29-16.15.35Z-15541.log
 [INFO] == Command exit (modification check follows) ===== 

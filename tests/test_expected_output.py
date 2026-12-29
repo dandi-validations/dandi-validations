@@ -400,8 +400,8 @@ def test_a_capsule_holds_only_the_code_of_its_own_operation() -> None:
     (steps_branch,) = (branch for branch in with_steps.expected_repository.iterdir() if branch.name != "main")
     plain_run = (plain_branch / "code" / "run.sh").read_text()
     assert plain_run.splitlines()[-2:] == [
-        "dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006",
-        "dandi-validations validate --dandiset-folder sourcedata/000006",
+        "generic-stamped-capsule dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006",
+        "generic-stamped-capsule dandi-validations validate --dandiset-folder sourcedata/000006",
     ]
     assert (steps_branch / "code" / "run.sh").read_text() == plain_run.replace("000006", "000027")
     assert sorted(path.name for path in (with_steps.expected_repository / "main" / "code").iterdir()) == [

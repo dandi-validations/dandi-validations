@@ -214,12 +214,12 @@ def test_the_specification_mints_the_dandiset_and_validates_it_streaming(
     assert spec.inputs == ["code/run.sh", f"code/{params_file}", "sourcedata/000123"]
     assert [step.name for step in spec.operation.steps] == ["validate"]
     assert sorted(path.name for path in spec_file.parent.iterdir()) == ["capsule.toml", params_file, "run.sh"]
-    # The capsule's run is two commands of this package, which is all that a job runs in it.
+    # The capsule's run is two commands of this package on the framework's command line, which is all that a job runs.
     run_script = spec_file.parent / "run.sh"
     assert [line for line in run_script.read_text().splitlines() if line and not line.startswith("#")] == [
         "set -euo pipefail",
-        "dandi-validations setup --dandiset-id 000123 --dandiset-folder sourcedata/000123",
-        "dandi-validations validate --dandiset-folder sourcedata/000123",
+        "generic-stamped-capsule dandi-validations setup --dandiset-id 000123 --dandiset-folder sourcedata/000123",
+        "generic-stamped-capsule dandi-validations validate --dandiset-folder sourcedata/000123",
     ]
     assert os.access(run_script, os.X_OK)
     subprocess.run(["bash", "-n", str(run_script)], check=True)

@@ -21,7 +21,7 @@ TESTS_DIRECTORY = pathlib.Path(__file__).parent
 # The installed package, for the files it holds beside its modules.
 PACKAGE_DIRECTORY = pathlib.Path(str(importlib.resources.files("dandi_validations")))
 EXAMPLE_DANDISET_ID = "000006"
-EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DANDISET_ID / "archive"
+EXAMPLE_MANIFEST_DIRECTORY = TESTS_DIRECTORY / "example_dandiset" / EXAMPLE_DANDISET_ID
 # The S3 version of the example's dandiset.yaml, which serves exactly the frozen copy beside its
 # manifest, and which a job downloads when it mints the example's dataset.
 EXAMPLE_DANDISET_YAML_URL = "https://dandiarchive.s3.amazonaws.com/dandisets/000006/draft/dandiset.yaml?versionId=UD1Ot2kW1A3j2_Wy5vSM9e4c75H6sf7g"
@@ -74,9 +74,9 @@ class ExampleDandiset:
     Attributes
     ----------
     dandiset_id : str
-        The Dandiset, whose inputs are in ``example_dandiset/{dandiset_id}/``. They are what a job
-        reads, not a capsule: ``archive/`` is what the archive's S3 bucket serves for its draft, and
-        ``main/`` is what its repository holds on main beside what the template gives it.
+        The Dandiset. ``example_dandiset/{dandiset_id}/`` holds what the archive's S3 bucket serves
+        for its draft, which a job reads, and ``example_dandiset_steps/{dandiset_id}/code/`` the
+        steps that its repository adds on main, if it adds any. Neither is laid out as a capsule.
     dandiset_yaml_url : str
         The S3 version of its ``dandiset.yaml``, which serves exactly the frozen copy.
     expected_repository : pathlib.Path
@@ -99,7 +99,7 @@ class ExampleDandiset:
             The directory that holds ``assets.jsonld`` and ``dandiset.yaml``.
 
         """
-        return TESTS_DIRECTORY / "example_dandiset" / self.dandiset_id / "archive"
+        return TESTS_DIRECTORY / "example_dandiset" / self.dandiset_id
 
     @property
     def code_directory(self) -> pathlib.Path:
@@ -112,7 +112,7 @@ class ExampleDandiset:
             What its main holds in ``code/``, which only a Dandiset with steps of its own has.
 
         """
-        return TESTS_DIRECTORY / "example_dandiset" / self.dandiset_id / "main" / "code"
+        return TESTS_DIRECTORY / "example_dandiset_steps" / self.dandiset_id / "code"
 
 
 # The first is a Dandiset as most are: its capsule runs the image's command, and nothing else. The
