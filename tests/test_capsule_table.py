@@ -6,7 +6,9 @@ import pathlib
 
 import pytest
 
-from dandi_validations import Capsule, capsule_row, load_pipeline, prepare_capsule, write_records
+from dandi_validations import Capsule, capsule_row, load_pipeline, write_records
+
+from .conftest import claim_capsule
 
 
 def _read_table(table: pathlib.Path, /) -> list[dict[str, str]]:
@@ -15,12 +17,7 @@ def _read_table(table: pathlib.Path, /) -> list[dict[str, str]]:
 
 
 def _successful_capsule(*, root: pathlib.Path, assets_jsonld: bytes, dandiset_yaml_url: str) -> Capsule:
-    capsule = prepare_capsule(
-        repository_root=root,
-        dandiset_id="000123",
-        assets_jsonld=assets_jsonld,
-        dandiset_yaml_url=dandiset_yaml_url,
-    ).capsule
+    capsule = claim_capsule(root=root, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
     assert capsule is not None
     capsule.logs_directory.mkdir()
     (capsule.logs_directory / "run.json").write_text(json.dumps({"exit_code": 0}))
@@ -69,6 +66,30 @@ def test_capsule_row(git_repository: pathlib.Path, assets_jsonld: bytes, dandise
     }
     assert {key: row[key] for key in expected} == expected
     assert row["claimed_by"].startswith(("local:", "https://"))
+
+
+@pytest.mark.ai_generated
+def test_capsule_row_adds_up_the_steps_of_its_run(
+    git_repository: pathlib.Path,
+    assets_jsonld: bytes,
+    dandiset_yaml_url: str,
+) -> None:
+    capsule = _successful_capsule(root=git_repository, assets_jsonld=assets_jsonld, dandiset_yaml_url=dandiset_yaml_url)
+    # A capsule whose run had steps holds duct's records of each in logs/{step}/.
+    (capsule.logs_directory / "duct_info.json").unlink()
+    for step, wall_clock_time, peak_rss in (
+        ("image", 2.5, 100),
+        ("validate", 41.948, 1925668864),
+        ("summarize", 1.0, 5),
+    ):
+        (capsule.logs_directory / step).mkdir()
+        (capsule.logs_directory / step / "duct_info.json").write_text(
+            json.dumps({"execution_summary": {"wall_clock_time": wall_clock_time, "peak_rss": peak_rss}}),
+        )
+
+    row = capsule_row(capsule.path)
+
+    assert (row["wall_clock_seconds"], row["peak_rss_bytes"]) == (45.4, 1925668864)
 
 
 @pytest.mark.ai_generated

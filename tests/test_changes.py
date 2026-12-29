@@ -2,8 +2,8 @@
 Telling which Dandisets hold what their capsule has not validated, before any job starts.
 
 A stand-in for the archive's S3 bucket keeps every version of each manifest, as the bucket does, and
-a stand-in for GitHub serves the ``dataset_description.json`` that ``prepare_capsule`` writes, as the
-capsule's branch holds it.
+a stand-in for GitHub serves the ``dataset_description.json`` that a job writes when it claims a
+capsule, as the capsule's branch holds it.
 """
 
 import hashlib
@@ -14,13 +14,14 @@ import pathlib
 import subprocess
 import urllib.parse
 
+import generic_stamped_capsule
 import pytest
 import requests
 import yaml
 
-from dandi_validations import GitHub, PrepareResult, capsule_status, find_changes, prepare_capsule
+from dandi_validations import Capsule, GitHub, find_changes
 
-from .conftest import TESTS_DIRECTORY, make_asset
+from .conftest import TESTS_DIRECTORY, claim_capsule, make_asset
 
 DANDISET_ID = "000123"
 BUCKET_URL = "https://dandiarchive.s3.amazonaws.com"
@@ -113,10 +114,8 @@ class _FakeGitHub(GitHub):
             raise requests.HTTPError(message)
         return self.files.get((repository, ref, path))
 
-    def publish(self, result: PrepareResult, /) -> None:
+    def publish(self, capsule: Capsule, /) -> None:
         """Push a capsule's branch, as a job does once it formed the capsule."""
-        capsule = result.capsule
-        assert capsule is not None
         path = "dataset_description.json"
         self.files[(capsule.dandiset_id, capsule.tag, path)] = (capsule.path / path).read_bytes()
 
@@ -129,16 +128,18 @@ def bucket(monkeypatch: pytest.MonkeyPatch) -> _Bucket:
     return stand_in
 
 
-def _run_job(*, tmp_path: pathlib.Path, github: _FakeGitHub, dandiset_id: str = DANDISET_ID) -> PrepareResult:
-    """Form a capsule from the draft the bucket serves now, as a job does, and publish its branch."""
-    result = prepare_capsule(
-        repository_root=tmp_path / dandiset_id,
+def _run_job(*, tmp_path: pathlib.Path, github: _FakeGitHub, dandiset_id: str = DANDISET_ID) -> Capsule:
+    """Claim a capsule on the draft the bucket serves now, as a job does, and publish its branch."""
+    capsule = claim_capsule(
+        root=tmp_path / dandiset_id,
         dandiset_id=dandiset_id,
+        assets_jsonld=None,
         dandiset_yaml_url=DANDISET_YAML_URL,
         force=True,
     )
-    github.publish(result)
-    return result
+    assert capsule is not None
+    github.publish(capsule)
+    return capsule
 
 
 def _find(*, github: _FakeGitHub, dandiset_ids: list[str] | None = None) -> dict[str, str]:
@@ -171,7 +172,7 @@ def test_a_draft_without_public_assets_is_unavailable(bucket: _Bucket, content: 
 def test_a_draft_that_has_not_changed_is_told_by_its_headers_alone(bucket: _Bucket, tmp_path: pathlib.Path) -> None:
     bucket.put(dandiset_id=DANDISET_ID, content=_manifest(*ASSETS))
     github = _FakeGitHub()
-    result = _run_job(tmp_path=tmp_path, github=github)
+    capsule = _run_job(tmp_path=tmp_path, github=github)
     bucket.heads.clear()
     bucket.downloads.clear()
 
@@ -179,8 +180,7 @@ def test_a_draft_that_has_not_changed_is_told_by_its_headers_alone(bucket: _Buck
     assert bucket.heads == [_manifest_url(DANDISET_ID)]
     assert bucket.downloads == []
     # A run counts whatever its outcome: this one was claimed and never finished.
-    assert result.capsule is not None
-    assert capsule_status(result.capsule.path) == "stalled"
+    assert generic_stamped_capsule.capsule_status(capsule.path) == "stalled"
 
 
 METADATA_ONLY = ({**ASSETS[0], "encodingFormat": "application/octet-stream"}, ASSETS[1])

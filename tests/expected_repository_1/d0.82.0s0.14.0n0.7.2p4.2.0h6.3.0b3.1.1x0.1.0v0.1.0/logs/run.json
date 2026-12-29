@@ -1,0 +1,48 @@
+{
+  "host": {
+    "python": "<varies>",
+    "platform": "<varies>",
+    "generic-stamped-capsule": "<varies>",
+    "datalad": "<varies>",
+    "datalad-container": "<varies>",
+    "datalad-fuse": "<varies>",
+    "remfile": "<varies>",
+    "fsspec": "<varies>",
+    "con-duct": "<varies>",
+    "git": "<varies>",
+    "git-annex": "<varies>",
+    "apptainer": "<varies>"
+  },
+  "backend": {
+    "GITHUB_SERVER_URL": "https://github.com",
+    "GITHUB_REPOSITORY": "dandi-validations/000006",
+    "GITHUB_RUN_ID": "1",
+    "GITHUB_RUN_ATTEMPT": "1",
+    "GITHUB_WORKFLOW": "Validate",
+    "GITHUB_EVENT_NAME": "workflow_dispatch",
+    "GITHUB_SHA": "0000000000000000000000000000000000000000",
+    "RUNNER_NAME": "GitHub Actions 1",
+    "RUNNER_OS": "Linux",
+    "RUNNER_ARCH": "X64",
+    "ImageOS": "ubuntu24",
+    "ImageVersion": "20261101.1"
+  },
+  "exit_code": 0,
+  "stopped": false,
+  "started_at": "<varies>",
+  "finished_at": "<varies>",
+  "steps": [
+    {
+      "name": "validate",
+      "exit_code": 0,
+      "completed": true,
+      "stopped": false,
+      "started_at": "<varies>",
+      "finished_at": "<varies>"
+    }
+  ],
+  "image": {
+    "key": "<varies>",
+    "sha256": "<varies>"
+  }
+}

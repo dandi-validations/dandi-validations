@@ -6,9 +6,10 @@ The example is Dandiset 000006 (see tests/README.md). Its repository is a local 
 
 import collections.abc
 
+import generic_stamped_capsule
 import pytest
 
-from dandi_validations import Capsule, check_submodules, commit_and_publish, load_pipeline, run_job
+from dandi_validations import Capsule, check_submodules, load_pipeline, pin_capsule, run_job
 
 from .conftest import EXAMPLE_DANDISET_ID, NOW, World, git
 
@@ -36,14 +37,9 @@ def _validate(world: World, /) -> Capsule:
     )
     capsule.derivatives_directory.mkdir()
     (capsule.derivatives_directory / "validation.jsonl").write_text("")
-    commit_and_publish(
-        main_root=world.runner,
-        capsule=capsule,
-        paths=[capsule.path],
-        message="Record",
-        push_to="origin",
-        main_branch="main",
-    )
+    generic_stamped_capsule.commit(root=capsule.path, paths=["."], message="Record")
+    generic_stamped_capsule.push(root=capsule.path, remote="origin")
+    pin_capsule(main_root=world.runner, capsule=capsule, message="Record", push_to="origin", main_branch="main")
     return capsule
 
 

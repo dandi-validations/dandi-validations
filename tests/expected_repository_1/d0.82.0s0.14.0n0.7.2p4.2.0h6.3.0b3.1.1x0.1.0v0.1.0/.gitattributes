@@ -1,0 +1,7 @@
+* annex.backend=SHA256E
+* annex.largefiles=nothing
+# The image is annexed: only its key is recorded.
+code/envs/** annex.largefiles=anything
+# A source's files are annexed: only their keys and URLs are recorded, and their content stays remote.
+sourcedata/*/** annex.largefiles=anything
+derivatives/validation_summary.txt linguist-generated=true

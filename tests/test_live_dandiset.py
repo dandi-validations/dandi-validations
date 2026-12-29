@@ -20,7 +20,7 @@ import pytest
 
 from dandi_validations import capsule_row, load_pipeline, read_provenance, run_job
 
-from .conftest import ENVIRONMENT, build_world, git, require_image
+from .conftest import ENVIRONMENT, World, build_world, git, require_image
 
 LIVE_DANDISET_VARIABLE = "DANDI_VALIDATIONS_LIVE_DANDISET"
 # On a GitHub-hosted runner, the job caps the run's memory as the Validate workflow does.
@@ -35,6 +35,25 @@ def _check_memory_record(run_record: dict, /) -> None:
     memory = run_record["memory"]
     assert memory["oom_kills"] == 0
     assert 0 < (memory["peak_bytes"] or 1) <= memory["limit_bytes"]
+
+
+def _check_run_records(*, world: World, tag: str, dandiset_id: str) -> None:
+    """Check that one run record mints the Dandiset's dataset, one validates it, and one gzips the results."""
+    records = git("log", "--format=%s", "--grep=DATALAD RUNCMD", tag, cwd=world.repository).splitlines()
+    operation = f"[DATALAD RUNCMD] dandi+validate: dandi validate (streaming) of Dandiset {dandiset_id} (draft)"
+    assert records == [
+        f"{operation}: gzip",
+        operation,
+        f"[DATALAD RUNCMD] Mint sourcedata/{dandiset_id} from sourcedata/{dandiset_id}.assets.jsonld",
+    ]
+    # The validation is the image's own command, so the capsule holds no code for it.
+    code = git("ls-tree", "--name-only", f"{tag}:code", cwd=world.repository).splitlines()
+    assert [name for name in code if not name.startswith("submitted_")] == [
+        "capsule.toml",
+        "envs",
+        "pipeline-dandi+validate_desc-default_parameters.json",
+        "run.sh",
+    ]
 
 
 @pytest.mark.ai_generated
@@ -78,29 +97,41 @@ def test_a_live_dandiset_validates_end_to_end(
     # registration and its run record.
     files = set(git("ls-tree", "-r", "--name-only", "-z", tag, cwd=world.repository).split("\0"))
     dataset = f"sourcedata/{dandiset_id}"
-    assert files >= {"code/envs/dandi-validation/image", "code/run.sh", "code/run_steps.py", "code/submit.sh"}
-    assert files >= {"sourcedata/assets.jsonld", f"{dataset}/dandiset.yaml"}
+    assert files >= {
+        "code/envs/dandi-validation/image",
+        "code/capsule.toml",
+        f"sourcedata/{dandiset_id}.assets.jsonld",
+        f"sourcedata/{dandiset_id}.files.jsonl",
+        f"{dataset}/dandiset.yaml",
+    }
     assert files >= {
         "derivatives/validation.jsonl",
         "derivatives/validation.jsonl.gz",
         "derivatives/validation_summary.txt",
     }
-    assert files >= {"logs/duct_info.json", "logs/container_versions.json", "logs/run.json", "logs/submit.log"}
+    # The validation is a recorded run, with duct's records of it.
+    assert files >= {
+        "logs/container_versions.json",
+        "logs/run.json",
+        "logs/run.log",
+        "logs/validate/duct_info.json",
+    }
     _check_memory_record(json.loads(git("show", f"{tag}:logs/run.json", cwd=world.repository)))
     assert [path for path in files if path.startswith("pipeline-")] == []
     capsule_description = json.loads(git("show", f"{tag}:dataset_description.json", cwd=world.repository))
     assert capsule_description["DatasetType"] == "study"
-    assert "[DATALAD RUNCMD]" in git("log", "--format=%s", tag, cwd=world.repository)
+    _check_run_records(world=world, tag=tag, dandiset_id=dandiset_id)
 
-    # sourcedata/ holds the run's input, the manifest, and the dataset the run minted from it, with a
-    # link to the annexed key of every asset the manifest lists.
+    # sourcedata/ holds the run's input, the manifest, and the dataset minted from it, with a link
+    # to the annexed key of every asset the manifest lists, and of its dandiset.yaml.
     capsule = world.runner / "derivatives" / "capsules" / name
     provenance = read_provenance(capsule)
-    assert git("ls-tree", tag, "sourcedata/assets.jsonld", cwd=world.repository).startswith("120000 ")
+    manifest_path = f"sourcedata/{dandiset_id}.assets.jsonld"
+    assert git("ls-tree", tag, manifest_path, cwd=world.repository).startswith("120000 ")
     entries = git("ls-tree", "-r", "-z", tag, dataset, cwd=world.repository).split("\0")
     links = [entry for entry in entries if entry.startswith("120000 ")]
-    manifest = json.loads((capsule / "sourcedata" / "assets.jsonld").read_text())
-    assert len(links) == len(manifest) == provenance["assets"]
+    manifest = json.loads((capsule / manifest_path).read_text())
+    assert len(links) - 1 == len(manifest) == provenance["assets"]
     assert provenance["image"] == pipeline.image_reference
     assert provenance["image_digest"] == ENVIRONMENT["DANDI_VALIDATIONS_IMAGE_DIGEST"]
 
@@ -111,7 +142,8 @@ def test_a_live_dandiset_validates_end_to_end(
     recorded = git("log", "--patch", "git-annex", cwd=world.repository)
     blobs = [url for asset in manifest for url in asset["contentUrl"] if "/blobs/" in url]
     assert len(blobs) == len(manifest)
-    assert [url for url in [manifest_url, *blobs] if url not in recorded] == []
+    dandiset_yaml_url = provenance["sourcedata"]["dandiset_yaml_url"]
+    assert [url for url in [manifest_url, dandiset_yaml_url, *blobs] if url not in recorded] == []
 
     # Every file was streamed, whatever the validators then found in it.
     row = capsule_row(capsule)

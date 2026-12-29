@@ -1,0 +1,14 @@
+[INFO] Making sure inputs are available (this may take some time) 
+[INFO] == Command start (output follows) ===== 
+{
+  "files": 2,
+  "bytes": 20815,
+  "by_backend": {
+    "VURL": 1,
+    "SHA256E": 1
+  },
+  "skipped": []
+}
+[INFO] == Command exit (modification check follows) ===== 
+run(ok): <tmp>/runner/derivatives/capsules/pipeline-dandi+validate_tag-d0.82.0s0.14.0n0.7.2p4.2.0h6.3.0b3.1.1x0.1.0v0.1.0 (dataset) [generic-stamped-capsule mint --format da...]
+save(ok): . (dataset)
