@@ -820,9 +820,6 @@ def build_run_script(plan: CapsulePlan, /) -> str:
     folder = capsule.relative(capsule.source_dataset_directory)
     return (
         "#!/bin/bash\n"
-        "# The run of this capsule, one recorded operation on each line.\n"
-        f"# To run it again: `bash {CODE}/{RUN_SCRIPT}` in the capsule's directory, "
-        "with the dandi-validations of its tag.\n"
         "set -euo pipefail\n"
         "\n"
         f"dandi-validations setup --dandiset-id {capsule.dandiset_id} --dandiset-folder {folder}\n"
