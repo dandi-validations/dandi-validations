@@ -49,8 +49,6 @@ dandi-validations list-dandisets --limit 5
 dandi-validations version-code --lock containers/dandi-validation/pixi.lock
 dandi-validations run --dandiset 000006 --claim                      # form and claim a capsule only
 dandi-validations run --dandiset 000006 --push origin                 # what the Validate workflow runs
-dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006  # in a capsule: line 1 of its code/run.sh
-dandi-validations validate --dandiset-folder sourcedata/000006                    # in a capsule: line 2 of its code/run.sh
 dandi-validations ensure-repos --dandisets 000006 --ref main
 dandi-validations dispatch --dandisets 000006
 dandi-validations dispatch --dandisets all --limit 5                  # every Dandiset repository, said in full
@@ -58,6 +56,15 @@ dandi-validations dispatch --dandisets all --weekday monday           # those wh
 dandi-validations dispatch --dandisets all --only changed             # those whose files changed since their capsule's run
 dandi-validations collect --output records --tags                     # one table per capsule tag
 dandi-validations check-submodules                                    # every submodule of main resolves to its branch
+```
+
+The two commands of a capsule's `code/run.sh` are not among these, since they are a capsule's and not a job's.
+They are a [click](https://click.palletsprojects.com) group, `dandi_validations.commands`, which `pyproject.toml` registers as an entry point of `generic_stamped_capsule.commands`.
+The framework's command line offers the group under its name wherever this package is installed:
+
+```bash
+generic-stamped-capsule dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006  # in a capsule: line 1 of its code/run.sh
+generic-stamped-capsule dandi-validations validate --dandiset-folder sourcedata/000006                    # in a capsule: line 2 of its code/run.sh
 ```
 
 To run jobs locally end to end (needs Docker and Apptainer, and `pip install ".[test]"`):

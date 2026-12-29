@@ -39,7 +39,7 @@ https://github.com/dandi-validations/{dandiset_id}/   (main)
     └── capsules/
         └── pipeline-dandi+validate_tag-{tag}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-            ├── code/  ← run.sh, the run of the capsule: `dandi-validations setup` and `validate`,
+            ├── code/  ← run.sh, the run of the capsule: two `generic-stamped-capsule` commands,
             │   │        capsule.toml, the specification they read: how the image's
             │   │        dandi-validation command is called, and the Dandiset's own steps, if any,
             │   │        pipeline-dandi+validate_desc-default_parameters.json, the parameters,
@@ -121,9 +121,11 @@ dandi validate --load derivatives/latest/*/derivatives/validation.jsonl --summar
 A capsule's run is its `code/run.sh`, whose two lines are all that a job runs in it, and all that differs between two capsules is the Dandiset:
 
 ```bash
-dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006
-dandi-validations validate --dandiset-folder sourcedata/000006
+generic-stamped-capsule dandi-validations setup --dandiset-id 000006 --dandiset-folder sourcedata/000006
+generic-stamped-capsule dandi-validations validate --dandiset-folder sourcedata/000006
 ```
+
+`generic-stamped-capsule` is the framework's command line, a click group, and `dandi-validations` is the group of commands that this package adds to it wherever it is installed.
 
 - `setup` mints the Dandiset's dataset in its folder, from the manifest the capsule holds: every asset annexed with its S3 URL, none downloaded.
 - `validate` validates that folder in the capsule's image, streaming, then runs the Dandiset's own steps, if any.
@@ -153,8 +155,8 @@ On the runner of `https://github.com/dandi-validations/{dandiset_id}` (its **Val
 3. **Claims it.** generic-stamped-capsule writes the capsule's `code/`, with its `run.sh`, `sourcedata/` and `dataset_description.json`, commits them to the branch, and pushes the branch. The job then pins `main`'s submodule to it and pushes `main`. A run that never reports back therefore reads as *stalled*.
    The `git-annex` branch, which records where the manifest downloads from, is pushed too.
 4. **Runs the capsule's `code/run.sh`**, whose two lines are steps 5 and 6. The memory cap of the Validate workflow reaches its second line as `DANDI_VALIDATIONS_MEMORY_RESERVE_GIB`, since it is the runner's and not the capsule's.
-5. **Sets the Dandiset's folder up** (`dandi-validations setup`): mints the Dandiset's dataset in `sourcedata/{dandiset_id}/`, with `datalad addurls --key 'et:SHA256-s{size}--{sha256}'`, as a run of its own: every asset gets its git-annex key and S3 URL, and nothing is fetched. A run that cannot mint every asset is recorded as *failed*, with the reason in `logs/error.txt`.
-6. **Validates it** (`dandi-validations validate`) in the `dandi-validation` image, registered with `datalad containers-add`, with `datalad containers-run`, wrapped in [duct](https://github.com/con/duct), whose records go to `logs/validate/`:
+5. **Sets the Dandiset's folder up** (`generic-stamped-capsule dandi-validations setup`): mints the Dandiset's dataset in `sourcedata/{dandiset_id}/`, with `datalad addurls --key 'et:SHA256-s{size}--{sha256}'`, as a run of its own: every asset gets its git-annex key and S3 URL, and nothing is fetched. A run that cannot mint every asset is recorded as *failed*, with the reason in `logs/error.txt`.
+6. **Validates it** (`generic-stamped-capsule dandi-validations validate`) in the `dandi-validation` image, registered with `datalad containers-add`, with `datalad containers-run`, wrapped in [duct](https://github.com/con/duct), whose records go to `logs/validate/`:
 
    ```bash
    duct --output-prefix logs/validate/duct_ --fail-time 0 \

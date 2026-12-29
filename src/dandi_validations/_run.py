@@ -32,6 +32,7 @@ from ._branches import (
 from ._capsule import (
     CODE,
     RUN_SCRIPT,
+    SCRIPT_COMMAND,
     SOURCEDATA,
     SPECIFICATION,
     Capsule,
@@ -74,6 +75,7 @@ _GITATTRIBUTES = "derivatives/validation_summary.txt linguist-generated=true\n"
 _IMAGE_WAIT_SECONDS = 15 * 60
 # How many GiB of the machine's memory a capsule's run leaves free, which a job says to the
 # `validate` of the capsule's code/run.sh this way, since it is the machine's and not the capsule's.
+# The command reads it (see `_commands`).
 MEMORY_RESERVE_VARIABLE = "DANDI_VALIDATIONS_MEMORY_RESERVE_GIB"
 
 
@@ -240,7 +242,7 @@ def validate_dandiset(*, dandiset_folder: pathlib.Path, memory_reserve_gib: floa
     folder = dandiset_folder.resolve()
     if not folder.is_dir() or not any(folder.iterdir()):
         message = (
-            f"{dandiset_folder} is not set up. Run `dandi-validations setup --dandiset-id {folder.name} "
+            f"{dandiset_folder} is not set up. Run `{SCRIPT_COMMAND} setup --dandiset-id {folder.name} "
             f"--dandiset-folder {dandiset_folder}` first."
         )
         raise generic_stamped_capsule.CapsuleError(message)
