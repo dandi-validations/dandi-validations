@@ -89,6 +89,7 @@ __all__ = [
     "LOGS",
     "RUN_RECORD",
     "RUN_SCRIPT",
+    "SCRIPT_COMMAND",
     "SOURCEDATA",
     "SPECIFICATION",
     "SUBMITTED_MARKER_PREFIX",
@@ -134,6 +135,8 @@ _CONTAINER_OPTIONS = ("--cleanenv",)
 SPECIFICATION = "capsule.toml"
 # The run of a capsule, as the two commands of this package that a job runs, one after the other.
 RUN_SCRIPT = "run.sh"
+# What each line of that script starts with: the framework's command line, and this package's group on it.
+SCRIPT_COMMAND = "generic-stamped-capsule dandi-validations"
 _VALIDATE_STEP = "validate"
 # What that command writes, which the image's command and this code must agree on (a test checks it).
 _RESULTS = f"{DERIVATIVES}/validation.jsonl"
@@ -800,10 +803,11 @@ def build_run_script(plan: CapsulePlan, /) -> str:
     """
     Write the run of a capsule as the script that a job runs in it, ``code/run.sh``.
 
-    Each of its two lines is a command of this package and a recorded operation of the capsule:
-    ``setup`` mints the Dandiset's dataset in its folder, and ``validate`` validates that folder
-    in the image. Both read the rest from the capsule's specification, so the Dandiset is all
-    that differs between the scripts of two capsules.
+    Each of its two lines is a recorded operation of the capsule, run through the framework's
+    command line with the group that this package adds to it (see ``_commands``): ``setup`` mints
+    the Dandiset's dataset in its folder, and ``validate`` validates that folder in the image.
+    Both read the rest from the capsule's specification, so the Dandiset is all that differs
+    between the scripts of two capsules.
 
     Parameters
     ----------
@@ -822,8 +826,8 @@ def build_run_script(plan: CapsulePlan, /) -> str:
         "#!/bin/bash\n"
         "set -euo pipefail\n"
         "\n"
-        f"dandi-validations setup --dandiset-id {capsule.dandiset_id} --dandiset-folder {folder}\n"
-        f"dandi-validations validate --dandiset-folder {folder}\n"
+        f"{SCRIPT_COMMAND} setup --dandiset-id {capsule.dandiset_id} --dandiset-folder {folder}\n"
+        f"{SCRIPT_COMMAND} validate --dandiset-folder {folder}\n"
     )
 
 

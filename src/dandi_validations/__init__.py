@@ -21,6 +21,9 @@ them. Every other name is private to its module, whose ``__all__`` lists what it
   Dandisets and manage their repositories.
 - ``build_version_code`` and ``parse_version_code`` handle the images' tags, and
   ``build_capsule_tag`` the capsules' tags.
+- ``commands`` is the click group that this package adds to the ``generic-stamped-capsule`` command
+  line, which a capsule's ``code/run.sh`` runs:
+  ``generic-stamped-capsule dandi-validations setup|validate ...``.
 """
 
 from ._branches import capsule_branches, prune_submodules, register_image_url, remote_heads
@@ -36,6 +39,7 @@ from ._capsule import (
 from ._capsule_table import capsule_row
 from ._check import check_submodules
 from ._collect import IncompleteCollectionError, collect_capsules, write_records
+from ._commands import commands
 from ._manifest import (
     ManifestFile,
     ManifestNotFoundError,
@@ -97,6 +101,7 @@ __all__ = [
     "check_dandiset_ids",
     "check_submodules",
     "collect_capsules",
+    "commands",
     "dandisets_on_weekday",
     "describe_manifest",
     "dispatch_validations",

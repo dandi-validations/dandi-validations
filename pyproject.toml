@@ -15,7 +15,9 @@ dependencies = [
     # Forms, mints, runs and records each job capsule, with DataLad, datalad-container, git-annex
     # and duct on the host. The validation itself runs inside the dandi-validation container (see
     # containers/dandi-validation), not with these. Pinned to a commit until it is released.
-    "generic-stamped-capsule @ git+https://github.com/CodyCBakerPhD/generic-stamped-capsule@9abd1403f241b712f90578d7dc8ed9c4dbb87a16",
+    "generic-stamped-capsule @ git+https://github.com/CodyCBakerPhD/generic-stamped-capsule@4bf480f4c43bd929b063f9530c4fd2e3a46da63f",
+    # The commands of a capsule's code/run.sh are a click group on the framework's command line.
+    "click >= 8.1",
     "git-annex",
     "jinja2 >= 3.1",
     "requests >= 2.28",
@@ -42,6 +44,10 @@ dev = [
 
 [project.scripts]
 dandi-validations = "dandi_validations._cli:main"
+
+# What a capsule's code/run.sh runs: `generic-stamped-capsule dandi-validations setup|validate ...`.
+[project.entry-points."generic_stamped_capsule.commands"]
+dandi-validations = "dandi_validations._commands:commands"
 
 [project.urls]
 Repository = "https://github.com/dandi-validations/dandi-validations"
