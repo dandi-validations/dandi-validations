@@ -9,13 +9,35 @@ The integration tests run on two examples, so that what a job should produce can
 | [`expected_repository_1/`](expected_repository_1) | **000006** | A Dandiset as most are. Its capsule runs the image's `dandi-validation` command, and its `code/` holds nothing but the specification and the parameters. |
 | [`expected_repository_2/`](expected_repository_2) | **000027** | A Dandiset that adds a step of its own. Its `main` holds the step and the script it runs in `code/`, and its capsule runs that step after the validation. |
 
-**Input:** [`example_dandiset/`](example_dandiset) holds, for each, the archive's S3 manifest of the Dandiset's draft (`assets.jsonld`, pretty-printed for reading, and `dandiset.yaml`).
-The `assets.jsonld` of 000006 is cut down to the first three sessions of the first two subjects, so that a run streams only six files.
-That of 000027 lists the Dandiset's one file.
-They are frozen so that the expectations don't drift with the archive.
-Jobs read them instead of S3 (`dandi-validations run --manifest ...`), from a copy in the test's temporary directory.
-Each `dandiset.yaml` is exactly the S3 version that `EXAMPLES` of [`conftest.py`](conftest.py) names, which jobs record and download it from.
-[`example_dandiset/000027/code/`](example_dandiset/000027/code) is what the second example's repository holds in `code/` on its `main`: `steps.toml`, and `count_issues_by_file.py`, which its step runs.
+**Input:** [`example_dandiset/{dandiset_id}/`](example_dandiset) holds what a job on each example reads.
+It is not a capsule, and nothing in it is laid out as one: a capsule is what the job makes of it, in the expected repository.
+
+```
+example_dandiset/
+├── 000006/
+│   └── archive/        ← what the archive's S3 bucket serves in dandisets/000006/draft/, frozen
+│       ├── assets.jsonld
+│       └── dandiset.yaml
+└── 000027/
+    ├── archive/
+    │   ├── assets.jsonld
+    │   └── dandiset.yaml
+    └── main/           ← what the repository of Dandiset 000027 holds on main, beside what the template gives it
+        └── code/
+            ├── steps.toml
+            └── count_issues_by_file.py
+```
+
+- `archive/` is the archive's S3 manifest of the Dandiset's draft (`assets.jsonld`, pretty-printed for reading, and `dandiset.yaml`).
+  The `assets.jsonld` of 000006 is cut down to the first three sessions of the first two subjects, so that a run streams only six files.
+  That of 000027 lists the Dandiset's one file.
+  They are frozen so that the expectations don't drift with the archive.
+  Jobs read them instead of S3 (`dandi-validations run --manifest ...`), from a copy in the test's temporary directory.
+  Each `dandiset.yaml` is exactly the S3 version that `EXAMPLES` of [`conftest.py`](conftest.py) names, which jobs record and download it from.
+  A capsule holds both under its `sourcedata/`: the manifest as `sourcedata/{dandiset_id}.assets.jsonld`, and the `dandiset.yaml` in the dataset minted from it, `sourcedata/{dandiset_id}/`.
+- [`main/code/`](example_dandiset/000027/main/code) is what the second example's repository holds in `code/` on its `main`: `steps.toml`, and `count_issues_by_file.py`, which its step runs.
+  The tests commit it there before the job, as the Dandiset's maintainers would.
+  It shows again as [`expected_repository_2/main/code/`](expected_repository_2/main/code), and its script in the capsule's `code/`.
 
 **Expected repository:** each shows what the Dandiset's repository, `https://github.com/dandi-validations/{dandiset_id}`, holds after one validation.
 It has one directory per branch:

@@ -45,7 +45,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 # the copy of its manifest was cut down.
 [[annotations]]
 path = [
-    "tests/example_dandiset/000006/**",
+    "tests/example_dandiset/000006/archive/**",
     "tests/expected_repository_1/*/sourcedata/000006/dandiset.yaml",
 ]
 precedence = "aggregate"
@@ -57,8 +57,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 # give its repository, in code/, are this project's.
 [[annotations]]
 path = [
-    "tests/example_dandiset/000027/assets.jsonld",
-    "tests/example_dandiset/000027/dandiset.yaml",
+    "tests/example_dandiset/000027/archive/**",
     "tests/expected_repository_2/*/sourcedata/000027/dandiset.yaml",
 ]
 precedence = "aggregate"

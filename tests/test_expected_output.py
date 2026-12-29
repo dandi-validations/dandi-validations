@@ -1,5 +1,5 @@
 """
-The expected repositories of two Dandisets, each after one job on its manifest frozen in tests/example_dandiset.
+The expected repositories of two Dandisets, each after one job on the inputs frozen in tests/example_dandiset.
 
 ``tests/expected_repository_1`` is Dandiset 000006, a Dandiset as most are: its capsule runs the
 image's ``dandi-validation`` command, and its ``code/`` holds nothing but the specification and the
