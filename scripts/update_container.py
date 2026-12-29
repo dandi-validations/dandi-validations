@@ -276,7 +276,8 @@ def body(*, root: pathlib.Path, previous: str, code: str, run_url: str) -> str:
         "",
         (
             "Its **EndToEnd** check builds the new image and runs it on a live Dandiset. "
-            "`tests/expected_output/` is frozen with an older image, so this leaves it as it is."
+            "`tests/expected_repository_1/` and `tests/expected_repository_2/` are frozen with an older image, "
+            "so this leaves them as they are."
         ),
         "",
         (

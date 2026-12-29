@@ -1,25 +1,20 @@
 """
-Work on capsule branches as worktrees of main's clone, and keep main's submodules for them.
+Keep main's submodules for the capsule branches of a Dandiset repository.
 
 Each capsule is a DataLad dataset on its own branch of the Dandiset repository, named by its tag.
 That is its image's tag (the validator version code), then ``v`` and the version of
 dandi-validations that formed it, e.g. ``d0.82.0s0.14.0n0.7.2p4.2.0h6.2.0b3.0.2v0.6.0``.
-The branch holds ``code/``, ``logs/`` and ``derivatives/`` at its root. It also holds the
-registration of its image (``code/envs/dandi-validation/image``), ``sourcedata/`` (the Dandiset's
-S3 manifest and the dataset each run mints from it), and the ``datalad containers-run`` record of
-every run. Branches are never merged. Each is created when its image and version of
-dandi-validations first validate the Dandiset, and later runs add commits to it, so earlier pins
-remain valid. Capsules formed by versions 0.10.0 to 0.10.4 register their image in ``envs/`` at
-their root instead, with a ``.bidsignore`` that names it for the BIDS validator.
+generic-stamped-capsule checks the branch out as a worktree of main's clone, at the path of its
+submodule in main, and commits and pushes it. Branches are never merged. Each is created when its
+image and version of dandi-validations first validate the Dandiset, and later runs add commits to
+it, so earlier pins remain valid.
 
-On a runner, every capsule branch is a ``git worktree`` of the one clone of the repository,
-checked out at the path of its submodule in main. They all share that clone's objects and its
-git-annex. The annex is initialized as private, so nothing about the ephemeral clone is recorded.
-The repository's git-annex branch records only where content can be downloaded: each capsule's
-image, each version of the Dandiset's manifest, and each of its files, which the run registers in
-that same git-annex as it mints the dataset. ``datalad get`` and ``datalad rerun`` then work in
-any clone. The capsules of a Dandiset share most of its files, and each file's URL is recorded
-once for all of them.
+On a runner, every capsule branch is a worktree of the one clone of the repository. They all share
+that clone's objects and its git-annex. The annex is initialized as private, so nothing about the
+ephemeral clone is recorded. The repository's git-annex branch records only where content can be
+downloaded: each capsule's image, each version of the Dandiset's manifest, and each of its files.
+``datalad get`` and ``datalad rerun`` then work in any clone. The capsules of a Dandiset share most
+of its files, and each file's URL is recorded once for all of them.
 
 ``main`` holds one git submodule ``derivatives/capsules/pipeline-dandi+validate_tag-<tag>`` per
 capsule branch. Each points at the same repository and branch, pinned to the branch's latest
@@ -44,15 +39,9 @@ import uuid
 from ._capsule import (
     CAPSULE_NAME_RE,
     CAPSULES_DIRECTORY,
-    CODE,
-    DANDISET_YAML,
-    DERIVATIVES,
-    ENVIRONMENTS,
-    INTERMEDIATE,
     LATEST,
     LEGACY_CAPSULES_DIRECTORIES,
     LEGACY_LATEST,
-    SOURCEDATA,
     Capsule,
     capsule_name,
 )
@@ -60,16 +49,11 @@ from ._git import run
 from ._version_code import is_capsule_tag
 
 __all__ = [
-    "annex_manifest",
     "capsule_branches",
-    "checkout_capsule",
-    "commit_capsule",
     "commit_main",
-    "create_capsule",
     "datalad_dataset_files",
     "point_latest",
     "prune_submodules",
-    "publish_capsule",
     "register_image_url",
     "register_submodule",
     "registered_submodules",
@@ -80,20 +64,6 @@ __all__ = [
 ]
 
 _log = logging.getLogger(__name__)
-
-# Only the image and the Dandiset are annexed, so everything else in a capsule can be read on GitHub.
-_CAPSULE_GITATTRIBUTES = (
-    "* annex.backend=SHA256E\n"
-    "* annex.largefiles=nothing\n"
-    "# The image is annexed: only its key is recorded; its content is published on GHCR.\n"
-    f"{CODE}/{ENVIRONMENTS}/** annex.largefiles=anything\n"
-    "# The Dandiset's manifest and files are annexed: only their keys are recorded; their content is on S3.\n"
-    f"{SOURCEDATA}/** annex.largefiles=anything\n"
-    f"{SOURCEDATA}/**/{DANDISET_YAML} annex.largefiles=nothing\n"
-    "# The summary only counts what validation.jsonl holds, so GitHub collapses it in diffs.\n"
-    f"{DERIVATIVES}/validation_summary.txt linguist-generated=true\n"
-)
-_CAPSULE_GITIGNORE = f"{INTERMEDIATE}/\n"
 
 _SHA256_KEY_RE = re.compile(r"SHA256E?-s\d+--(?P<sha256>[0-9a-f]{64})(\..*)?")
 
@@ -168,100 +138,6 @@ def remote_heads(*, root: pathlib.Path, remote: str) -> dict[str, str]:
     return heads
 
 
-def checkout_capsule(*, main_root: pathlib.Path, capsule: Capsule, remote: str | None) -> bool:
-    """
-    Check a capsule's branch out at its path as a worktree, if the branch exists.
-
-    Parameters
-    ----------
-    main_root : pathlib.Path
-        The root of the clone of main.
-    capsule : Capsule
-        The capsule.
-    remote : str or None
-        The remote to fetch the branch from, when it is not local.
-
-    Returns
-    -------
-    bool
-        Whether the capsule is checked out.
-
-    """
-    if (capsule.path / ".git").exists():
-        return True
-    has_branch = run(
-        command=["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{capsule.tag}"],
-        cwd=main_root,
-        check=False,
-    )
-    if has_branch.returncode != 0:
-        if remote is None or capsule.tag not in remote_heads(root=main_root, remote=remote):
-            return False
-        run(
-            command=[
-                "git",
-                "fetch",
-                "--quiet",
-                "--no-tags",
-                remote,
-                f"+refs/heads/{capsule.tag}:refs/heads/{capsule.tag}",
-            ],
-            cwd=main_root,
-        )
-    run(command=["git", "worktree", "add", "--quiet", str(capsule.path), capsule.tag], cwd=main_root)
-    return True
-
-
-def create_capsule(*, main_root: pathlib.Path, capsule: Capsule) -> None:
-    """
-    Start a capsule's branch as a new DataLad dataset, in a worktree of main's clone.
-
-    Parameters
-    ----------
-    main_root : pathlib.Path
-        The root of the clone of main.
-    capsule : Capsule
-        The capsule.
-
-    """
-    run(
-        command=["git", "worktree", "add", "--quiet", "--orphan", "-b", capsule.tag, str(capsule.path)],
-        cwd=main_root,
-    )
-    files = {**datalad_dataset_files(), ".gitattributes": _CAPSULE_GITATTRIBUTES, ".gitignore": _CAPSULE_GITIGNORE}
-    for relative, content in files.items():
-        (capsule.path / relative).parent.mkdir(parents=True, exist_ok=True)
-        (capsule.path / relative).write_text(content)
-    run(command=["git", "add", "--", *files], cwd=capsule.path)
-    run(command=["git", "commit", "--quiet", "-m", f"Start the capsule of {capsule.tag}"], cwd=capsule.path)
-
-
-def annex_manifest(*, capsule: Capsule, url: str | None) -> None:
-    """
-    Annex the Dandiset's manifest in a capsule's ``sourcedata/``, with the URL it downloads from.
-
-    The manifest is an input of the run, which mints the dataset it validates from it. A large
-    Dandiset's manifest takes tens of megabytes, so it is annexed rather than kept in git. Its URL
-    is that of the S3 version it was downloaded from, which stays downloadable after the draft
-    changes, and is recorded in the git-annex branch that main and every capsule share.
-
-    Parameters
-    ----------
-    capsule : Capsule
-        The capsule, whose ``sourcedata/`` holds the manifest as written by ``write_capsule``.
-    url : str or None
-        The URL of the manifest's S3 version, if it was downloaded from S3.
-
-    """
-    manifest = capsule.manifest_path.relative_to(capsule.path).as_posix()
-    run(command=["git", "annex", "add", "--quiet", "--force-large", "--", manifest], cwd=capsule.path)
-    if url is None:
-        _log.warning("%s was not downloaded from S3, so no URL is recorded for it.", manifest)
-        return
-    key = run(command=["git", "annex", "lookupkey", "--", manifest], cwd=capsule.path).stdout.strip()
-    run(command=["git", "annex", "registerurl", key, url], cwd=capsule.path)
-
-
 def _read_url(url: str, /) -> str:
     # file:// URLs are read too, so that a local copy can stand in for a published one.
     with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310
@@ -318,56 +194,6 @@ def _commit_staged(*, root: pathlib.Path, message: str) -> bool:
         return False
     run(command=["git", "commit", "--quiet", "-m", message], cwd=root)
     return True
-
-
-def commit_capsule(*, capsule: Capsule, paths: list[pathlib.Path], message: str) -> bool:
-    """
-    Commit paths, and anything staged, on a capsule's branch.
-
-    Parameters
-    ----------
-    capsule : Capsule
-        The capsule.
-    paths : list[pathlib.Path]
-        The paths to commit. Those that do not exist are skipped.
-    message : str
-        The commit message.
-
-    Returns
-    -------
-    bool
-        Whether a commit was made.
-
-    """
-    existing = [str(path) for path in paths if path.exists()]
-    run(command=["git", "add", "--all", "--", *existing], cwd=capsule.path)
-    return _commit_staged(root=capsule.path, message=message)
-
-
-def publish_capsule(*, main_root: pathlib.Path, capsule: Capsule, remote: str) -> str:
-    """
-    Push a capsule's branch.
-
-    Parameters
-    ----------
-    main_root : pathlib.Path
-        The root of the clone of main.
-    capsule : Capsule
-        The capsule.
-    remote : str
-        The remote to push to.
-
-    Returns
-    -------
-    str
-        The commit pushed.
-
-    """
-    run(
-        command=["git", "push", "--quiet", remote, f"refs/heads/{capsule.tag}:refs/heads/{capsule.tag}"],
-        cwd=main_root,
-    )
-    return run(command=["git", "rev-parse", f"refs/heads/{capsule.tag}"], cwd=main_root).stdout.strip()
 
 
 def registered_submodules(main_root: pathlib.Path, /) -> dict[str, dict[str, str]]:

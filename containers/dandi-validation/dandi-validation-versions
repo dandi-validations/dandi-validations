@@ -29,6 +29,8 @@ def _distribution_version(name: str, /) -> str | None:
 
 versions = {
     "validator_versions": {name: _distribution_version(name) for name in VALIDATORS},
+    # The version of the image's own command, the last entry of its tag.
+    "image_version": _command_version(["dandi-validation", "--version"]),
     "tool_versions": {name: _distribution_version(name) for name in TOOLS},
     "python": platform.python_version(),
     "git": _command_version(["git", "--version"]),

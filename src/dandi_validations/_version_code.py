@@ -7,6 +7,12 @@ fixed order, as in ``d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0``. Every version mus
 ``MAJOR.MINOR.PATCH`` release made of digits and periods. So each letter starts the next entry, and
 a code is unambiguous and a valid image tag.
 
+A seventh entry, ``x``, follows them: the version of the image's own ``dandi-validation`` command,
+the operation of every capsule, as in ``d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0x0.1.0``. The
+convention covers the validators only, and images are never rebuilt, so an image that changes that
+command alone would otherwise have no tag of its own. Images published before that command have
+six entries, and their codes are still read.
+
 There is one relaxation. A local version segment (everything from ``+``, such as the
 ``+28.gbec91fa4`` of a dandi-cli installed from a git commit) is dropped rather than rejected, so an
 image built from an unreleased commit still gets a code. Its full versions stay recorded in the
@@ -15,7 +21,7 @@ Pre-release, dev and post-release versions are still rejected.
 
 A capsule's tag, which names its branch and its directory, is the image's version code followed by
 ``v`` and the version of dandi-validations that formed it, as in
-``d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0v0.6.0``. Capsules formed before version 0.6.0 joined every
+``d0.75.0s0.12.0n0.7.1p3.1.0h4.1.0b2.1.0x0.1.0v0.20.0``. Capsules formed before version 0.6.0 joined every
 entry of their tag with ``-``, as in ``d0.75.0-s0.12.0-n0.7.1-p3.1.0-h4.1.0-b2.1.0-v0.5.0``, and are
 still recognized as capsules.
 """
@@ -24,11 +30,14 @@ import collections.abc
 import re
 
 __all__ = [
+    "IMAGE_COMMAND",
     "VersionCodeError",
     "build_capsule_tag",
     "build_version_code",
     "is_capsule_tag",
+    "parse_image_command_version",
     "parse_version_code",
+    "read_image_command_version",
     "versions_from_pixi_lock",
 ]
 
@@ -41,11 +50,22 @@ _VALIDATOR_CODES = {
     "bids-validator-deno": "b",
 }
 
+# The image's own command, whose version ends the code of every image that holds it.
+IMAGE_COMMAND = "dandi-validation"
+_IMAGE_COMMAND_CODE = "x"
+
 _PLAIN_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
-_VERSION_CODE_RE = re.compile("".join(rf"{code}(\d+\.\d+\.\d+)" for code in _VALIDATOR_CODES.values()))
-_CAPSULE_TAG_ENTRIES = [rf"{code}\d+\.\d+\.\d+" for code in (*_VALIDATOR_CODES.values(), "v")]
+_VERSION = r"\d+\.\d+\.\d+"
+_VALIDATOR_ENTRIES = [rf"{code}{_VERSION}" for code in _VALIDATOR_CODES.values()]
+_VERSION_CODE_RE = re.compile(
+    "".join(rf"{code}({_VERSION})" for code in _VALIDATOR_CODES.values()) + rf"(?:{_IMAGE_COMMAND_CODE}({_VERSION}))?",
+)
+_CODEBASE_ENTRY = rf"v{_VERSION}"
 # Capsules formed before version 0.6.0 joined the entries of their tags with "-".
-_CAPSULE_TAG_RE = re.compile(f"{''.join(_CAPSULE_TAG_ENTRIES)}|{'-'.join(_CAPSULE_TAG_ENTRIES)}")
+_CAPSULE_TAG_RE = re.compile(
+    rf"{''.join(_VALIDATOR_ENTRIES)}(?:{_IMAGE_COMMAND_CODE}{_VERSION})?{_CODEBASE_ENTRY}"
+    rf"|{'-'.join([*_VALIDATOR_ENTRIES, _CODEBASE_ENTRY])}",
+)
 
 
 class VersionCodeError(ValueError):
@@ -72,30 +92,34 @@ def _semantic_version(version: str, /) -> str:
 
 def build_version_code(versions: collections.abc.Mapping[str, str], /) -> str:
     """
-    Form the version code of the six validator packages.
+    Form the version code of the six validator packages, and of the image's own command.
 
     Parameters
     ----------
     versions : collections.abc.Mapping[str, str]
-        The version of each package, by distribution name. Other packages are ignored.
+        The version of each package, by distribution name, and of the image's ``dandi-validation``
+        command, by its name, for an image that holds it. Other packages are ignored.
 
     Returns
     -------
     str
-        The version code.
+        The version code, which ends with the entry of the image's command when its version is given.
 
     Raises
     ------
     VersionCodeError
-        If a package is missing, or its version is not a plain release.
+        If a package is missing, or a version is not a plain release.
 
     """
     missing = [name for name in _VALIDATOR_CODES if name not in versions]
     if missing:
         message = f"No version given for {', '.join(missing)}."
         raise VersionCodeError(message)
+    codes = dict(_VALIDATOR_CODES)
+    if versions.get(IMAGE_COMMAND) is not None:
+        codes[IMAGE_COMMAND] = _IMAGE_COMMAND_CODE
     entries = []
-    for name, code in _VALIDATOR_CODES.items():
+    for name, code in codes.items():
         version = _semantic_version(versions[name])
         if not _PLAIN_VERSION_RE.fullmatch(version):
             message = f"{name} {versions[name]} is not a plain MAJOR.MINOR.PATCH release."
@@ -151,6 +175,18 @@ def is_capsule_tag(text: str, /) -> bool:
     return _CAPSULE_TAG_RE.fullmatch(text) is not None
 
 
+def _match_version_code(version_code: str, /) -> re.Match[str]:
+    match = _VERSION_CODE_RE.fullmatch(version_code)
+    if match is None:
+        expected = "".join(f"{code}<MAJOR.MINOR.PATCH>" for code in _VALIDATOR_CODES.values())
+        message = (
+            f"{version_code!r} is not a version code of the form {expected}, "
+            f"with or without {_IMAGE_COMMAND_CODE}<MAJOR.MINOR.PATCH> after it."
+        )
+        raise VersionCodeError(message)
+    return match
+
+
 def parse_version_code(version_code: str, /) -> dict[str, str]:
     """
     Read the six validator versions from a version code.
@@ -158,7 +194,7 @@ def parse_version_code(version_code: str, /) -> dict[str, str]:
     Parameters
     ----------
     version_code : str
-        The version code.
+        The version code, with or without the entry of the image's own command.
 
     Returns
     -------
@@ -171,12 +207,61 @@ def parse_version_code(version_code: str, /) -> dict[str, str]:
         If the text is not a version code.
 
     """
-    match = _VERSION_CODE_RE.fullmatch(version_code)
-    if match is None:
-        expected = "".join(f"{code}<MAJOR.MINOR.PATCH>" for code in _VALIDATOR_CODES.values())
-        message = f"{version_code!r} is not a version code of the form {expected}."
+    *validator_versions, _ = _match_version_code(version_code).groups()
+    return dict(zip(_VALIDATOR_CODES, validator_versions, strict=True))
+
+
+def parse_image_command_version(version_code: str, /) -> str | None:
+    """
+    Read the version of the image's ``dandi-validation`` command from a version code.
+
+    Parameters
+    ----------
+    version_code : str
+        The version code.
+
+    Returns
+    -------
+    str or None
+        The version, or None for an image published before it held the command.
+
+    Raises
+    ------
+    VersionCodeError
+        If the text is not a version code.
+
+    """
+    version: str | None = _match_version_code(version_code).groups()[-1]
+    return version
+
+
+def read_image_command_version(text: str, /) -> str:
+    """
+    Read the version of the image's ``dandi-validation`` command from its source.
+
+    Parameters
+    ----------
+    text : str
+        The source of the command, ``containers/dandi-validation/dandi-validation``.
+
+    Returns
+    -------
+    str
+        Its ``__version__``.
+
+    Raises
+    ------
+    VersionCodeError
+        If the source does not set one version.
+
+    """
+    versions = re.findall(r'^__version__ = "([^"]+)"$', text, flags=re.MULTILINE)
+    if len(versions) != 1:
+        message = (
+            f'Expected one `__version__ = "MAJOR.MINOR.PATCH"` line in the image\'s command, found {len(versions)}.'
+        )
         raise VersionCodeError(message)
-    return dict(zip(_VALIDATOR_CODES, match.groups(), strict=True))
+    return str(versions[0])
 
 
 def versions_from_pixi_lock(content: str, /) -> dict[str, str]:

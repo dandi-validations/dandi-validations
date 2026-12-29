@@ -11,7 +11,8 @@ name: Update container
 # open pull request already proposes it, the run stops there. Otherwise Propose pins the new code
 # in pipeline.json and bumps the patch version of dandi-validations, which names the new capsules.
 # The pull request's EndToEnd job then builds the new image and runs it on a live Dandiset.
-# tests/expected_output is frozen with an older, published image, so a new one leaves it as it is.
+# tests/expected_repository_1 and tests/expected_repository_2 are frozen with an older, published
+# image, so a new one leaves them as they are.
 #
 # Propose runs the new releases, so it holds no secret. OpenPullRequest applies the patch it made,
 # and refuses one that changes any file but those above. It commits it to the branch

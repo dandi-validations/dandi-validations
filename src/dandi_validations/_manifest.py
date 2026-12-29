@@ -2,9 +2,9 @@
 Download the DANDI Archive's per-Dandiset S3 manifests, from which a run mints the dataset it validates.
 
 This is the strategy at the top of dandi/dandi-cli#1956. The DataLad dataset that is validated is
-minted from ``assets.jsonld`` (see ``capsule_code/run.sh``), so each file gets its SHA-256 git-annex
+minted from ``assets.jsonld`` by generic-stamped-capsule, so each file gets its SHA-256 git-annex
 key and its S3 URL without anything being downloaded. The manifest is kept in the capsule's
-``sourcedata/``, with the URL of the S3 version it was downloaded from, as the run's input.
+``sourcedata/``, with the URL of the S3 version it was downloaded from, as the input of that run.
 """
 
 import dataclasses

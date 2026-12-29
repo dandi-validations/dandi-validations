@@ -19,21 +19,23 @@ That is the image's tag (its validator version code), followed by `v` and the ve
 ```
 https://github.com/{{ organization }}/{{ dandiset_id }}/   (main)
 ├── dataset_description.json  ← the derivative dataset that collects the capsules
+├── code/  ← only if this Dandiset adds steps of its own to its capsules: steps.toml, and what they run
 └── derivatives/
     ├── latest/
     │   └── {{ capsule_pattern }}/  ← submodule: the newest successful capsule
     └── capsules/
         └── {{ capsule_pattern }}/  ← submodule: branch {tag} of this repository
             ├── dataset_description.json  ← a study dataset: the provenance of its latest run
-            ├── code/  ← the exact code: submit.sh, run.sh with run_steps.py, and the parameters
+            ├── code/  ← run.sh, the two commands that are the capsule's run, with
+            │   │        capsule.toml, the specification they read, and its parameters
             │   └── envs/dandi-validation/image  ← the image the code relies on
             ├── logs/  ← all runtime records for success or failure: duct's usage and
             │            output, the image's versions, the GitHub Actions run
             ├── derivatives/  ← present only when the validation completed:
             │                   validation.jsonl and all the results
-            └── sourcedata/  ← the run's input, the manifest (assets.jsonld) as downloaded from S3
-                               and in {{ dandiset_id }}/ its output:
-                               the dataset the run mints from it and validates against
+            └── sourcedata/  ← the manifest ({{ dandiset_id }}.assets.jsonld) as downloaded from S3,
+                               and in {{ dandiset_id }}/ the dataset minted from it,
+                               which the run validates
 ```
 
 To look at the latest results:
@@ -56,6 +58,8 @@ datalad get -n {{ capsules_directory }}/{{ capsule_pattern }}
 cd {{ capsules_directory }}/{{ capsule_pattern }}
 datalad rerun "$(git log --format=%H --grep='DATALAD RUNCMD' -1)"
 ```
+
+A capsule that holds a `code/run.sh` says its whole run there, in two lines, and `bash code/run.sh` runs it again, with the dandi-validations of the capsule's tag installed.
 
 ---
 

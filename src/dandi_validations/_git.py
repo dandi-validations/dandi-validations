@@ -1,4 +1,4 @@
-"""Run git, git-annex and DataLad for committing and publishing job capsules."""
+"""Run git for main's clone, and pull and push main."""
 
 import collections.abc
 import functools
@@ -8,17 +8,13 @@ import subprocess
 import time
 
 __all__ = [
-    "ensure_annex",
     "pull",
     "push",
-    "push_annex",
     "repository_root",
     "run",
 ]
 
 _log = logging.getLogger(__name__)
-
-_ANNEX_BRANCH = "git-annex"
 
 
 def run(
@@ -77,36 +73,6 @@ def repository_root(path: pathlib.Path, /) -> pathlib.Path:
 
     """
     return pathlib.Path(run(command=["git", "rev-parse", "--show-toplevel"], cwd=path).stdout.strip())
-
-
-def ensure_annex(
-    *,
-    root: pathlib.Path,
-    remote: str | None = "origin",
-    description: str = "ephemeral job runner",
-) -> None:
-    """
-    Initialize git-annex in a clone as a private repository, unless it is already initialized.
-
-    Runners are ephemeral. With ``annex.private`` nothing about the clone is written to the
-    git-annex branch, so its UUID never appears as a location of any content.
-
-    Parameters
-    ----------
-    root : pathlib.Path
-        The root of the clone.
-    remote : str or None, default="origin"
-        A remote whose git-annex branch to fetch first, if it has one.
-    description : str, default="ephemeral job runner"
-        The description of this git-annex repository.
-
-    """
-    if run(command=["git", "config", "--get", "annex.uuid"], cwd=root, check=False).returncode == 0:
-        return
-    if remote is not None and run(command=["git", "remote", "get-url", remote], cwd=root, check=False).returncode == 0:
-        _fetch_annex(root=root, remote=remote, check=False)
-    run(command=["git", "config", "annex.private", "true"], cwd=root)
-    run(command=["git", "annex", "init", description], cwd=root)
 
 
 def pull(*, root: pathlib.Path, remote: str = "origin", branch: str) -> None:
@@ -178,57 +144,3 @@ def push(*, root: pathlib.Path, remote: str = "origin", branch: str, attempts: i
         attempts=attempts,
         integrate=functools.partial(pull, root=root, remote=remote, branch=branch),
     )
-
-
-def _fetch_annex(*, root: pathlib.Path, remote: str, check: bool = True) -> None:
-    run(
-        command=[
-            "git",
-            "fetch",
-            "--quiet",
-            remote,
-            f"+refs/heads/{_ANNEX_BRANCH}:refs/remotes/{remote}/{_ANNEX_BRANCH}",
-        ],
-        cwd=root,
-        check=check,
-    )
-
-
-def _merge_annex(*, root: pathlib.Path, remote: str) -> None:
-    _fetch_annex(root=root, remote=remote)
-    run(command=["git", "annex", "merge"], cwd=root)
-
-
-def push_annex(*, root: pathlib.Path, remote: str = "origin", attempts: int = 4) -> bool:
-    """
-    Push the git-annex branch once it records anything, merging what others pushed to it.
-
-    The clone's own git-annex is private, so the branch holds only what is recorded about content
-    itself, such as where to download it. git-annex merges its branch without conflicts.
-
-    Parameters
-    ----------
-    root : pathlib.Path
-        The root of the clone.
-    remote : str, default="origin"
-        The remote to push to.
-    attempts : int, default=4
-        How many times to try.
-
-    Returns
-    -------
-    bool
-        Whether the branch was pushed.
-
-    """
-    records = run(command=["git", "ls-tree", "--name-only", f"refs/heads/{_ANNEX_BRANCH}"], cwd=root, check=False)
-    if records.returncode != 0 or not records.stdout.strip():
-        return False
-    _push(
-        root=root,
-        remote=remote,
-        refspec=f"refs/heads/{_ANNEX_BRANCH}:refs/heads/{_ANNEX_BRANCH}",
-        attempts=attempts,
-        integrate=functools.partial(_merge_annex, root=root, remote=remote),
-    )
-    return True

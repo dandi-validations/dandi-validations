@@ -8,10 +8,10 @@ import os
 import pathlib
 import sys
 
-from ._capsule import prepare_capsule
+import generic_stamped_capsule
+
 from ._check import check_submodules
 from ._collect import IncompleteCollectionError, collect_capsules
-from ._git import repository_root
 from ._globals import (
     ALL_DANDISETS,
     DANDISET_ID_RE,
@@ -21,7 +21,6 @@ from ._globals import (
     ORGANIZATION,
 )
 from ._manifest import ManifestNotFoundError
-from ._memory import MemoryCapError
 from ._registry import ImageNotPublishedError
 from ._repositories import (
     CHANGES_TO_VALIDATE,
@@ -39,7 +38,14 @@ from ._repositories import (
     list_dandisets,
 )
 from ._run import run_job
-from ._version_code import VersionCodeError, build_version_code, versions_from_pixi_lock
+from ._steps import DandisetStepsError
+from ._version_code import (
+    IMAGE_COMMAND,
+    VersionCodeError,
+    build_version_code,
+    read_image_command_version,
+    versions_from_pixi_lock,
+)
 
 __all__ = [
     "main",
@@ -193,7 +199,14 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="manifest_directory",
         type=pathlib.Path,
         default=None,
-        help="A directory to read assets.jsonld and dandiset.yaml from, instead of the archive's S3 bucket.",
+        help="A directory to read assets.jsonld from, instead of the archive's S3 bucket.",
+    )
+    run_parser.add_argument(
+        "--dandiset-yaml",
+        dest="dandiset_yaml_url",
+        metavar="URL",
+        default=None,
+        help="Where to download the Dandiset's dandiset.yaml, instead of the S3 version it has now.",
     )
     run_parser.add_argument(
         "--claim",
@@ -213,21 +226,27 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
 
-    prepare_parser = commands.add_parser("prepare", help="Only form the job capsule, without git.")
-    prepare_parser.set_defaults(handler=_prepare)
-    _add_capsule_arguments(prepare_parser)
-
     list_parser = commands.add_parser("list-dandisets", help="List the Dandisets to validate.")
     list_parser.set_defaults(handler=_list_dandisets)
     _add_selection_arguments(parser=list_parser, required=False)
 
     code_parser = commands.add_parser(
         "version-code",
-        help="Print the validator version code (dandi/dandi-archive#2987) of a lock or an image.",
+        help=(
+            "Print the version code of an image: its validators (dandi/dandi-archive#2987) "
+            "and its own dandi-validation command."
+        ),
     )
     code_parser.set_defaults(handler=_version_code)
     code_source = code_parser.add_mutually_exclusive_group(required=True)
-    code_source.add_argument("--lock", type=pathlib.Path, help="A pixi.lock to read the versions from.")
+    code_source.add_argument(
+        "--lock",
+        type=pathlib.Path,
+        help=(
+            "The pixi.lock of an image's recipe, to read the validators' versions from. "
+            "The dandi-validation command beside it gives its own."
+        ),
+    )
     code_source.add_argument(
         "--versions",
         type=pathlib.Path,
@@ -286,7 +305,13 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
 
-    collect_parser = commands.add_parser("collect", help="Collect the capsules of every Dandiset repository.")
+    collect_parser = commands.add_parser(
+        "collect",
+        help=(
+            "Collect the capsules of every Dandiset repository. "
+            "What cannot be read is named once the table of the others is written, and the command then exits 1."
+        ),
+    )
     collect_parser.set_defaults(handler=_collect)
     _add_selection_arguments(parser=collect_parser, required=False)
     collect_parser.add_argument(
@@ -323,23 +348,10 @@ def _run(arguments: argparse.Namespace, /) -> int:
         main_branch=arguments.main_branch,
         time_limit_minutes=arguments.time_limit_minutes,
         manifest_directory=arguments.manifest_directory,
+        dandiset_yaml_url=arguments.dandiset_yaml_url,
         claim_only=arguments.claim_only,
         memory_reserve_gib=arguments.memory_reserve_gib,
     )
-
-
-def _prepare(arguments: argparse.Namespace, /) -> int:
-    result = prepare_capsule(
-        repository_root=repository_root(arguments.path),
-        dandiset_id=arguments.dandiset_id,
-        dandiset_version=arguments.dandiset_version,
-        params_key=arguments.params_key,
-        force=arguments.force,
-    )
-    print(result.reason)
-    if result.capsule is not None:
-        print(result.capsule.path)
-    return 0
 
 
 def _list_dandisets(arguments: argparse.Namespace, /) -> int:
@@ -350,9 +362,16 @@ def _list_dandisets(arguments: argparse.Namespace, /) -> int:
 def _version_code(arguments: argparse.Namespace, /) -> int:
     if arguments.lock is not None:
         versions = versions_from_pixi_lock(arguments.lock.read_text())
+        command = arguments.lock.parent / IMAGE_COMMAND
+        if not command.is_file():
+            message = f"There is no {IMAGE_COMMAND} command beside {arguments.lock}."
+            raise VersionCodeError(message)
+        versions[IMAGE_COMMAND] = read_image_command_version(command.read_text())
     else:
         text = sys.stdin.read() if str(arguments.versions) == "-" else arguments.versions.read_text()
-        versions = json.loads(text)["validator_versions"]
+        report = json.loads(text)
+        # An image published before it held the command reports no version of it.
+        versions = {**report["validator_versions"], IMAGE_COMMAND: report.get("image_version")}
     print(build_version_code(versions))
     return 0
 
@@ -403,6 +422,7 @@ def _collect(arguments: argparse.Namespace, /) -> int:
             by_capsule_tag=arguments.by_capsule_tag,
         )
     except IncompleteCollectionError as error:
+        # The table of the others is written, and the run fails on what it could not read.
         print("\n".join(str(path) for path in error.written))
         print(error, file=sys.stderr)
         return 1
@@ -442,10 +462,14 @@ def main(argv: list[str] | None = None, /) -> int:
         exit_code: int = arguments.handler(arguments)
     except (
         DandisetListingError,
+        DandisetStepsError,
         ImageNotPublishedError,
         InvalidDandisetError,
         ManifestNotFoundError,
-        MemoryCapError,
+        generic_stamped_capsule.CapsuleError,
+        generic_stamped_capsule.MemoryCapError,
+        # Steps of a Dandiset's own that are not steps a capsule can run.
+        generic_stamped_capsule.SpecError,
         VersionCodeError,
     ) as error:
         # What a caller got wrong, or what the archive does not have or cannot say, is said in one line.
